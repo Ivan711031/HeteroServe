@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+# 產生的 YAML 與實驗結果（結果較大時不進版控；需要時改成只忽略原始 CSV）
+k8s/smoke/rendered/
+results/*
+!results/.gitkeep
+# 機密
+*.pem
+.env

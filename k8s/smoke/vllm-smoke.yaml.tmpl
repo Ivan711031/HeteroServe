@@ -1,0 +1,64 @@
+# 第 1 步：單卡 vLLM 冒煙測試（HAMi 獨佔整張卡）
+# 不要直接 apply 這個檔案，請用 scripts/render_smoke.sh 產生實際的 YAML。
+#
+# 變數：
+#   NAME        pod 名稱，例如 vllm-smoke-5060
+#   NODE        目標節點，例如 worker-node-28-rtx5060
+#   IMAGE       vLLM 映像（要支援 sm_120 / CUDA 12.8 才能在 RTX 5060 上跑）
+#   MODEL       模型，例如 Qwen/Qwen2.5-3B-Instruct
+#   GPU_MEM_UTIL vLLM 的 --gpu-memory-utilization
+#   MAX_LEN     --max-model-len
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ${NAME}
+  namespace: heteroserve
+  labels:
+    project: heteroserve
+    stage: smoke
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE}
+  containers:
+    - name: vllm
+      image: ${IMAGE}
+      args:
+        - --model=${MODEL}
+        - --gpu-memory-utilization=${GPU_MEM_UTIL}
+        - --max-model-len=${MAX_LEN}
+        - --port=8000
+      env:
+        - name: HF_HOME
+          value: /cache/hf
+        # 需要 HF token 時取消註解，並先建立 secret：
+        # kubectl -n heteroserve create secret generic hf-token --from-literal=token=...
+        # - name: HF_TOKEN
+        #   valueFrom: {secretKeyRef: {name: hf-token, key: token}}
+      ports:
+        - containerPort: 8000
+          name: http
+      resources:
+        limits:
+          nvidia.com/gpu: 1
+          nvidia.com/gpumem-percentage: 100   # 讓 HAMi 把整張卡給這個 pod
+          memory: 32Gi
+          cpu: "8"
+        requests:
+          memory: 16Gi
+          cpu: "4"
+      readinessProbe:
+        httpGet: {path: /health, port: 8000}
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        failureThreshold: 60
+      volumeMounts:
+        - {name: cache, mountPath: /cache}
+        - {name: shm, mountPath: /dev/shm}
+  volumes:
+    # 模型快取：目前用 emptyDir，pod 刪掉就會消失。
+    # 跟管理者確認可用的 NFS/S3/PVC 後再替換。
+    - name: cache
+      emptyDir: {}
+    - name: shm
+      emptyDir: {medium: Memory, sizeLimit: 8Gi}
