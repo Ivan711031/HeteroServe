@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 產生 5060 / 4090 兩個冒煙測試 pod 的 YAML 到 k8s/smoke/rendered/
-# 用法：IMAGE=vllm/vllm-openai:<tag> MODEL=Qwen/Qwen2.5-3B-Instruct scripts/render_smoke.sh
+# 用法：[IMAGE=...] [MODEL=...] scripts/render_smoke.sh（預設 IMAGE 見 README 的映像選擇表）
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-: "${IMAGE:?請設定 IMAGE，例如 vllm/vllm-openai:<支援 sm_120 的版本>}"
+IMAGE="${IMAGE:-vllm/vllm-openai:v0.32.0-x86_64-cu129}"
 MODEL="${MODEL:-Qwen/Qwen2.5-3B-Instruct}"
 GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.85}"
 MAX_LEN="${MAX_LEN:-4096}"

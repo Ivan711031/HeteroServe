@@ -31,6 +31,11 @@ spec:
       env:
         - name: HF_HOME
           value: /cache/hf
+        # 4090 節點的 driver 是 550（原生只支援到 CUDA 12.4），而映像宣告需要 cuda>=12.9，
+        # nvidia-container-runtime 會因此拒絕啟動。關掉這個檢查後，靠 CUDA 12.x 的
+        # minor version compatibility（driver >= 525）執行。5060（driver 595）不受影響。
+        - name: NVIDIA_DISABLE_REQUIRE
+          value: "true"
         # 需要 HF token 時取消註解，並先建立 secret：
         # kubectl -n heteroserve create secret generic hf-token --from-literal=token=...
         # - name: HF_TOKEN

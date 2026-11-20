@@ -31,9 +31,7 @@ results/                      實驗結果（不進版控）
 ```bash
 kubectl apply -f k8s/namespace.yaml
 
-IMAGE=vllm/vllm-openai:<支援 sm_120 / CUDA 12.8 的版本> \
-MODEL=Qwen/Qwen2.5-3B-Instruct \
-scripts/render_smoke.sh
+MODEL=Qwen/Qwen2.5-3B-Instruct scripts/render_smoke.sh   # 預設 IMAGE=vllm/vllm-openai:v0.32.0-x86_64-cu129
 
 # 先檢查產生的 YAML，再部署
 kubectl apply -f k8s/smoke/rendered/vllm-smoke-5060.yaml
@@ -47,8 +45,24 @@ scripts/smoke_check.sh vllm-smoke-4090 18001
 要特別看 `smoke_check.sh` 第 2 段：容器內 `nvidia-smi` 看到的顯存應該是整張卡
 （5060 約 8 GB、4090 約 24 GB），不是 1/8。如果被限制住，要跟管理者協調。
 
+### vLLM 映像選擇（2026-11-20 調查）
+
+| 映像 | CUDA | 需要的 driver | 5060（595） | 4090（550） |
+|---|---|---|---|---|
+| `v0.34.0`（latest） | 13.0.2 | ≥ 580 | ✅ | ❌ CUDA 13 無法在 550 上執行 |
+| **`v0.32.0-x86_64-cu129`**（預設） | 12.9.1 | ≥ 525（minor version compat） | ✅ | ⚠️ 要設 `NVIDIA_DISABLE_REQUIRE=true` |
+
+- 兩個映像的 `TORCH_CUDA_ARCH_LIST` 都是 `7.5 8.0 8.6 8.9 9.0 10.0 12.0`，同時包含 4090（8.9）與 5060（12.0）。
+- v0.32.0 是最後一個提供 CUDA 12.9 的版本，之後官方只出 CUDA 13。
+- 兩種卡要用**同一個映像**，否則 vLLM 版本差異會混進實驗結果。
+- 長期解法是請管理者把 4090 節點的 driver 升到 ≥ 580，就能改用最新版。這會改動正式節點，需管理者決定。
+- 映像約 11 GB（壓縮後），第一次拉取會比較久。
+- 4090 在 minor version compatibility 下，執行期 JIT 編譯（例如 FlashInfer）可能出問題；冒煙測試時要看 log。
+
 待確認事項：
-- [ ] 支援 sm_120 的 vLLM 映像版本
+- [x] 支援 sm_120 的 vLLM 映像版本（見上表，仍需冒煙測試實際驗證）
+- [ ] 4090 在 driver 550 + CUDA 12.9 映像下能否正常啟動與推論
+- [ ] GPU 節點能否連到 Docker Hub 拉映像
 - [ ] GPU 節點能否連到 Hugging Face；不行的話模型放哪（NFS / S3 / PVC）
 - [ ] `hami-webhook`、`gpu-toleration-webhook` 會怎麼改寫 pod
 
