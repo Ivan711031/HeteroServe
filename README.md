@@ -9,6 +9,7 @@
 docs/proposal.md              計畫書
 research/literature_survey.md 文獻調查（相關研究、競爭者、baseline 建議）
 research/env_check.md         正式機唯讀檢查紀錄
+research/survey_vincentCH*.md  vincentCH 的 survey（原文）與評估
 k8s/namespace.yaml            專用 namespace（heteroserve）
 k8s/smoke/vllm-smoke.yaml.tmpl  第 1 步：單卡 vLLM pod 範本（HAMi 獨佔整張卡）
 scripts/render_smoke.sh       由範本產生 5060 / 4090 的 pod YAML
