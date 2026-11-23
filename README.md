@@ -75,12 +75,16 @@ kubectl -n heteroserve port-forward pod/vllm-smoke-5060 18000:8000 &
 
 python profiling/sweep.py --url http://localhost:18000 --gpu rtx5060 \
   --in-lens 128,512,1024,2048,3072 --out-lens 64,256,1024 \
-  --concurrency 1,4,16,64 --requests-per-point 32 \
+  --concurrency 1,4,16,64 --rounds 4 \
   --out results/profile_rtx5060.csv
 ```
 
 4090 同樣跑一次（`--gpu rtx4090`，port 18001）。兩份 CSV 用來擬合各 GPU 的
 prefill / decode throughput 與負載下的退化曲線（計畫書 4.3 節）。
+
+每次執行產生三個檔：每筆請求的 CSV、每個組合的 `_points.csv`（KV 使用率、preemption 等 server 端指標）、
+`_meta.json`（指令、時間、vLLM 版本、`num_gpu_blocks`）。分析只用 `phase=steady` 的請求。
+改動 `sweep.py` 後先跑自我檢查（假 server，約 3 秒）：`python profiling/test_sweep.py`。
 
 ## 下一步
 
