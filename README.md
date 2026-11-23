@@ -31,6 +31,11 @@ analysis/upper_bound.py       三個參考速率 Λ_RR ≤ Λ_pool ≤ Λ_thr、
 analysis/estimate.py          由量測估計 ν̂、μ̂、最大穩定速率，以及 P1–P8 的判定（資料出現前寫定）
 docs/model.md                 系統模型、推導、事先寫定的預測 P1–P8（第 7 節是 HAMi 切片）
 docs/slo_proposal.md          SLO 門檻提案（T_TTFT、T_TPOT、α），待團隊決定
+docs/router.md                異質感知路由器（SB）與過時狀態：模型、定理、預測
+analysis/routesim.py          路由的離散事件模擬器（docs/router.md 的模型；test_routesim.py 檢查）
+serving/hetero_router.py      SB 路由器：Ray Serve 2.60 自訂 RequestRouter
+serving/mock_llm.py           假的 LLM deployment，在本機（不用 GPU）測路由器
+research/directions.md        加深專案的方向（分散式系統的角度）與前作比較
 docs/research_log.md          研究紀錄（各階段的檢查與結果）
 results/                      實驗結果（只有 results/smoke/ 進版控）
 ```
@@ -158,6 +163,18 @@ python scripts/validate_manifests.py       # 不連叢集先檢查 YAML
   （`--rate ... --classes 128:1024` 與 `--classes 3072:64` 各一次），取第 60–240 秒的完成率加總。
 - **P7（隔離）**：第 1 片跑 `sweep.py --in-lens 128 --out-lens 512 --concurrency 1`，
   先在其他片閒置時跑一次，再在其他片用 `loadgen.py` 滿載時跑一次。
+
+## 路由器（docs/router.md）
+
+```bash
+uv pip install --python .venv/bin/python "ray[serve]==2.60.0"
+python analysis/test_routesim.py        # 模擬器：各路由器的穩定門檻跟理論一致（約 6 秒）
+python serving/test_hetero_router.py    # 本機 Ray Serve + 假 replica：SB 路由器的端對端檢查（約 25 秒）
+```
+
+- SB 路由器不能加 `FIFOMixin`（會把選好的 replica 交給別的請求），也不加 `LocalityMixin`（就近優先會蓋過依類別選的卡型）。
+- replica 要實作 `record_replica_metadata()` 回傳 `{"gpu": 卡型}`。
+- 分流比例 `fractions` 由 `analysis/upper_bound.py` 的 LP 在量到的 ν̂ 上算出（輸入長度格點合併輸出，推論 1）。
 
 ## 第 4 步：KubeRay
 
