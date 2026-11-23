@@ -28,6 +28,12 @@ def get(url):
         return json.load(r)
 
 
+def kv_bytes_per_token(cfg) -> int:
+    """每個 token 的 KV bytes（K 與 V、所有層、16-bit）。cfg = Hugging Face 的 config.json。"""
+    head_dim = cfg.get("head_dim") or cfg["hidden_size"] // cfg["num_attention_heads"]
+    return 2 * cfg["num_hidden_layers"] * cfg["num_key_value_heads"] * head_dim * 2
+
+
 def main(models):
     print(f"util={UTIL}；K 以千 token 計；「並發」= K / {CONV_MEDIAN}（Azure conv 中位數請求）")
     print(f"{'model':32s} {'weights':>8s} {'KV/token':>9s} | " +
@@ -40,8 +46,7 @@ def main(models):
             print(f"{m:32s} 無法取得（{e}）")
             continue
         w = sum(s.get("size", 0) for s in info.get("siblings", []) if s["rfilename"].endswith(".safetensors"))
-        head_dim = cfg.get("head_dim") or cfg["hidden_size"] // cfg["num_attention_heads"]
-        kv = 2 * cfg["num_hidden_layers"] * cfg["num_key_value_heads"] * head_dim * 2
+        kv = kv_bytes_per_token(cfg)
         cells = []
         for g, vram in VRAM.items():
             for o in OVERHEAD_GIB:

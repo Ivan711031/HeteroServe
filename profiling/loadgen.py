@@ -131,6 +131,7 @@ async def main(argv=None):
             stop = asyncio.Event()
             sampler = asyncio.create_task(sample_metrics(session, args.url, args.metrics_interval, stop))
             t0 = time.perf_counter()
+            meta["t0_epoch"] = time.time()  # sched_s 的 0 點（analysis/estimate.py 用）
 
             async def fire(k, t, in_len, out_len, in_orig):
                 await asyncio.sleep(max(0.0, t0 + t - time.perf_counter()))
