@@ -1,0 +1,147 @@
+# HeteroServe 的 KubeRay RayCluster：一個 head（不放模型）+ 三種 GPU worker group。
+# 已用 KubeRay v1.7.3 的 CRD schema（strict）驗證：python scripts/validate_manifests.py。尚未在叢集上跑過。
+#
+# 需要叢集管理者先裝好 KubeRay operator（CRD 是 cluster 層級的資源，會改動叢集設定）。
+#
+# 每個 Ray worker = 一個 pod = HAMi 分到的一份 GPU。卡型由兩層決定：
+#   - pod annotation nvidia.com/use-gputype：HAMi 只會分配名稱含這個字串的卡（不分大小寫的子字串比對，
+#     HAMi v2.9.0 pkg/device/nvidia/device.go:465-469）
+#   - worker group 的 resources：Ray 的邏輯資源（gpu_5060 / gpu_4090 / gpu_4090_slice），
+#     Ray Serve 的 deployment 用 ray_actor_options.resources 指定要放在哪種卡上
+#
+# gpu-4090 和 gpu-4090-slice 用的是同樣 3 張卡：一次只開其中一組（另一組 replicas 設 0）。
+apiVersion: ray.io/v1
+kind: RayCluster
+metadata:
+  name: heteroserve
+  namespace: heteroserve
+  labels:
+    project: heteroserve
+spec:
+  rayVersion: "2.60.0"
+  headGroupSpec:
+    rayStartParams:
+      num-gpus: "0"
+    template:
+      metadata:
+        labels:
+          project: heteroserve
+      spec:
+        containers:
+          - name: ray-head
+            image: heteroserve-ray:2.60.0-vllm0.29.0-cu129   # 由 k8s/kuberay/Dockerfile 建置，改成 registry 上的位置
+            resources:
+              limits: {cpu: "4", memory: 16Gi}
+              requests: {cpu: "2", memory: 8Gi}
+            ports:
+              - {containerPort: 6379, name: gcs}
+              - {containerPort: 8265, name: dashboard}
+              - {containerPort: 8000, name: serve}
+  workerGroupSpecs:
+    # 實體 RTX 5060（8 GB），整張卡
+    - groupName: gpu-5060
+      replicas: 1
+      minReplicas: 0
+      maxReplicas: 12
+      rayStartParams:
+        num-gpus: "1"
+      resources:
+        gpu_5060: "1"
+      template:
+        metadata:
+          labels: {project: heteroserve}
+          annotations:
+            nvidia.com/use-gputype: "RTX 5060"
+        spec:
+          containers:
+            - name: ray-worker
+              image: heteroserve-ray:2.60.0-vllm0.29.0-cu129
+              env:
+                - {name: HF_HOME, value: /cache/hf}
+              resources:
+                limits:
+                  nvidia.com/gpu: 1
+                  nvidia.com/gpumem-percentage: 100
+                  nvidia.com/gpucores: 100
+                  cpu: "8"
+                  memory: 32Gi
+                requests: {cpu: "4", memory: 16Gi}
+              volumeMounts:
+                - {name: cache, mountPath: /cache}
+                - {name: shm, mountPath: /dev/shm}
+          volumes:
+            - {name: cache, emptyDir: {}}
+            - {name: shm, emptyDir: {medium: Memory, sizeLimit: 8Gi}}
+    # 實體 RTX 4090（24 GB），整張卡
+    - groupName: gpu-4090
+      replicas: 1
+      minReplicas: 0
+      maxReplicas: 3
+      rayStartParams:
+        num-gpus: "1"
+      resources:
+        gpu_4090: "1"
+      template:
+        metadata:
+          labels: {project: heteroserve}
+          annotations:
+            nvidia.com/use-gputype: "RTX 4090"
+        spec:
+          containers:
+            - name: ray-worker
+              image: heteroserve-ray:2.60.0-vllm0.29.0-cu129
+              env:
+                - {name: HF_HOME, value: /cache/hf}
+                # driver 550 只支援到 CUDA 12.4；映像是 CUDA 12.9，靠 minor version compatibility 執行
+                - {name: NVIDIA_DISABLE_REQUIRE, value: "true"}
+              resources:
+                limits:
+                  nvidia.com/gpu: 1
+                  nvidia.com/gpumem-percentage: 100
+                  nvidia.com/gpucores: 100
+                  cpu: "8"
+                  memory: 32Gi
+                requests: {cpu: "4", memory: 16Gi}
+              volumeMounts:
+                - {name: cache, mountPath: /cache}
+                - {name: shm, mountPath: /dev/shm}
+          volumes:
+            - {name: cache, emptyDir: {}}
+            - {name: shm, emptyDir: {medium: Memory, sizeLimit: 8Gi}}
+    # HAMi 把 4090 切成 3 份（每份 33% ≈ 8106 MiB，跟 5060 的 8151 MiB 相近），每份一個 Ray worker。
+    # gpucores 0 = 不限算力（同卡 3 個 worker 靠 time-slicing 搶）；改成 33 = HAMi-core 節流。
+    # 要用哪一種，看 docs/model.md 的 P6、P7 結果決定。
+    - groupName: gpu-4090-slice
+      replicas: 0
+      minReplicas: 0
+      maxReplicas: 9
+      rayStartParams:
+        num-gpus: "1"
+      resources:
+        gpu_4090_slice: "1"
+      template:
+        metadata:
+          labels: {project: heteroserve}
+          annotations:
+            nvidia.com/use-gputype: "RTX 4090"
+        spec:
+          containers:
+            - name: ray-worker
+              image: heteroserve-ray:2.60.0-vllm0.29.0-cu129
+              env:
+                - {name: HF_HOME, value: /cache/hf}
+                - {name: NVIDIA_DISABLE_REQUIRE, value: "true"}
+              resources:
+                limits:
+                  nvidia.com/gpu: 1
+                  nvidia.com/gpumem-percentage: 33
+                  nvidia.com/gpucores: 0
+                  cpu: "4"
+                  memory: 16Gi
+                requests: {cpu: "2", memory: 8Gi}
+              volumeMounts:
+                - {name: cache, mountPath: /cache}
+                - {name: shm, mountPath: /dev/shm}
+          volumes:
+            - {name: cache, emptyDir: {}}
+            - {name: shm, emptyDir: {medium: Memory, sizeLimit: 4Gi}}

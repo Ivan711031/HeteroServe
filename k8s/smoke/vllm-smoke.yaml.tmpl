@@ -8,6 +8,9 @@
 #   MODEL       模型，例如 Qwen/Qwen2.5-3B-Instruct
 #   GPU_MEM_UTIL vLLM 的 --gpu-memory-utilization
 #   MAX_LEN     --max-model-len
+#   GPUMEM_PCT  HAMi 顯存比例：100 = 整張卡；切片實驗時 = floor(100/K)
+#   GPUCORES    HAMi 算力：100 = 獨佔；0 = 不限（同卡的 pod 靠 driver time-slicing 搶）；
+#               1–99 = HAMi-core 以 NVML 使用率回饋節流的上限（軟體時間分享，不是硬體切分）
 apiVersion: v1
 kind: Pod
 metadata:
@@ -46,7 +49,8 @@ spec:
       resources:
         limits:
           nvidia.com/gpu: 1
-          nvidia.com/gpumem-percentage: 100   # 讓 HAMi 把整張卡給這個 pod
+          nvidia.com/gpumem-percentage: ${GPUMEM_PCT}
+          nvidia.com/gpucores: ${GPUCORES}
           memory: 32Gi
           cpu: "8"
         requests:

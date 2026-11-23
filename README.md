@@ -1,6 +1,7 @@
 # HeteroServe
 
-在異質 GPU 叢集（12 × RTX 5060 + 3 × RTX 4090，AI Maker K8s）上做 SLO 感知的 LLM 推論排程。
+在異質 GPU 叢集（12 × RTX 5060 + 3 × RTX 4090，AI Maker K8s）上用 KubeRay + Ray Serve 做 LLM 推論，
+比較路由策略，並比較 HAMi GPU 切片（把 4090 切成接近 5060 大小的 vGPU）與實體異質卡。
 計畫書見 [docs/proposal.md](docs/proposal.md)。
 
 ## 目錄
@@ -11,16 +12,20 @@ research/literature_survey.md 文獻調查（相關研究、競爭者、baseline
 research/env_check.md         正式機唯讀檢查紀錄
 research/survey_vincentCH*.md  vincentCH 的 survey（原文）與評估
 k8s/namespace.yaml            專用 namespace（heteroserve）
-k8s/smoke/vllm-smoke.yaml.tmpl  第 1 步：單卡 vLLM pod 範本（HAMi 獨佔整張卡）
-scripts/render_smoke.sh       由範本產生 5060 / 4090 的 pod YAML
+k8s/smoke/vllm-smoke.yaml.tmpl  第 1 步：單卡 vLLM pod 範本（HAMi 顯存比例、算力都可設定）
+scripts/render_smoke.sh       由範本產生 5060 / 4090 整張卡的 pod YAML
+scripts/render_slices.sh      由範本產生「一張 4090 切 K 份」的 pod YAML（HAMi 切片實驗）
+k8s/kuberay/raycluster.yaml   KubeRay RayCluster：5060、4090、4090 切片三種 worker group
+k8s/kuberay/Dockerfile        Ray 2.60.0 + vLLM 0.29.0（CUDA 12.9）映像
+scripts/validate_manifests.py 不連叢集，用 KubeRay CRD schema 檢查上面的 YAML
 scripts/smoke_check.sh        驗證 pod：顯存、API、metrics
 profiling/sweep.py            第 2 步：TTFT / TPOT 掃描（closed-loop），輸出 CSV
 profiling/loadgen.py          開迴路負載產生器：Azure trace 重播 / Poisson（量 SLO 容量、比較路由器）
 profiling/test_*.py           上面兩支的自我檢查（假 vLLM server，不需要 GPU）
 scripts/fetch_azure_trace.sh  下載 Azure LLM inference trace 2023 並檢查 sha256
 analysis/kv_capacity.py       選模型用：估算各候選模型在 5060 / 4090 上剩多少 KV（估算，不是量測）
-analysis/upper_bound.py       固定硬體下的分配 LP、兩卡型閉式解、round-robin 容量（docs/model.md）
-docs/model.md                 系統模型、推導、事先寫定的預測 P1–P4
+analysis/upper_bound.py       三個參考速率 Λ_RR ≤ Λ_pool ≤ Λ_thr、分配 LP、類別合併（docs/model.md）
+docs/model.md                 系統模型、推導、事先寫定的預測 P1–P8（第 7 節是 HAMi 切片）
 docs/research_log.md          研究紀錄（各階段的檢查與結果）
 results/                      實驗結果（不進版控）
 ```
@@ -28,7 +33,7 @@ results/                      實驗結果（不進版控）
 ## 部署前的注意事項
 
 - 這是**共用的正式叢集**，kubeconfig 是 admin 權限。部署前先取得管理者同意並約好時段。
-- 只在 `heteroserve` namespace 內操作，**不安裝 operator、不改叢集層級設定**。
+- 只在 `heteroserve` namespace 內操作。**KubeRay operator 要由管理者安裝**（CRD 是叢集層級的資源）；其他叢集層級設定不動。
 - kubectl 在正式機（CTAI-MainServer）上執行；本 repo 需要先複製到正式機，或在正式機上 `git clone`。
 - 實驗結束後清除：`kubectl delete ns heteroserve`。
 
@@ -39,7 +44,7 @@ results/                      實驗結果（不進版控）
 ```bash
 kubectl apply -f k8s/namespace.yaml
 
-MODEL=Qwen/Qwen2.5-3B-Instruct scripts/render_smoke.sh   # 預設 IMAGE=vllm/vllm-openai:v0.32.0-x86_64-cu129
+scripts/render_smoke.sh   # 預設 IMAGE=vllm/vllm-openai:v0.29.0-x86_64-cu129、MODEL=Qwen/Qwen2.5-1.5B-Instruct
 
 # 先檢查產生的 YAML，再部署
 kubectl apply -f k8s/smoke/rendered/vllm-smoke-5060.yaml
@@ -53,13 +58,19 @@ scripts/smoke_check.sh vllm-smoke-4090 18001
 要特別看 `smoke_check.sh` 第 2 段：容器內 `nvidia-smi` 看到的顯存應該是整張卡
 （5060 約 8 GB、4090 約 24 GB），不是 1/8。如果被限制住，要跟管理者協調。
 
-### vLLM 映像選擇（2026-11-20 調查）
+### vLLM 映像選擇（2026-11-20 調查，2026-11-23 改預設）
 
 | 映像 | CUDA | 需要的 driver | 5060（595） | 4090（550） |
 |---|---|---|---|---|
 | `v0.34.0`（latest） | 13.0.2 | ≥ 580 | ✅ | ❌ CUDA 13 無法在 550 上執行 |
-| **`v0.32.0-x86_64-cu129`**（預設） | 12.9.1 | ≥ 525（minor version compat） | ✅ | ⚠️ 要設 `NVIDIA_DISABLE_REQUIRE=true` |
+| `v0.32.0-x86_64-cu129` | 12.9.1 | ≥ 525（minor version compat） | ✅ | ⚠️ 要設 `NVIDIA_DISABLE_REQUIRE=true` |
+| **`v0.29.0-x86_64-cu129`**（預設） | 12.9 | ≥ 525（minor version compat） | ✅ | ⚠️ 同上 |
 
+- **為什麼改成 v0.29.0**：主體是 KubeRay + Ray Serve LLM，而 `ray[llm]==2.60.0`（目前最新的 Ray）綁定 `vllm==0.29.0`
+  （ray `python/setup.py`、`python/requirements/llm/llm-requirements.txt`）。profiling 與服務要用同一版 vLLM，
+  量到的數字才能拿來預測服務時的行為。v0.29.0 同樣支援 `return_token_ids`、`/version` 與 `sweep.py` 用到的指標。
+- **為什麼改成 Qwen2.5-1.5B**：`analysis/kv_capacity.py` 估算 3B BF16 在 5060 上幾乎沒有 KV 空間（見 docs/research_log.md）。
+- v0.29.0 與 v0.32.0 的 Dockerfile `torch_cuda_arch_list` 都是 `7.5 8.0 8.6 8.9 9.0 10.0 11.0 12.0`。
 - 兩個映像的 `TORCH_CUDA_ARCH_LIST` 都是 `7.5 8.0 8.6 8.9 9.0 10.0 12.0`，同時包含 4090（8.9）與 5060（12.0）。
 - v0.32.0 是最後一個提供 CUDA 12.9 的版本，之後官方只出 CUDA 13。
 - 兩種卡要用**同一個映像**，否則 vLLM 版本差異會混進實驗結果。
@@ -82,7 +93,7 @@ kubectl -n heteroserve port-forward pod/vllm-smoke-5060 18000:8000 &
 
 python profiling/sweep.py --url http://localhost:18000 --gpu rtx5060 \
   --in-lens 128,512,1024,2048,3072 --out-lens 64,256,1024 \
-  --concurrency 1,4,16,64 --rounds 4 \
+  --concurrency 1,4,16,64,128 --rounds 8 \
   --out results/profile_rtx5060.csv
 ```
 
@@ -105,8 +116,39 @@ python profiling/loadgen.py --url http://localhost:18000 --gpu rtx5060 \
 `--speed` 調整到達率（trace 原始平均 5.53 req/s）。in+out 超過 `--max-model-len` 的請求會截短輸入，筆數記在 `_meta.json`。
 每筆請求記錄 `lag_s`（實際送出比排定晚多少）；lag 變大代表 client 端跟不上，結果不能用。
 
+## 第 3 步：HAMi 切片比較（docs/model.md 第 7 節）
+
+把一張 4090 切成 K 份，每份一個 vLLM，跟整張 4090、實體 5060 比較。K=3 時每份約 8106 MiB，跟 5060 的 8151 MiB 相近。
+
+```bash
+K=3 MODE=free   scripts/render_slices.sh   # gpucores=0：不限算力，靠 time-slicing 搶
+K=3 MODE=capped scripts/render_slices.sh   # gpucores=33：HAMi-core 節流
+python scripts/validate_manifests.py       # 不連叢集先檢查 YAML
+```
+
+一次只部署一組（free 或 capped），而且那張 4090 上不能有其他 pod。要量的東西：
+- **P5（KV 浪費）**：每片的 `_meta.json` 裡的 `num_gpu_blocks`，跟整張卡的比較。
+- **P6（throughput）**：每片各開一個 `loadgen.py`，同時送 2 倍容量的 Poisson 負載
+  （`--rate ... --classes 128:1024` 與 `--classes 3072:64` 各一次），取第 60–240 秒的完成率加總。
+- **P7（隔離）**：第 1 片跑 `sweep.py --in-lens 128 --out-lens 512 --concurrency 1`，
+  先在其他片閒置時跑一次，再在其他片用 `loadgen.py` 滿載時跑一次。
+
+## 第 4 步：KubeRay
+
+```bash
+# 管理者安裝 KubeRay operator（v1.7.3）後：
+podman build --platform linux/amd64 -t <registry>/heteroserve-ray:2.60.0-vllm0.29.0-cu129 k8s/kuberay
+# 改 k8s/kuberay/raycluster.yaml 的 image，然後
+python scripts/validate_manifests.py
+kubectl apply -f k8s/kuberay/raycluster.yaml
+```
+
+- 三種 worker group：`gpu-5060`、`gpu-4090`（整張）、`gpu-4090-slice`（切 3 份）。卡型由 HAMi 的
+  `nvidia.com/use-gputype` annotation 選擇，Ray 端用邏輯資源 `gpu_5060` / `gpu_4090` / `gpu_4090_slice` 區分。
+- `gpu-4090` 和 `gpu-4090-slice` 用同樣 3 張卡，一次只開一組。
+
 ## 下一步
 
-- 用一般 Pod 自建 Ray head / worker（1 × 5060 + 1 × 4090 起步）
-- Ray Serve + vLLM，預設 P2C 路由當 baseline
-- 自訂 router，從 V1 Queue Model 開始
+- Ray Serve LLM 的 deployment：每種卡一個 deployment，`ray_actor_options.resources` 指定卡型
+- 路由器比較：round-robin、Ray Serve 預設 P2C、依輸入長度的門檻規則（docs/model.md 推論 1），對照 Λ_RR ≤ Λ_pool ≤ Λ_thr
+- 要決定：SLO 門檻（T_TTFT、T_TPOT、α），在量 SLO 容量之前定好
