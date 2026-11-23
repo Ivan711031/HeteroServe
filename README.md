@@ -30,6 +30,7 @@ analysis/kv_capacity.py       選模型用：估算各候選模型在 5060 / 409
 analysis/upper_bound.py       三個參考速率 Λ_RR ≤ Λ_pool ≤ Λ_thr、分配 LP、類別合併（docs/model.md）
 analysis/estimate.py          由量測估計 ν̂、μ̂、最大穩定速率，以及 P1–P8 的判定（資料出現前寫定）
 docs/model.md                 系統模型、推導、事先寫定的預測 P1–P8（第 7 節是 HAMi 切片）
+docs/slo_proposal.md          SLO 門檻提案（T_TTFT、T_TPOT、α），待團隊決定
 docs/research_log.md          研究紀錄（各階段的檢查與結果）
 results/                      實驗結果（只有 results/smoke/ 進版控）
 ```
