@@ -148,8 +148,10 @@ def synthetic():
     assert abs(r["lam_rr"] - 15) < 1e-9 and abs(r["lam_pool"] - 21) < 1e-9 and r["passed"] and r["distinguishable"]
     assert not E.p4(18.0, cap, [12, 3], [1.0])["passed"]
     assert E.p4(17, [[1.0]], [20], [1.0])["passed"]  # 剛好 −15% 算通過（跟 P4b、P8a 一致）
-    assert E.p4b(20.0, cap, [12, 3], [1.0])["passed"]
-    assert not E.p4b(17.0, cap, [12, 3], [1.0])["passed"] and not E.p4b(23.0, cap, [12, 3], [1.0])["passed"]
+    # P4b 以引理 R4 的上界為準：12 張 5060 的 pool = 12，/ (132/210) = 19.09（< Λ_pool = 21）
+    assert abs(E.p4b(19.0, cap, [12, 3], [1.0])["lam_p2c"] - 12 * 210 / 132) < 1e-9
+    assert E.p4b(17.0, cap, [12, 3], [1.0])["passed"] and E.p4b(20.0, cap, [12, 3], [1.0])["passed"]
+    assert not E.p4b(16.0, cap, [12, 3], [1.0])["passed"] and not E.p4b(20.5, cap, [12, 3], [1.0])["passed"]
     g = E.gain_g([1.0], [3.0], [1.0], [1.0])
     assert abs(g - 1.4) < 1e-12
     r = E.p8(21.0, 15.0, 21.0, 21.0, g)

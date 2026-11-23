@@ -279,21 +279,22 @@ $$
 
 **非平凡性**：$\Lambda_{\text{pool}}/\Lambda_{\text{RR}}\ge1.353$ 時，兩個 ±15% 區間才不重疊。跑之前先算出來，不到這個值就判定 P4 無法區分。
 
-### P4b：P2C 接近不看類別的上界
+### P4b：P2C 接近它的上界
 
-**預測**：Ray Serve 預設路由器（P2C）的最大穩定到達率落在 $[0.85,1.05]\times\Lambda_{\text{pool}}(\hat\nu)$。
+**預測**：Ray Serve 預設路由器（P2C）的最大穩定到達率落在 $[0.85,1.05]\times\Lambda_{\text{P2C}}(\hat\nu)$。
+- $\Lambda_{\text{P2C}}=\min_B\text{pool}(B)/q_B\le\Lambda_{\text{pool}}$ 是 `docs/router.md` 引理 R4 的上界（`upper_bound.p2c_bound`）。
 
 **理由**：
-- 引理 1b 給出上界。
-- P2C 依佇列長度選 replica，快的 replica 佇列消得快，會收到比較多請求。在 A1b 下應接近 $\Lambda_{\text{pool}}$。
+- 引理 R4 給出上界。
+- P2C 依佇列長度選 replica，快的 replica 佇列消得快，會收到比較多請求，所以在兩個候選的限制內應接近上界。模擬的 toy 例子裡上界是緊的。
 
-**可能失敗的理由**：
-- 只看兩個隨機候選；
-- 佇列長度用請求數，不是工作量。
+**可能失敗的理由**：佇列長度用請求數，不是工作量；Ray 的快取會讓資訊過時（`docs/router.md` 第 4 節）。
+
+**更正（2026-11-24，資料出現前）**：原本的區間是 $[0.85,1.05]\times\Lambda_{\text{pool}}$。路由器的審查證明 P2C 受「只從 15 個裡挑 2 個」限制：4090 比 5060 快超過 3.49 倍時，上界已經 $<0.85\,\Lambda_{\text{pool}}$，原本的預測不可能通過，所以改成以 $\Lambda_{\text{P2C}}$ 為準。
 
 ## 6. 對計畫書的影響
 
-1. **「理想上界」改成三個參考速率**：$\Lambda_{\text{RR}}\le\Lambda_{\text{pool}}\le\Lambda_{\text{thr}}$。路由器的比較，就是看各路由器落在哪裡。$\Lambda_{\text{static}}$ 只在通過 C1 後當作參考。
+1. **「理想上界」改成三個參考速率**（加權 round-robin 不看類別就能達到 $\Lambda_{\text{pool}}$，見 `docs/router.md` 引理 R0，路由器比較要包含它）：$\Lambda_{\text{RR}}\le\Lambda_{\text{pool}}\le\Lambda_{\text{thr}}$。路由器的比較，就是看各路由器落在哪裡。$\Lambda_{\text{static}}$ 只在通過 C1 後當作參考。
 2. **「1 張 4090 約等於幾張 5060」依類別回答**：每個類別是 $r_c$；整個叢集的換算看 $\Lambda_{\text{pool}}$ 與 $\Lambda_{\text{thr}}$。
 3. **只看輸入長度的分流要用合併後的類別**（推論 1）。
 4. **工具已經有了**：開迴路負載產生器（`profiling/loadgen.py`）已經寫好。叢集層級的 round-robin 與最大穩定速率的量測，需要讓 `loadgen.py` 支援多個 endpoint，或用 Ray Serve 的路由器。

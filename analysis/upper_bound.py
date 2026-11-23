@@ -3,6 +3,7 @@
     Λ_RR   = N_tot / max_g L_g     平均分給每個 replica（round-robin / 均勻隨機）的穩定門檻（引理 3）
     Λ_pool = Σ_g N_g / L_g         任何「不看類別」的路由器（含 P2C、JSQ）的穩定上界（引理 1b）
     Λ_thr  = LP 最佳值              任何路由器的穩定上界（引理 1）
+另外 p2c_bound：隨機挑 d 個、選其中一個的路由器（Ray 預設的 P2C）的上界，≤ Λ_pool（docs/router.md 引理 R4）。
 其中 L_g = Σ_c p_c / cap[g,c]（類型 g 的一個 replica 處理一個平均請求的時間）。
 
 LP：max λ  s.t.  Σ_g y[g,c] = λ p[c]；Σ_c y[g,c] / cap[g,c] ≤ N[g]；y ≥ 0，cap[g,c] = 0 時 y[g,c] = 0。
@@ -78,6 +79,26 @@ def round_robin(cap, n, p) -> float:
 def pooled(cap, n, p) -> float:
     """引理 1b：不看類別的路由器的穩定上界 Λ_pool = Σ_g N_g / L_g（L_g = inf 的類型貢獻 0）。"""
     return float((np.asarray(n, float) / per_replica_time(cap, p)).sum())
+
+
+def p2c_bound(cap, n, p, d=2) -> float:
+    """docs/router.md 引理 R4：每筆請求隨機挑 d 個 replica、從中選一個的路由器（power-of-d，不看類別）的穩定上界
+    = min over 卡型的聯集 B 的 pooled(B) / P(d 個候選都在 B)，P = C(|B|, d) / C(N_tot, d)。
+    B = 全部時就是 Λ_pool，所以結果 ≤ Λ_pool。"""
+    from itertools import combinations
+    from math import comb
+    n = np.asarray(n, int)
+    total = int(n.sum())
+    best = pooled(cap, n, p)
+    types = [g for g in range(len(n)) if n[g] > 0]
+    for k in range(1, len(types)):
+        for sub in combinations(types, k):
+            nb = n.copy()
+            nb[[g for g in types if g not in sub]] = 0
+            q = comb(int(nb.sum()), d) / comb(total, d)
+            if q > 0:
+                best = min(best, pooled(cap, nb, p) / q)
+    return float(best)
 
 
 def merge_classes(cap, p, group) -> tuple[np.ndarray, np.ndarray]:

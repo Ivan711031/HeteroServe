@@ -61,7 +61,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 from kv_capacity import get, kv_bytes_per_token  # noqa: E402
-from upper_bound import merge_classes, pooled, round_robin  # noqa: E402
+from upper_bound import merge_classes, p2c_bound, pooled, round_robin  # noqa: E402
 
 BAND = 0.15
 DISTINCT = (1 + BAND) / (1 - BAND)  # 1.353：兩個 ±15% 區間不重疊的門檻（P4、P8a）
@@ -302,8 +302,10 @@ def p4(measured, cap, n, p) -> dict:
 
 
 def p4b(measured, cap, n, p) -> dict:
-    pool = pooled(cap, n, p)
-    return dict(lam_pool=pool, ratio=measured / pool, passed=0.85 <= measured / pool <= 1.05)
+    """P2C 的最大穩定到達率 vs 引理 R4 的上界 Λ_P2C（≤ Λ_pool；docs/model.md P4b 的更正）。"""
+    bound = p2c_bound(cap, n, p)
+    return dict(lam_p2c=bound, lam_pool=pooled(cap, n, p), ratio=measured / bound,
+                passed=0.85 <= measured / bound <= 1.05)
 
 
 def p5(k_whole, k_slices, mem_bytes, kv_bytes, util=0.85, slice_mem_bytes=None) -> dict:

@@ -11,7 +11,7 @@
 - **名稱撞到**：arXiv 2603.12707（2026-03）的系統也叫 HeteroServe（多模態，4090 + A100）✔。建議團隊改名。
 - **真正的空缺在分散式的部分**：
   - Ray Serve 不能依請求類別跨卡型分流；
-  - 每個 proxy 各自用最多 10 秒前的佇列資訊做路由；
+  - 每個路由器（Ray Serve LLM 預設是每個 ingress replica 一個）各自用過時的佇列資訊做路由，只看得到自己上次送請求時的值（細節見 `docs/router.md` 第 1 節）；
   - 進行中的串流請求在 replica 掛掉時沒有救回機制。
 
   這三件都能在現有的理論上做，而且路由與容錯的大部分開發不需要叢集。
@@ -22,7 +22,7 @@
 | 事實 | 影響 | 來源 |
 |---|---|---|
 | Ray Serve 2.60 有自訂路由器 API：`RequestRouter.choose_replicas()`（alpha，2.47 起），可讀 replica 的 `node_id`、`replica_metadata`（replica 啟動時回報一次）、`routing_stats`（controller 每 10 秒拉一次） ✔ | 路由器可以知道每個 replica 是哪種卡、KV 容量多少 | `ray-2.60.0` `python/ray/serve/_private/request_router/` |
-| 每個 proxy / handle 各有一個路由器；佇列長度是**請求數**（不是 token），快取最多 10 秒（`RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S = 10.0` ✔） | 多個路由器用過時的資訊各自決定 → 可能一起擠到同一個 replica（herding） | `constants.py:552` |
+| 每個 proxy / handle 各有一個路由器；佇列長度是**請求數**（不是 token）。快取在送出時更新成真實值、自己的請求完成時減一並刷新時間，10 秒沒更新才失效（`RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S = 10.0` ✔；2026-11-24 審查後更正） | 多個路由器用過時的資訊各自決定 → 可能一起擠到同一個 replica（herding） | `constants.py:552` |
 | Ray Serve LLM 的 `accelerator_type` 只接受內建清單，驗證邏輯 ✔；清單裡沒有 GeForce（調查結果，我沒逐項確認） | 不能用 `accelerator_type` 指定 5060 / 4090 | `llm_config.py:402-410` |
 | `build_openai_app` 不允許兩個設定用同一個 model ID | 同一個模型要嘛一個 deployment 跨多種卡，要嘛自己寫 ingress 在兩個 deployment 間分流 | `builder.py` L206（調查結果） |
 | Ray Serve 只在**指派時**重試（`ActorUnavailableError`）；已經開始串流的請求不會重送。vLLM 0.29 沒有請求或 KV 遷移；Llumnix 只支援 vLLM 0.18 | 進行中的請求遇到 replica 掛掉會直接失敗 | `router.py` ~L1096（調查結果） |
@@ -49,7 +49,7 @@
 | # | 方向 | 分散式的重點 | 新意風險 | 需要叢集 | 工作量 |
 |---|---|---|---|---|---|
 | 1 | **異質感知路由器**：Ray Serve 自訂 `RequestRouter`，一個 deployment 的 replica 散在 5060 / 4090 / 切片上；replica 回報卡型與 `num_gpu_blocks`，路由器依輸入長度與 LP 算出的門檻分類，同類內再看負載；門檻由量到的 ν̂ 線上更新 | 請求路由、負載平衡、用理論上界（Λ_thr）當尺 | 中（llm-d 有機制但門檻手動；我們的差別是門檻怎麼來、KV 限制、離上界多遠） | 開發不用（假 replica），評估要 | 3–4 週 |
-| 2 | **過時狀態下的多路由器**：量 1 / 2 / 4 / 8 個 proxy、不同快取時間下的 herding 與尾延遲；改成以 token 計的負載、推送或租約式的狀態 | 分散式狀態、一致性與新鮮度、經典 herding 問題 | 低–中（理論成熟；要讀 DLB） | 開發與大部分實驗可用假 replica | 2–3 週（跟 1 共用程式） |
+| 2 | **過時狀態下的多路由器**：量 1 / 2 / 4 / 8 個路由器（ingress replica）、不同快取時間下的 herding 與尾延遲；改成以 token 計的負載、推送或租約式的狀態 | 分散式狀態、一致性與新鮮度、經典 herding 問題 | 低–中（理論成熟；要讀 DLB） | 開發與大部分實驗可用假 replica | 2–3 週（跟 1 共用程式） |
 | 3 | **進行中請求的容錯**：replica 掛掉時，在路由層把「prompt + 已生成的 token」重送到別的 replica，讓客戶端的串流接續；故障注入（刪 pod、關節點）量恢復時間與 SLO 損失；用 28 KiB/token 的模型估「搬 KV 還是重算」 | 故障域、重試的語意（不重複輸出 token）、恢復時間 | 低–中（Dynamo 會重送；我們在 Ray Serve 上做，並量化重算 vs 傳輸） | 開發不用，故障實驗要（只動自己的 pod） | 2–3 週 |
 | 4 | **固定硬體上的 SLO 自動擴縮**：Ray 的 application 層 autoscaling policy（2.60 beta）+ KubeRay 的 group priority，依 LP 的邊際價值決定開哪種卡 | 兩層控制迴路、穩定性、反應延遲 | 中（AIBrix / Mélange 是租卡的情境） | 要 | 3 週 |
 | 5 | **能耗**：sweep 時同時記錄功耗，算每種卡的焦耳/token | 不是分散式 | 低（描述性） | 要（跟 sweep 一起跑） | 2–3 天 |

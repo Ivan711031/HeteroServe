@@ -197,3 +197,45 @@
 
 - `docs/slo_proposal.md`：建議 T_TPOT = 100 ms、T_TTFT(L) = max(1 s, L / 1536 token/s)、α = 0.9（每個類別分開算），互動等級（0.5 s / 30 ms）與 α = 0.99 只當描述性結果。依據是 MLPerf Llama3.1-8B 的門檻（已對 `loadgen/mlperf.conf` 抽查）、10 篇論文與人的閱讀速度。
 - 還沒有任何量測資料，所以不是依資料挑的。**待團隊決定**；決定前不量 μ。
+
+## 2026-11-24 新方向：Phase 0 修正（草稿）與路由器的 Phase 1–2
+
+使用者指示：把專案做成能展現分散式系統能力，先做方向 1（異質感知路由器）與方向 2（過時狀態下的多路由器）。方向的調查與前作比較見 `research/directions.md`。
+
+**Phase 0 貢獻聲明修正（草稿，待團隊同意）**：
+- **新方法**：SB 路由器，依 LP 從量到的容量算出分流比例，同型內用 P2C；實作成 Ray Serve 自訂路由器（`serving/hetero_router.py`）。
+- **新理解**：
+  - Ray 預設 P2C 在異質卡上的上界（引理 R4，可以事先算出）；
+  - Ray 實際的快取機制下，多路由器的過時資訊在 KV 受限的異質 replica 上的代價與改法。
+- **特性分析**：P1、P2、P5–P7 不變。
+- **降級**：定理 1 降為工具，不當主要新意（Demystifying，arXiv 2502.00722，已涵蓋）。
+- **改名**：arXiv 2603.12707 已用 HeteroServe 這個名字。
+
+**Phase 1**：`docs/router.md`。內容是 Ray 2.60 的路由機制（讀原始碼）、模型、引理 R0 / R2 / R4、定理 R1、猜想 R1'、命題 R3、預測 R-P1–R-P4。
+
+**Phase 2**：
+- 模擬器 `analysis/routesim.py`，檢查在 `analysis/test_routesim.py`（約 10 秒）：
+  - processor sharing 符合 M/D/1-PS；
+  - toy 例子裡 RR、WRR、SB+JSW、SB+P2C、P2C 的穩定門檻都跟理論一致；
+  - 一個路由器時快取的有效值永遠準確。
+- 獨立審查（另一個 agent，只給檔案、不給結論）：**4 個 WRONG**，其餘多為 GAP。
+
+| 項目 | 問題 | 處理 |
+|---|---|---|
+| W1 | Ray 的 P2C 只要有一個候選在快取裡，就只在有快取的裡面選，沒快取的在背景探測。模擬器原本當場探測再比較，R-P3 會低估約 10%；「一個路由器 = 每次探測」也只在簡化規則下成立 | 模擬器改成 Ray 的規則（已對 `request_router.py:1083-1114` 確認）；測試改成檢查「一個路由器時有效值永遠準確」 |
+| W2 | 「從有 replica 的節點進來就一定給本機」對 Ray Serve LLM 的預設 app 不成立：proxy 先給 ingress，ingress 的 handle 預設不做就近路由（已確認 `handle_options.py:21`、direct streaming 預設關） | `docs/router.md` 第 1 節改寫；路由器數 = ingress 的 replica 數，`research/directions.md` 同步改 |
+| W3 | 模擬中 P2C 撐不到 Λ_pool 的原因寫錯：不是看請求數，而是只從 15 個裡挑 2 個。審查給出上界 min_B pool(B)/P(兩個候選都在 B)，toy 例子 = 30.55 = 0.768 Λ_pool | 新增引理 R4（證明：兩個候選都在 B 的請求是 Poisson 分流，對 B 套引理 1b）與 `upper_bound.p2c_bound`；模擬確認 P2C 在上界的 0.9 倍穩定、1.1 倍不穩定（上界是緊的） |
+| W3 的後果 | `docs/model.md` 的 P4b 原本是 [0.85, 1.05] × Λ_pool。4090 比 5060 快超過 3.49 倍時它不可能通過，可以事先算出 | **資料出現前更正**：P4b 改成以 Λ_P2C 為準；`estimate.p4b` 與測試同步更新 |
+| W4 | 浮點殘值讓空的 replica 的剩餘工作量不是 0，JSW 的平手處理失效，只影響各 replica 的負載分佈統計 | replica 清空時歸零 |
+| GAP | 定理 R1 的證明梗概：PS 全速時可以嚴格等價於中央 M/G/N FCFS；一般的 A6 要工作量有上限；JSW 需要準確的剩餘工作量，路由器看不到 | 改寫證明；JSW 標明是 oracle 對照，實作版是 R1'（猜想） |
+| GAP | R-P2 的下界太鬆（0.633 Λ_thr < Λ_pool，WRR 也會通過） | 改用可以事先算出的準確值 λ_max(x̂) |
+| GAP | R-P3 的效果對單一請求速率上限 κ 很敏感（toy：κ=1 時 2.1 倍，κ=1/8 時 1.3 倍） | 模擬器加入 κ；R-P3、R-P4 的數字要用實測校正 κ 後再寫定，區間包含 1 就判定無法區分 |
+| GAP | 依工作量的 P2C 在快取下會被冤枉；到達與路由共用亂數；P99 丟掉未完成的請求；R0 的 0·∞ 慣例 | 只在 T=0 或推送時比較依工作量的 P2C；拆成兩個亂數流（可以成對比較）；P99 把未完成的請求以下界計入；R0 補上慣例 |
+
+**原型**（Phase 4 之前的工程準備，不是實驗）：
+- `serving/hetero_router.py` 搭配假 replica（`serving/mock_llm.py`），在本機 Ray Serve 2.60 上做端對端檢查（`serving/test_hetero_router.py`）：分流完全照 x。
+- 實作時發現兩件事：
+  - 不能用 `FIFOMixin`，它會把選好的 replica 交給別的請求；
+  - 假 deployment 的 `max_ongoing_requests` 要跟 Ray Serve LLM 一樣設成 10^9，否則 replica 滿了會拒絕，請求會被轉到其他卡型。
+
+**Phase 2 關卡（路由器）：通過**。沒有未處理的 WRONG；R1' 標為猜想，R-P3、R-P4 的數字等 κ 校正後才寫定。
