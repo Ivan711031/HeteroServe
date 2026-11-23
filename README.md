@@ -14,7 +14,13 @@ k8s/namespace.yaml            專用 namespace（heteroserve）
 k8s/smoke/vllm-smoke.yaml.tmpl  第 1 步：單卡 vLLM pod 範本（HAMi 獨佔整張卡）
 scripts/render_smoke.sh       由範本產生 5060 / 4090 的 pod YAML
 scripts/smoke_check.sh        驗證 pod：顯存、API、metrics
-profiling/sweep.py            第 2 步：TTFT / TPOT 掃描，輸出 CSV
+profiling/sweep.py            第 2 步：TTFT / TPOT 掃描（closed-loop），輸出 CSV
+profiling/loadgen.py          開迴路負載產生器：Azure trace 重播 / Poisson（量 SLO 容量、比較路由器）
+profiling/test_*.py           上面兩支的自我檢查（假 vLLM server，不需要 GPU）
+scripts/fetch_azure_trace.sh  下載 Azure LLM inference trace 2023 並檢查 sha256
+analysis/upper_bound.py       固定硬體下的分配 LP、兩卡型閉式解、round-robin 容量（docs/model.md）
+docs/model.md                 系統模型、推導、事先寫定的預測 P1–P4
+docs/research_log.md          研究紀錄（各階段的檢查與結果）
 results/                      實驗結果（不進版控）
 ```
 
@@ -85,6 +91,18 @@ prefill / decode throughput 與負載下的退化曲線（計畫書 4.3 節）�
 每次執行產生三個檔：每筆請求的 CSV、每個組合的 `_points.csv`（KV 使用率、preemption 等 server 端指標）、
 `_meta.json`（指令、時間、vLLM 版本、`num_gpu_blocks`）。分析只用 `phase=steady` 的請求。
 改動 `sweep.py` 後先跑自我檢查（假 server，約 3 秒）：`python profiling/test_sweep.py`。
+
+## 開迴路負載（量 SLO 容量、比較路由器）
+
+```bash
+scripts/fetch_azure_trace.sh        # data/AzureLLMInferenceTrace_{conv,code}.csv
+python profiling/loadgen.py --url http://localhost:18000 --gpu rtx5060 \
+  --trace data/AzureLLMInferenceTrace_conv.csv --speed 0.5 --duration 600 \
+  --out results/conv_5060.csv
+```
+
+`--speed` 調整到達率（trace 原始平均 5.53 req/s）。in+out 超過 `--max-model-len` 的請求會截短輸入，筆數記在 `_meta.json`。
+每筆請求記錄 `lag_s`（實際送出比排定晚多少）；lag 變大代表 client 端跟不上，結果不能用。
 
 ## 下一步
 

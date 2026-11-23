@@ -9,3 +9,5 @@ results/*
 # 機密
 *.pem
 .env
+# 下載的資料集（scripts/fetch_azure_trace.sh）
+data/

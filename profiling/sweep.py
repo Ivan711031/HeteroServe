@@ -103,12 +103,12 @@ async def sample_metrics(session, url: str, interval: float, stop: asyncio.Event
     """每 interval 秒讀一次 /metrics，直到 stop 被設定；結束時再讀最後一次。"""
     samples = []
     while True:
-        samples.append(parse_metrics(await get_metrics_text(session, url)))
+        samples.append({"t": time.time(), **parse_metrics(await get_metrics_text(session, url))})
         try:
             await asyncio.wait_for(stop.wait(), interval)
         except asyncio.TimeoutError:
             continue
-        samples.append(parse_metrics(await get_metrics_text(session, url)))
+        samples.append({"t": time.time(), **parse_metrics(await get_metrics_text(session, url))})
         return samples
 
 
