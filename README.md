@@ -18,6 +18,7 @@ profiling/sweep.py            第 2 步：TTFT / TPOT 掃描（closed-loop），
 profiling/loadgen.py          開迴路負載產生器：Azure trace 重播 / Poisson（量 SLO 容量、比較路由器）
 profiling/test_*.py           上面兩支的自我檢查（假 vLLM server，不需要 GPU）
 scripts/fetch_azure_trace.sh  下載 Azure LLM inference trace 2023 並檢查 sha256
+analysis/kv_capacity.py       選模型用：估算各候選模型在 5060 / 4090 上剩多少 KV（估算，不是量測）
 analysis/upper_bound.py       固定硬體下的分配 LP、兩卡型閉式解、round-robin 容量（docs/model.md）
 docs/model.md                 系統模型、推導、事先寫定的預測 P1–P4
 docs/research_log.md          研究紀錄（各階段的檢查與結果）
