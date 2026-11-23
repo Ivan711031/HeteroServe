@@ -146,6 +146,16 @@ kubectl apply -f k8s/kuberay/raycluster.yaml
 - 三種 worker group：`gpu-5060`、`gpu-4090`（整張）、`gpu-4090-slice`（切 3 份）。卡型由 HAMi 的
   `nvidia.com/use-gputype` annotation 選擇，Ray 端用邏輯資源 `gpu_5060` / `gpu_4090` / `gpu_4090_slice` 區分。
 - `gpu-4090` 和 `gpu-4090-slice` 用同樣 3 張卡，一次只開一組。
+- **安全**：Ray 的 dashboard / Jobs API 預設不認證，連得到就能執行任意程式。manifest 開了 KubeRay 的
+  token 認證（`authOptions.mode: token`）和 NetworkPolicy（`DenyAllIngress`，只允許同一個 RayCluster 的 pod 互連）。
+  從叢集外一律用 port-forward：
+  ```bash
+  kubectl -n heteroserve port-forward svc/heteroserve-head-svc 8265:8265 8000:8000
+  export RAY_AUTH_MODE=token
+  export RAY_AUTH_TOKEN="$(kubectl -n heteroserve get secret heteroserve -o jsonpath='{.data.auth_token}' | base64 -d)"
+  ray job submit --address http://127.0.0.1:8265 -- python -c 'import ray; print(ray.cluster_resources())'
+  ```
+  token 只放在環境變數，不要寫進檔案或 commit。部署後要確認 NetworkPolicy 有效：從另一個 namespace 的 pod 連 head 的 8265 應該連不上。
 
 ## 下一步
 

@@ -19,6 +19,19 @@ metadata:
     project: heteroserve
 spec:
   rayVersion: "2.60.0"
+  # 安全：Ray 的 dashboard / Jobs API（8265）、client（10001）、GCS（6379）預設不需要認證，
+  # 連得到 head 的人就能在叢集上執行任意程式。這是共用叢集，所以兩層都開：
+  # 1. token 認證（KubeRay v1.7.3，需要 Ray ≥ 2.52.0）：KubeRay 產生 Secret `heteroserve`
+  #    （key auth_token，32 bytes crypto/rand，RayCluster 刪掉時一起刪），並在所有 Ray 容器設定
+  #    RAY_AUTH_MODE=token、RAY_AUTH_TOKEN。用 ray job submit / dashboard 時要帶這個 token。
+  # 2. NetworkPolicy：只允許同一個 RayCluster 的 pod 互連，擋掉其他 pod 的連入（要叢集的 CNI 支援 NetworkPolicy，
+  #    部署後用另一個 namespace 的 pod 試連 8265 確認）。Ray Serve 的 HTTP（8000）沒有 Ray 的 token 認證
+  #    （ray 2.60.0 serve/_private/proxy.py），只靠這一層。
+  # 從叢集外一律用 kubectl port-forward 連，不開 NodePort / LoadBalancer / Ingress。
+  authOptions:
+    mode: token
+  networkPolicy:
+    mode: DenyAllIngress
   headGroupSpec:
     rayStartParams:
       num-gpus: "0"
