@@ -1,0 +1,18 @@
+# heteroserve namespace 的預設：只接受同一個 namespace 內的 pod 連入。
+# 冒煙測試 / profiling 的 vLLM pod（8000）沒有 API key，叢集上其他人連得到就能直接用這張 GPU。
+# 我們自己從正式機用 kubectl port-forward 連，不受這條規則影響。
+# 要叢集的 CNI 支援 NetworkPolicy 才有效：部署後從另一個 namespace 的 pod 試連 pod IP:8000，應該連不上。
+# RayCluster 另外有 KubeRay 產生的 NetworkPolicy（k8s/kuberay/raycluster.yaml 的 networkPolicy）。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: same-namespace-only
+  namespace: heteroserve
+  labels:
+    project: heteroserve
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}

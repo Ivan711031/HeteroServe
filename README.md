@@ -12,6 +12,7 @@ research/literature_survey.md 文獻調查（相關研究、競爭者、baseline
 research/env_check.md         正式機唯讀檢查紀錄
 research/survey_vincentCH*.md  vincentCH 的 survey（原文）與評估
 k8s/namespace.yaml            專用 namespace（heteroserve）
+k8s/networkpolicy.yaml        namespace 預設只接受同 namespace 的連入
 k8s/smoke/vllm-smoke.yaml.tmpl  第 1 步：單卡 vLLM pod 範本（HAMi 顯存比例、算力都可設定）
 scripts/render_smoke.sh       由範本產生 5060 / 4090 整張卡的 pod YAML
 scripts/render_slices.sh      由範本產生「一張 4090 切 K 份」的 pod YAML（HAMi 切片實驗）
@@ -43,6 +44,7 @@ results/                      實驗結果（不進版控）
 
 ```bash
 kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/networkpolicy.yaml   # 只接受同 namespace 的連入（vLLM API 沒有 key）
 
 scripts/render_smoke.sh   # 預設 IMAGE=vllm/vllm-openai:v0.29.0-x86_64-cu129、MODEL=Qwen/Qwen2.5-1.5B-Instruct
 
