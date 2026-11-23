@@ -19,16 +19,19 @@ scripts/render_slices.sh      由範本產生「一張 4090 切 K 份」的 pod 
 k8s/kuberay/raycluster.yaml   KubeRay RayCluster：5060、4090、4090 切片三種 worker group
 k8s/kuberay/Dockerfile        Ray 2.60.0 + vLLM 0.29.0（CUDA 12.9）映像
 scripts/validate_manifests.py 不連叢集，用 KubeRay CRD schema 檢查上面的 YAML
-scripts/smoke_check.sh        驗證 pod：顯存、API、metrics
+scripts/smoke_all.sh          第 1 步：一個指令跑完冒煙測試（5060、4090、4090 切片、NetworkPolicy）
+scripts/smoke_check.sh        驗證一個 pod：顯存、vLLM 版本、API、metrics
+scripts/check_no_cluster_info.sh  commit 前檢查結果檔裡有沒有 IP、節點名稱、token
 profiling/sweep.py            第 2 步：TTFT / TPOT 掃描（closed-loop），輸出 CSV
 profiling/loadgen.py          開迴路負載產生器：Azure trace 重播 / Poisson（量 SLO 容量、比較路由器）
 profiling/test_*.py           上面兩支的自我檢查（假 vLLM server，不需要 GPU）
 scripts/fetch_azure_trace.sh  下載 Azure LLM inference trace 2023 並檢查 sha256
 analysis/kv_capacity.py       選模型用：估算各候選模型在 5060 / 4090 上剩多少 KV（估算，不是量測）
 analysis/upper_bound.py       三個參考速率 Λ_RR ≤ Λ_pool ≤ Λ_thr、分配 LP、類別合併（docs/model.md）
+analysis/estimate.py          由量測估計 ν̂、μ̂、最大穩定速率，以及 P1–P8 的判定（資料出現前寫定）
 docs/model.md                 系統模型、推導、事先寫定的預測 P1–P8（第 7 節是 HAMi 切片）
 docs/research_log.md          研究紀錄（各階段的檢查與結果）
-results/                      實驗結果（不進版控）
+results/                      實驗結果（只有 results/smoke/ 進版控）
 ```
 
 ## 部署前的注意事項
@@ -38,27 +41,32 @@ results/                      實驗結果（不進版控）
 - kubectl 在正式機（CTAI-MainServer）上執行；本 repo 需要先複製到正式機，或在正式機上 `git clone`。
 - 實驗結束後清除：`kubectl delete ns heteroserve`。
 
-## 第 1 步：單卡冒煙測試
+## 第 1 步：冒煙測試（一個指令）
 
-目標：確認 vLLM 能在 HAMi 底下獨佔整張卡，5060（sm_120）能正常跑。
+要回答三件事：
+- **A**：vLLM 0.29 能不能在 5060（sm_120）與 4090（driver 550）上跑；
+- **B**：HAMi 把一張 4090 切 3 份時，每份容器內看到的顯存是不是約 8106 MiB；
+- **C**：NetworkPolicy 有沒有真的擋掉其他 namespace 的連線（要叢集的 CNI 支援）。
 
 ```bash
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/networkpolicy.yaml   # 只接受同 namespace 的連入（vLLM API 沒有 key）
-
-scripts/render_smoke.sh   # 預設 IMAGE=vllm/vllm-openai:v0.29.0-x86_64-cu129、MODEL=Qwen/Qwen2.5-1.5B-Instruct
-
-# 先檢查產生的 YAML，再部署
-kubectl apply -f k8s/smoke/rendered/vllm-smoke-5060.yaml
-kubectl apply -f k8s/smoke/rendered/vllm-smoke-4090.yaml
-kubectl -n heteroserve get pods -w
-
-scripts/smoke_check.sh vllm-smoke-5060 18000
-scripts/smoke_check.sh vllm-smoke-4090 18001
+# 先取得管理者同意。PROBE_NS = 可以建立暫時 pod 的另一個 namespace（測 C 用；不給就跳過 C）
+PROBE_NS=default scripts/smoke_all.sh
 ```
 
-要特別看 `smoke_check.sh` 第 2 段：容器內 `nvidia-smi` 看到的顯存應該是整張卡
-（5060 約 8 GB、4090 約 24 GB），不是 1/8。如果被限制住，要跟管理者協調。
+- 依序建立 namespace、NetworkPolicy、5060 與 4090 整張卡的 pod，再把 4090 換成 3 個切片（free 模式）。
+  結束時（包括中途失敗）刪掉所有測試 pod；`KEEP=1` 則保留。
+- C 會在 `heteroserve` 與 `PROBE_NS` 各開一個暫時的 curl pod（`curlimages/curl:8.22.0`）。
+  - 同 namespace 要連得到 vLLM（正向對照）；`PROBE_NS` 要連不到 vLLM、但連得到 API server。
+  - 對照不成立時結果是「無法判斷」，不會誤判成通過。
+- 結果在 `results/smoke/<UTC 時間>/`：`run.log`（指令、時間、git commit、全部輸出）與每個 pod 一個 JSON。
+  - JSON 記錄 GPU 型號、driver、顯存、vLLM 版本、`num_gpu_blocks`。
+  - 不記錄節點名稱、IP、GPU UUID；`run.log` 裡的 IP 與節點名稱會換成 `<ip>`、`<node>`。
+  - 最後自動跑 `scripts/check_no_cluster_info.sh`，通過才 commit：`git add results/smoke/<時間>`。
+- 約 20–40 分鐘，大多花在第一次拉映像（約 11 GB）與下載模型。
+- 跑完就有 P5（切片的 KV 容量）的資料：`python analysis/estimate.py p5 --whole ... --slices ...`（指令會印在最後）。
+
+只檢查一個 pod：`EXPECT_MEM_MIB=8151 scripts/smoke_check.sh vllm-smoke-5060`。
+手動部署：`scripts/render_smoke.sh`、`scripts/render_slices.sh` 產生 YAML 到 `k8s/smoke/rendered/`，再 `kubectl apply`。
 
 ### vLLM 映像選擇（2026-11-20 調查，2026-11-23 改預設）
 
@@ -106,6 +114,17 @@ prefill / decode throughput 與負載下的退化曲線（計畫書 4.3 節）�
 `_meta.json`（指令、時間、vLLM 版本、`num_gpu_blocks`）。分析只用 `phase=steady` 的請求。
 改動 `sweep.py` 後先跑自我檢查（假 server，約 3 秒）：`python profiling/test_sweep.py`。
 
+分析（`docs/model.md` 第 4 節的 ν̂ 與 P1）：
+
+```bash
+python analysis/estimate.py nu results/profile_rtx5060.csv   # 各 (in, out) 的 ν̂；標「未飽和」要加並發數再量
+python analysis/estimate.py p1 results/profile_rtx5060.csv   # KV 轉折點的預測與判定
+python analysis/estimate.py p2 results/profile_rtx5060.csv results/profile_rtx4090.csv \
+  --trace data/AzureLLMInferenceTrace_conv.csv
+```
+
+`estimate.py` 開頭的 D1–D13 是第 4 節沒寫明、在看到資料前定下來的細節，之後不改。改動後跑 `python analysis/test_estimate.py`。
+
 ## 開迴路負載（量 SLO 容量、比較路由器）
 
 ```bash
@@ -116,7 +135,11 @@ python profiling/loadgen.py --url http://localhost:18000 --gpu rtx5060 \
 ```
 
 `--speed` 調整到達率（trace 原始平均 5.53 req/s）。in+out 超過 `--max-model-len` 的請求會截短輸入，筆數記在 `_meta.json`。
-每筆請求記錄 `lag_s`（實際送出比排定晚多少）；lag 變大代表 client 端跟不上，結果不能用。
+每筆請求記錄 `lag_s`（實際送出比排定晚多少）。結果有效的條件：`lag_s` 的 p99 ≤ 0.1 秒（否則 client 跟不上），
+而且除了逾時以外沒有失敗的請求。無效的結果要重跑。
+
+看一次 open-loop 的結果（有效性、積壓斜率與穩定判定、飽和完成率、SLO 達成率）：
+`python analysis/estimate.py run results/poisson_5060.csv --ttft T --tpot T --alpha A`
 
 ## 第 3 步：HAMi 切片比較（docs/model.md 第 7 節）
 
@@ -129,7 +152,7 @@ python scripts/validate_manifests.py       # 不連叢集先檢查 YAML
 ```
 
 一次只部署一組（free 或 capped），而且那張 4090 上不能有其他 pod。要量的東西：
-- **P5（KV 浪費）**：每片的 `_meta.json` 裡的 `num_gpu_blocks`，跟整張卡的比較。
+- **P5（KV 浪費）**：第 1 步的 `smoke_all.sh` 已經量到（每個 pod 的 JSON 裡的 `num_gpu_blocks`）。
 - **P6（throughput）**：每片各開一個 `loadgen.py`，同時送 2 倍容量的 Poisson 負載
   （`--rate ... --classes 128:1024` 與 `--classes 3072:64` 各一次），取第 60–240 秒的完成率加總。
 - **P7（隔離）**：第 1 片跑 `sweep.py --in-lens 128 --out-lens 512 --concurrency 1`，
