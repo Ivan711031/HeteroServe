@@ -35,7 +35,8 @@ docs/slo_proposal.md          SLO 門檻提案（T_TTFT、T_TPOT、α），待�
 docs/router.md                異質感知路由器（SB）與過時狀態：模型、定理、預測
 analysis/routesim.py          路由的離散事件模擬器（docs/router.md 的模型；test_routesim.py 檢查）
 serving/hetero_router.py      SB 路由器：Ray Serve 2.60 自訂 RequestRouter
-serving/mock_llm.py           假的 LLM deployment，在本機（不用 GPU）測路由器
+serving/mock_llm.py           假的 LLM deployment，在本機（不用 GPU）測路由器（跟模擬器同一個 processor sharing）
+serving/stale_exp.py          多個路由器、過時快取：模擬器 vs 真實 Ray Serve（docs/router.md 第 9 節）
 research/directions.md        加深專案的方向（分散式系統的角度）與前作比較
 docs/research_log.md          研究紀錄（各階段的檢查與結果）
 results/                      實驗結果（只有 results/smoke/ 進版控）
@@ -198,11 +199,21 @@ python scripts/validate_manifests.py       # 不連叢集先檢查 YAML
 uv pip install --python .venv/bin/python "ray[serve]==2.60.0"
 python analysis/test_routesim.py        # 模擬器：各路由器的穩定門檻跟理論一致（約 6 秒）
 python serving/test_hetero_router.py    # 本機 Ray Serve + 假 replica：SB 路由器的端對端檢查（約 25 秒）
+
+# sweep 的 ν̂ → 分流設定（卡型名要等於 replica 回報的 "gpu"）；同時印出 Λ_thr、Λ_pool、Λ_P2C 與 R-P1 能不能區分
+python analysis/estimate.py fractions --sweep 5060=results/profile_rtx5060.csv 4090=results/profile_rtx4090.csv \
+    --n 5060=12 4090=3 --mix 3072x64=1 128x1024=1 --out results/router.json
+
+# 模擬器的快取模型 vs 真實的 Ray Serve 路由器（docs/router.md 第 9 節；每個設定約 6 分鐘，跑的時候不要開其他重的程式）
+python serving/stale_exp.py predict --out results/routing_mock/pred.json
+python serving/stale_exp.py run --R 8 --ttl 10 --out results/routing_mock/R8_T10.json
+python serving/stale_exp.py check results/routing_mock/pred.json results/routing_mock/R*_T*.json
 ```
 
 - SB 路由器不能加 `FIFOMixin`（會把選好的 replica 交給別的請求），也不加 `LocalityMixin`（就近優先會蓋過依類別選的卡型）。
 - replica 要實作 `record_replica_metadata()` 回傳 `{"gpu": 卡型}`。
-- 分流比例 `fractions` 由 `analysis/upper_bound.py` 的 LP 在量到的 ν̂ 上算出（輸入長度格點合併輸出，推論 1）。
+- 改路由器的快取期限（`RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S`）要在 Ray 啟動前設在環境裡（KubeRay：Ray pod 的容器環境變數）；只設在 deployment 的 `runtime_env` 不會生效（docs/router.md 第 9 節）。
+- 分流比例由 `estimate.py fractions` 用 LP 在量到的 ν̂ 上算出（同一個輸入格點的輸出先合併，推論 1）；輸出 JSON 的 `request_router_kwargs` 直接給 `RequestRouterConfig`。
 
 ## 第 4 步：KubeRay
 

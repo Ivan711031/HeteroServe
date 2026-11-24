@@ -5,10 +5,12 @@
 1. x = {短 → small, 長 → big}：每筆請求都要落在指定的卡型。
 2. x = {短 → small 0.5 / big 0.5}：短請求約一半到 big（二項分佈 ±4σ）。
 3. 拿不到輸入長度時退回一般的 P2C，不會出錯。
+另外不用 Ray 檢查 MockLLM 的 processor sharing。
 
 用法：.venv/bin/python serving/test_hetero_router.py
 """
 import asyncio
+import itertools
 import sys
 from collections import Counter
 from pathlib import Path
@@ -22,6 +24,7 @@ from ray.serve.config import RequestRouterConfig  # noqa: E402
 
 from serving.hetero_router import HeteroRouter, in_len_of, nearest_index  # noqa: E402
 from serving.mock_llm import MockLLM  # noqa: E402
+from analysis.routesim import Replica  # noqa: E402
 
 TYPES = ["small", "small", "big"]
 SPEED = {"small": {"prefill_tps": 20000, "decode_tps": 2000}, "big": {"prefill_tps": 60000, "decode_tps": 5000}}
@@ -37,6 +40,21 @@ def unit():
     r.initialize_state({"small": [1.0, 0.0], "big": [0.0, 1.0]}, GRID, seed=0)
     assert r.pick_type(["small", "big"], 100) == "small" and r.pick_type(["small", "big"], 4000) == "big"
     assert r.pick_type(["small"], 4000) is None  # 那個格點的卡型目前沒有 replica → 退回 P2C
+    asyncio.run(mock_ps())
+
+
+async def mock_ps():
+    """MockLLM 的 processor sharing：工作量 0.1、0.2 秒同時到 → 0.2、0.3 秒完成（不用 Ray）。"""
+    m = MockLLM.func_or_class.__new__(MockLLM.func_or_class)
+    m.gpu, m.me, m.speed, m.rep, m.futs, m.ids, m.timer = "x", "m", {"nu": [10.0, 5.0]}, Replica(0), {}, itertools.count(), None
+    loop = asyncio.get_running_loop()
+    t0 = loop.time()
+
+    async def timed(c):
+        await m({"cls": c})
+        return loop.time() - t0
+    got = await asyncio.gather(timed(0), timed(1))
+    assert abs(got[0] - 0.2) < 0.01 and abs(got[1] - 0.3) < 0.01, got
 
 
 def deploy(fractions, name):

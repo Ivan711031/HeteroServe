@@ -9,6 +9,9 @@ results/*
 !results/.gitkeep
 # 冒煙測試的結果很小，進版控（commit 前跑 scripts/check_no_cluster_info.sh）
 !results/smoke/
+# 本機假 replica 的路由實驗（docs/router.md 第 9 節），結果小，進版控；log 不進
+!results/routing_mock/
+results/routing_mock/*.log
 # 機密
 *.pem
 .env

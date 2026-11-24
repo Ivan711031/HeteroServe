@@ -128,6 +128,25 @@ def synthetic():
     # 合併：同一個輸入格點的輸出依 q_{o|i} 調和平均（推論 1）
     big2 = {**big, (128, 256): 1.0}
     assert abs(E.p2(small, big2, mix)["r"][0] - 1 / (0.75 / 2 + 0.25 / 1)) < 1e-12
+    # fractions：toy 例子（docs/router.md 第 6 節）→ Λ_thr = 48；5060 型全拿短的、長的 1/4，4090 型拿長的 3/4
+    nus = {"5060": {(128, 64): 4.0, (3072, 64): 1.0}, "4090": {(128, 64): 8.0, (3072, 64): 6.0}}
+    r = E.fractions(nus, {"5060": 12, "4090": 3}, {(128, 64): 1, (3072, 64): 1})
+    kw = r["request_router_kwargs"]
+    assert set(kw) == {"fractions", "in_grid"} and kw["in_grid"] == [128, 3072]  # = HeteroRouter.initialize_state 的參數
+    assert abs(r["lam_thr"] - 48) < 1e-6 and abs(r["lam_rr"] - 24) < 1e-9 and r["distinct_vs_p2c"], r
+    f = kw["fractions"]
+    assert all(abs(a - b) < 1e-6 for a, b in zip(f["5060"] + f["4090"], [1, 0.25, 0, 0.75])), f
+    # 同一個輸入格點的兩個輸出合併成一格；知道輸出長度時的門檻不會比較低（命題 R3）
+    nus2 = {g: {**v, (128, 1024): v[(128, 64)] / 4} for g, v in nus.items()}
+    nus2["4090"][(128, 1024)] = 8.0
+    r2 = E.fractions(nus2, {"5060": 12, "4090": 3}, {(128, 64): 1, (128, 1024): 1, (3072, 64): 2})
+    assert r2["request_router_kwargs"]["in_grid"] == [128, 3072] and r2["lam_thr_known_out"] >= r2["lam_thr"] - 1e-9
+    assert r2["lam_thr_known_out"] > 1.01 * r2["lam_thr"], r2  # 這個例子裡知道輸出長度有幫助
+    try:
+        E.fractions(nus, {"5060": 12, "4090": 3}, {(128, 1024): 1})
+        raise AssertionError("缺類別要拒絕")
+    except ValueError:
+        pass
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "t.csv"
         f.write_text("TIMESTAMP,ContextTokens,GeneratedTokens\nx,200,100\nx,300,700\nx,9000,1\nx,200,150\n")

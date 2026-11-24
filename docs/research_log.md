@@ -239,3 +239,18 @@
   - 假 deployment 的 `max_ongoing_requests` 要跟 Ray Serve LLM 一樣設成 10^9，否則 replica 滿了會拒絕，請求會被轉到其他卡型。
 
 **Phase 2 關卡（路由器）：通過**。沒有未處理的 WRONG；R1' 標為猜想，R-P3、R-P4 的數字等 κ 校正後才寫定。
+
+## 2026-11-24：方向 2 的 Phase 3 檢查（事先登記）與分流設定工具
+
+使用者指示：在叢集資料進來前，(1) 用假 replica 量多個路由器時過時資訊的實際影響，(2) 寫工具把 sweep 結果轉成路由器的分流設定。
+
+- (1) 定成 Phase 3 的檢查：routesim 對 Ray 快取的模型 vs 真實的 Ray Serve 2.60。設計與通過條件 V1、V2 在 `docs/router.md` 第 9 節，**在算模擬區間與執行之前寫定**。
+- MockLLM 改成跟 routesim 共用 `Replica`（processor sharing），完成時間用計時器排定，取代原本每 2 毫秒檢查一次；`test_hetero_router.py` 加上不用 Ray 的 PS 檢查。
+- (2) `analysis/estimate.py fractions`：sweep 的 ν̂ → 合併同一個輸入格點的輸出（推論 1）→ LP → `HeteroRouter` 的 `request_router_kwargs`；同時印出 Λ_thr、Λ_pool、Λ_P2C、Λ_RR、知道輸出長度時的 Λ_thr（命題 R3），以及 R-P1 跟 WRR、P2C 能不能區分。toy 例子：跟 P2C 可以區分，跟 WRR **不能**（48 / 39.8 = 1.21 < 1.235）。
+
+**(1) 結果**（細節在 `docs/router.md` 第 9 節）：
+- 第一次執行**無效**：快取期限用 deployment 的 `runtime_env` 設，路由器實際上沒吃到（仍是 10 秒）。是在 R8_T0 的 V1 不通過、往下查時發現的。改成在 `ray.init` 前設環境變數，並把「實際的快取期限 = 設定值」加進有效條件；通過條件與模擬區間沒改，三個設定全部重跑。
+- 重跑：V1 三個設定都通過（4.62、4.68、8.57，模型秒），V2 比值 1.83 ∈ [1.62, 2.36] 通過。
+- **Phase 3 關卡（routesim 的快取模型）：通過**。R-P3、R-P4 仍等 κ 校正後才寫定數字。
+- 流程上的教訓：設定值要在執行中直接讀回來驗證，不能只看環境變數有沒有設。之後的叢集實驗（R-P3）照做。
+

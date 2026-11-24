@@ -41,6 +41,8 @@
   python analysis/estimate.py p1  results/profile_rtx5060.csv
   python analysis/estimate.py p2  results/profile_rtx5060.csv results/profile_rtx4090.csv \
                                   --trace data/AzureLLMInferenceTrace_conv.csv
+  python analysis/estimate.py fractions --sweep 5060=results/profile_rtx5060.csv 4090=results/profile_rtx4090.csv \
+                                  --n 5060=12 4090=3 --mix 3072x64=1 128x1024=1 [--out router.json]
   python analysis/estimate.py p5  --whole results/smoke/X/vllm-smoke-4090.json \
                                   --slices results/smoke/X/vllm-slice-k3-free-*.json
   python analysis/estimate.py run results/poisson_5060_r2.0.csv [--ttft 1.0 --tpot 0.1 --alpha 0.9]
@@ -61,7 +63,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 from kv_capacity import get, kv_bytes_per_token  # noqa: E402
-from upper_bound import merge_classes, p2c_bound, pooled, round_robin  # noqa: E402
+from upper_bound import merge_classes, p2c_bound, pooled, round_robin, solve  # noqa: E402
 
 BAND = 0.15
 DISTINCT = (1 + BAND) / (1 - BAND)  # 1.353：兩個 ±15% 區間不重疊的門檻（P4、P8a）
@@ -278,6 +280,30 @@ def p2(nu_small, nu_big, mix: Counter) -> dict:
     return dict(in_grid=in_grid, r=r.tolist(), monotone=mono, spread=spread, passed=mono and spread >= 1.2)
 
 
+def fractions(nus: dict, n: dict, mix: Counter) -> dict:
+    """SB 路由器的分流比例（docs/router.md 第 2 節）。nus = {卡型: {(in, out): ν̂}}、n = {卡型: replica 數}、mix = {(in, out): 筆數}。
+    路由器只看得到輸入長度：同一個輸入格點的輸出先用推論 1 合併（merge_classes），再解 LP。
+    回傳 HeteroRouter 的 request_router_kwargs（卡型名要等於 replica 在 record_replica_metadata 回報的 "gpu"），
+    以及同一組 ν̂ 下的參考門檻：R-P1 跟 WRR（Λ_pool）、P2C（引理 R4）能不能區分；知道輸出長度時的 Λ_thr（命題 R3）。"""
+    types, classes = sorted(n), sorted(mix)
+    missing = [(g, c) for g in types for c in classes if c not in nus[g]]
+    if missing:
+        raise ValueError(f"負載有、掃描沒有的 (卡型, 類別)：{missing}")
+    in_grid = sorted({i for i, _ in classes})
+    cap = np.array([[nus[g][c] for c in classes] for g in types])
+    p = np.array([mix[c] for c in classes], float)
+    p /= p.sum()
+    nn = [n[g] for g in types]
+    cap_m, p_m = merge_classes(cap, p, [in_grid.index(i) for i, _ in classes])
+    lam, x = solve(cap_m, nn, p_m)
+    x = np.where(x < 1e-9, 0.0, x)  # LP 的浮點殘值
+    pool, p2c_ = pooled(cap_m, nn, p_m), p2c_bound(cap_m, nn, p_m)
+    return dict(request_router_kwargs=dict(fractions={g: x[k].tolist() for k, g in enumerate(types)}, in_grid=in_grid),
+                lam_thr=lam, lam_pool=pool, lam_p2c=p2c_, lam_rr=round_robin(cap_m, nn, p_m),
+                lam_thr_known_out=solve(cap, nn, p)[0],
+                distinct_vs_wrr=bool(lam / pool >= 1.05 / 0.85), distinct_vs_p2c=bool(lam / p2c_ >= 1.05 / 0.85))  # R-P1 的非平凡性
+
+
 def p3(nu_mix, q_hat: dict, nu: dict) -> dict:
     """ν_lin = 1 / Σ q̂_c / ν_c，q̂ = 實際完成的類別比例；nu = 單一類別的飽和完成率（D13）。"""
     nu_lin = 1 / sum(q / nu[c] for c, q in q_hat.items())
@@ -370,6 +396,13 @@ def main(argv=None):
     s.add_argument("sweep_5060")
     s.add_argument("sweep_4090")
     s.add_argument("--trace", required=True)
+    s = sub.add_parser("fractions", help="sweep 的 ν̂ → SB 路由器的分流設定")
+    s.add_argument("--sweep", nargs="+", required=True, metavar="卡型=CSV")
+    s.add_argument("--n", nargs="+", required=True, metavar="卡型=replica 數")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--trace", help="Azure trace（D6 對應到格點）")
+    g.add_argument("--mix", nargs="+", metavar="INxOUT=權重", help="例如 D14：3072x64=1 128x1024=1")
+    s.add_argument("--out", help="寫成 JSON 檔")
     s = sub.add_parser("p5", help="切片的 KV 容量")
     s.add_argument("--whole", required=True)
     s.add_argument("--slices", nargs="+", required=True)
@@ -396,6 +429,20 @@ def main(argv=None):
         small, big = (saturated_nu(nu_hat(load_rows(f))) for f in (a.sweep_5060, a.sweep_4090))
         mix = trace_mix(a.trace, sorted({i for i, _ in small}), sorted({o for _, o in small}))
         print(json.dumps(p2(small, big, mix), indent=2))
+    elif a.cmd == "fractions":
+        nus = {g: saturated_nu(nu_hat(load_rows(f))) for g, f in (kv.split("=", 1) for kv in a.sweep)}
+        n = {g: int(v) for g, v in (kv.split("=", 1) for kv in a.n)}
+        if set(n) != set(nus):
+            raise SystemExit(f"--sweep 與 --n 的卡型不同：{sorted(nus)} vs {sorted(n)}")
+        if a.trace:
+            first = next(iter(nus.values()))
+            mix = trace_mix(a.trace, sorted({i for i, _ in first}), sorted({o for _, o in first}))
+        else:
+            mix = Counter({tuple(int(v) for v in c.split("x")): float(w) for c, w in (kv.split("=") for kv in a.mix)})
+        res = json.dumps(fractions(nus, n, mix), indent=2)
+        print(res)
+        if a.out:
+            Path(a.out).write_text(res + "\n")
     elif a.cmd == "p5":
         whole = json.loads(Path(a.whole).read_text())
         slices = [json.loads(Path(f).read_text()) for f in a.slices]
