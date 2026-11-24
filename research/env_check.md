@@ -49,3 +49,7 @@
   **跨節點連 pod IP ❌**（node-30 → node-29 的 vLLM pod IP 回 000）。原因未查明（flannel 跨節點路由？NetworkPolicy 不太可能，flannel 不執行）。
   影響：叢集內 profiling 要把負載 pod 放在被測 pod 同一台；KubeRay 的跨節點通訊要先確認。
 - HAMi 在容器內注入 `/etc/ld.so.preload` = `/usr/local/vgpu/libvgpu.so`。
+- **部分節點的 pod DNS 設錯**（2026-11-24 第一次 5060 profiling 時發現）：node-29、node-10 的 kubelet `clusterDNS` 是外部 DNS
+  （不是 kube-dns 的 `10.96.0.10`），所以這些節點上的 pod 查不到叢集內的 Service 名稱；node-2 是對的。其他節點還沒逐一查。
+  `profile_incluster.sh` 的負載 pod 已改成 `dnsPolicy: None` 直接指定 kube-dns。要請管理者修 kubelet 設定（KubeRay 也會受影響）。
+- 第一次 5060 sweep 的兩次失敗（Service 剛建立就連、DNS 查不到）都發生在量測開始前，沒有產生量測資料。
