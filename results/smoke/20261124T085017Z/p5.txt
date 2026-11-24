@@ -1,0 +1,10 @@
+{
+  "K": 3,
+  "k_whole": 595520,
+  "predicted": 259381.02857142873,
+  "measured": 285456,
+  "proportional": 595520,
+  "passed": false,
+  "distinguishable": true,
+  "predicted_with_slice_mem": 251733.94285714277
+}

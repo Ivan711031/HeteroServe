@@ -1,0 +1,19 @@
+{
+  "pod": "vllm-slice-k3-free-2",
+  "date_utc": "2026-11-24T09:00:09Z",
+  "gpu_name": "NVIDIA GeForce RTX 4090",
+  "driver": "550.144.03",
+  "mem_total_mib": 8106.0,
+  "mem_expected_mib": 8106.0,
+  "vllm_version": "0.29.0",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "cache_config_info": {
+    "num_gpu_blocks": "5947",
+    "block_size": "16",
+    "gpu_memory_utilization": "0.85",
+    "cache_dtype": "auto",
+    "enable_prefix_caching": "True"
+  },
+  "checks_pass": 11,
+  "checks_fail": 0
+}

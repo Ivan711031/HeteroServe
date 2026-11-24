@@ -1,0 +1,19 @@
+{
+  "pod": "vllm-smoke-5060",
+  "date_utc": "2026-11-24T08:54:15Z",
+  "gpu_name": "NVIDIA GeForce RTX 5060",
+  "driver": "595.99.02",
+  "mem_total_mib": 8151.0,
+  "mem_expected_mib": 8151.0,
+  "vllm_version": "0.29.0",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "cache_config_info": {
+    "num_gpu_blocks": "5184",
+    "block_size": "16",
+    "gpu_memory_utilization": "0.85",
+    "cache_dtype": "auto",
+    "enable_prefix_caching": "True"
+  },
+  "checks_pass": 11,
+  "checks_fail": 0
+}
