@@ -18,6 +18,7 @@ scripts/render_smoke.sh       由範本產生 5060 / 4090 整張卡的 pod YAML
 scripts/render_slices.sh      由範本產生「一張 4090 切 K 份」的 pod YAML（HAMi 切片實驗）
 k8s/kuberay/raycluster.yaml   KubeRay RayCluster：5060、4090、4090 切片三種 worker group
 k8s/kuberay/Dockerfile        Ray 2.60.0 + vLLM 0.29.0（CUDA 12.9）映像
+k8s/profiling/                叢集內負載 pod 與 Service 範本（scripts/profile_incluster.sh）
 scripts/validate_manifests.py 不連叢集，用 KubeRay CRD schema 檢查上面的 YAML
 scripts/smoke_all.sh          第 1 步：一個指令跑完冒煙測試（5060、4090、4090 切片、NetworkPolicy）
 scripts/smoke_check.sh        驗證一個 pod：顯存、vLLM 版本、API、metrics
@@ -130,6 +131,33 @@ python analysis/estimate.py p2 results/profile_rtx5060.csv results/profile_rtx40
 ```
 
 `estimate.py` 開頭的 D1–D13 是第 4 節沒寫明、在看到資料前定下來的細節，之後不改。改動後跑 `python analysis/test_estimate.py`。
+
+## 叢集內 profiling（建議，取代 port-forward）
+
+`port-forward` 的流量會經過 API server 與 control plane 到 GPU 節點的跨網路連線：TTFT 會多算一段網路延遲，
+高並發時也會加重平台共用的 control plane 負擔。`scripts/profile_incluster.sh` 改在 `heteroserve` namespace
+起一個負載 pod（`k8s/profiling/loadgen-pod.yaml.tmpl`，不要求 GPU），透過 Service 直接連被測的 vLLM pod，
+跑完把結果複製到 `results/profiling/<RUN_ID>/`，再刪掉負載 pod 與 Service。
+
+```bash
+# 先起被測的 vLLM pod（避開別人在用的節點；2026-11-24 node-28 有 comfyui、node-2 有平台訓練工作）
+NODE_5060=worker-node-29-rtx5060 scripts/render_smoke.sh
+kubectl apply -f k8s/smoke/rendered/vllm-smoke-5060.yaml
+
+# closed-loop 掃描（SWEEP_ARGS 預設 = 上面第 2 步的參數）
+TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=sweep scripts/profile_incluster.sh
+
+# open-loop trace 重播（trace 放進 ConfigMap、掛在 /data）
+TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=loadgen TRACE=data/AzureLLMInferenceTrace_conv.csv \
+  LOADGEN_ARGS="--trace /data/AzureLLMInferenceTrace_conv.csv --speed 0.5 --duration 600" \
+  scripts/profile_incluster.sh
+```
+
+- 長時間的實驗在 tmux 裡跑；腳本每 5 分鐘印一次進度，結束或中斷時都會先複製結果再清除。
+- `LOADGEN_NODE`（預設 worker-node-30-rtx5060）不能跟被測 pod 同一台，也要避開別人在用的節點。
+- `DRY_RUN=1` 只產生 YAML 到 `k8s/profiling/rendered/`，可以在本機用 `scripts/validate_manifests.py` 檢查。
+- 負載 pod 映像 `python:3.12.15-slim-bookworm`，啟動時 `pip install aiohttp==3.14.5`（節點要能連 PyPI）。
+- 程式碼用 ConfigMap 放進 pod，所以跑的是正式機上這份 repo 目前的 `sweep.py` / `loadgen.py`；git commit 記在 `run.log`。
 
 ## 開迴路負載（量 SLO 容量、比較路由器）
 

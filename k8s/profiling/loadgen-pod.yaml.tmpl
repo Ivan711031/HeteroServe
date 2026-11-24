@@ -1,0 +1,63 @@
+# 叢集內的負載 pod：在 heteroserve namespace 裡跑 sweep.py / loadgen.py，直接連 vLLM pod。
+# 不要直接 apply，用 scripts/profile_incluster.sh 產生並部署。
+#
+# 為什麼不用 port-forward：port-forward 的流量會經過 API server 與 control plane 到 GPU 節點的跨網路連線，
+# (1) TTFT 會多算一段網路延遲、(2) 高並發時會加重平台共用的 control plane 負擔。
+#
+# 變數（scripts/profile_incluster.sh 填入）：
+#   NAME          pod 名稱
+#   NODE          放負載 pod 的節點；不能是被測的 GPU 節點（避免跟 vLLM 搶 CPU）。不要求 GPU。
+#   RUN_ID        結果子目錄名稱
+#   EXPERIMENT_JSON 要執行的指令，已經用 JSON 字串引號包好（在 /code/profiling 目錄下以 sh -c 執行）
+#   TRACE_CM      trace 的 ConfigMap 名稱，掛在 /data；沒有用 trace 時填不存在的名稱（optional，掛成空目錄）
+#
+# 生命週期：安裝套件 → 執行 EXPERIMENT → 把結束碼寫到 /results/EXIT → sleep，等腳本把結果複製出來後刪除。
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ${NAME}
+  namespace: heteroserve
+  labels:
+    project: heteroserve
+    stage: profiling
+    app: heteroserve-loadgen
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE}
+  containers:
+    - name: loadgen
+      image: python:3.12.15-slim-bookworm
+      workingDir: /code/profiling
+      command: ["sh", "-c"]
+      args:
+        - |
+          set -u
+          mkdir -p /results/${RUN_ID}
+          echo "== pip install"
+          pip install --no-cache-dir -q --disable-pip-version-check aiohttp==3.14.5 || { echo 97 > /results/EXIT; sleep 86400; exit 1; }
+          echo "== start $(date -u +%FT%TZ)"
+          sh -c "$HS_EXPERIMENT"
+          rc=$?
+          echo "== end $(date -u +%FT%TZ) rc=$rc"
+          echo $rc > /results/EXIT
+          sleep 86400
+      env:
+        - name: HS_EXPERIMENT
+          value: ${EXPERIMENT_JSON}
+        - name: PYTHONUNBUFFERED
+          value: "1"
+      resources:
+        requests: {cpu: "2", memory: 2Gi}
+        limits: {cpu: "4", memory: 4Gi}
+      volumeMounts:
+        - {name: code, mountPath: /code/profiling, readOnly: true}
+        - {name: trace, mountPath: /data, readOnly: true}
+        - {name: results, mountPath: /results}
+  volumes:
+    - name: code
+      configMap: {name: heteroserve-code}
+    - name: trace
+      configMap: {name: ${TRACE_CM}, optional: true}
+    - name: results
+      emptyDir: {}

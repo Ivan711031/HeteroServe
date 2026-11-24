@@ -1,0 +1,17 @@
+# 被測 vLLM pod 的 Service。負載 pod 用 DNS 名稱連線，結果檔（meta.json 會記錄 --url）就不會出現 pod IP。
+# scripts/profile_incluster.sh 會先替目標 pod 加上 label heteroserve-target=${TARGET}，再建立這個 Service。
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${TARGET}
+  namespace: heteroserve
+  labels:
+    project: heteroserve
+    stage: profiling
+spec:
+  selector:
+    heteroserve-target: ${TARGET}
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

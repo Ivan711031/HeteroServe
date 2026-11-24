@@ -2,7 +2,7 @@
 """不連叢集就檢查 manifest：用 KubeRay v1.7.3 的 RayCluster CRD schema 驗證。
 
 - k8s/kuberay/raycluster.yaml 對整份 RayCluster schema 驗證。
-- k8s/smoke/rendered/*.yaml（先跑 scripts/render_*.sh）的 pod spec，對同一份 CRD 裡的 PodSpec schema 驗證
+- k8s/smoke/rendered/*.yaml（先跑 scripts/render_*.sh）與 k8s/profiling/rendered/*.yaml（DRY_RUN=1 scripts/profile_incluster.sh）的 pod spec，對同一份 CRD 裡的 PodSpec schema 驗證
   （KubeRay 的 CRD 內嵌了完整的 Kubernetes PodSpec）。
 - strict：schema 裡有列欄位的物件都不允許多餘欄位，相當於 kubectl 的 --validate=strict，可以抓到欄位名稱打錯。
   CRD 預設會默默丟掉不認得的欄位，不加這個檢查的話，打錯字也會通過。
@@ -60,7 +60,8 @@ def main() -> int:
     root = strict(copy.deepcopy(load_crd()))
     pod_spec = root["properties"]["spec"]["properties"]["headGroupSpec"]["properties"]["template"]["properties"]["spec"]
     bad = 0
-    files = [ROOT / "k8s/kuberay/raycluster.yaml", *sorted((ROOT / "k8s/smoke/rendered").glob("*.yaml"))]
+    files = [ROOT / "k8s/kuberay/raycluster.yaml", *sorted((ROOT / "k8s/smoke/rendered").glob("*.yaml")),
+             *sorted((ROOT / "k8s/profiling/rendered").glob("*.yaml"))]
     for f in files:
         for doc in yaml.safe_load_all(f.read_text()):
             if doc["kind"] == "RayCluster":
