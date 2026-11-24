@@ -1,0 +1,13 @@
+{
+  "pod": "vllm-smoke-5060",
+  "date_utc": "2026-11-24T07:10:46Z",
+  "gpu_name": "NVIDIA GeForce RTX 5060",
+  "driver": "595.99.02",
+  "mem_total_mib": 8151.0,
+  "mem_expected_mib": 8151.0,
+  "vllm_version": "",
+  "model": "",
+  "cache_config_info": {},
+  "checks_pass": 2,
+  "checks_fail": 9
+}

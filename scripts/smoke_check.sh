@@ -37,8 +37,19 @@ kubectl -n $NS logs "$POD" 2>/dev/null | grep -iE "KV cache|GPU blocks|Available
   | tail -8 | sed 's/^/    /'
 
 echo "== 3. vLLM 版本與 API"
-kubectl -n $NS port-forward "pod/$POD" "$PORT:8000" >/dev/null 2>&1 &
-PF=$!; trap 'kill $PF 2>/dev/null' EXIT; sleep 3
+PF_LOG=$(mktemp)
+kubectl -n $NS port-forward "pod/$POD" "$PORT:8000" >"$PF_LOG" 2>&1 &
+PF=$!; trap 'kill $PF 2>/dev/null; rm -f "$PF_LOG"' EXIT
+# 等 port-forward 真的接通（最多 30 秒），不要固定只等 3 秒
+for _ in $(seq 1 30); do
+  curl -s -m 2 -o /dev/null "localhost:$PORT/health" && break
+  kill -0 $PF 2>/dev/null || break
+  sleep 1
+done
+if ! curl -s -m 5 -o /dev/null "localhost:$PORT/health"; then
+  echo "  port-forward 沒有接通，kubectl port-forward 的輸出："
+  sed 's/^/    /' "$PF_LOG"
+fi
 ver=$(curl -s -m 10 "localhost:$PORT/version" | python3 -c 'import sys,json;print(json.load(sys.stdin)["version"])' 2>/dev/null)
 [[ -n "$ver" && "$ver" == "$EXPECT_VLLM"* ]] && ok "vLLM $ver" || bad "vLLM 版本「${ver}」，預期 $EXPECT_VLLM"
 model=$(curl -s -m 10 "localhost:$PORT/v1/models" | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"][0]["id"])' 2>/dev/null)

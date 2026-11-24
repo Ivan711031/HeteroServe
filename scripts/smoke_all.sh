@@ -43,8 +43,10 @@ wait_ready() {  # 等 pod Ready；pod 已失敗就提早結束
     ready=$(kubectl -n $NS get pod "$1" -o jsonpath='{.status.containerStatuses[0].ready}' 2>/dev/null)
     if [[ "$phase" == Running && "$ready" == true ]]; then echo "  $1 Ready（${t}s）"; return 0; fi
     if [[ "$phase" == Failed || "$phase" == Succeeded ]]; then
-      echo "  $1 已結束（${phase}），log 最後 30 行："
-      kubectl -n $NS logs "$1" 2>&1 | tail -30 | sed 's/^/    /'
+      echo "  $1 已結束（${phase}），log 裡最早的錯誤（根本原因通常在這裡，不在最後的 traceback）："
+      kubectl -n $NS logs "$1" 2>&1 | grep -nE "ERROR|Error|error:|CUDA|cuda" | head -20 | cut -c1-300 | sed 's/^/    /'
+      echo "  log 最後 15 行："
+      kubectl -n $NS logs "$1" 2>&1 | tail -15 | sed 's/^/    /'
       return 1
     fi
     sleep 10; t=$((t + 10))
@@ -52,9 +54,16 @@ wait_ready() {  # 等 pod Ready；pod 已失敗就提早結束
   echo "  $1 等了 ${t}s 還沒 Ready"; kubectl -n $NS describe pod "$1" | sed -n '/^Events:/,$p' | tail -15
   return 1
 }
+save_log() {  # 刪 pod 之前把完整的 vLLM log 存下來（IP、節點名稱、HF token 遮掉）
+  kubectl -n $NS logs "$1" 2>&1 \
+    | LC_ALL=C sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<ip>/g; s/worker-node-[0-9A-Za-z-]+/<node>/g; s/GPU-[0-9a-fA-F-]{36}/<gpu-uuid>/g; s/hf_[A-Za-z0-9]{30,}/<hf-token>/g' \
+    > "$OUT/$1.log"
+  echo "  完整 log：$OUT/$1.log（$(wc -l < "$OUT/$1.log") 行）"
+}
 check() {  # pod 預期顯存
   if EXPECT_MEM_MIB="$2" OUT_JSON="$OUT/$1.json" scripts/smoke_check.sh "$1"; then
     summary+=("PASS  $1"); else summary+=("FAIL  $1"); fi
+  save_log "$1"
 }
 cleanup() {
   [[ "${KEEP:-0}" == 1 ]] && { echo "KEEP=1：保留 pod，用完記得 kubectl -n $NS delete pod -l stage=smoke"; return; }

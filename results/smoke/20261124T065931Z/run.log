@@ -1,0 +1,273 @@
+command: scripts/smoke_all.sh 
+date_utc: 2026-11-24T06:59:31Z
+git: 89cc4f249c1ab5d9447582f439547819fe620d12
+kubectl client: Client Version: v1.29.12
+IMAGE=預設 MODEL=預設 PROBE_NS=test KEEP=0
+
+######## 0. namespace、NetworkPolicy、產生 YAML
+namespace/heteroserve created
+networkpolicy.networking.k8s.io/same-namespace-only created
+
+######## A. 整張卡：5060 與 4090
+pod/vllm-smoke-5060 created
+pod/vllm-smoke-4090 created
+  vllm-smoke-5060 Ready（660s）
+== 1. Pod 狀態（vllm-smoke-5060）
+  [PASS] Running & Ready
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=NVIDIA GeForce RTX 5060 driver=595.99.02 memory.total=8151 MiB
+  [PASS] 顯存 8151 MiB ≈ 預期 8151 MiB
+  vLLM log 中的 KV cache 資訊：
+    (EngineCore pid=147) INFO 11-24 07:09:00 [utils.py:306] Using LBNHC KV cache layout.
+    (EngineCore pid=147) INFO 11-24 07:09:45 [gpu_worker.py:625] Available KV cache memory: 2.22 GiB
+    (EngineCore pid=147) INFO 11-24 07:09:45 [gpu_worker.py:640] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.8500 is equivalent to --gpu-memory-utilization=0.8316 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.8684. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+    (EngineCore pid=147) INFO 11-24 07:09:45 [kv_cache_utils.py:2032] GPU KV cache size: 82,944 tokens, Maximum concurrency for 4,096 tokens per request: 20.25x
+    (EngineCore pid=147) INFO 11-24 07:10:20 [gpu_worker.py:860] Free memory on device (7.41/7.52 GiB) on startup. Desired GPU memory utilization is (0.85, 6.39 GiB). Actual usage is 3.62 GiB for consumed memory (weights + non-torch), 0.55 GiB for peak activation, and 0.1 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=2116257485` (1.97 GiB) to fit into requested memory, or `--kv-cache-memory=3209804288` (2.99 GiB) to fully utilize gpu memory. Current kv cache memory in use is 2.22 GiB.
+    (EngineCore pid=147) INFO 11-24 07:10:22 [core.py:361] init engine (profile, create kv cache, warmup model) took 82.81 s (compilation: 7.56 s)
+== 3. vLLM 版本與 API
+  [FAIL] vLLM 版本「」，預期 0.29.0
+  [FAIL] /v1/models 無回應
+  [FAIL] completion 失敗：
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:cache_config_info（版本不同可能改名，請用 grep vllm: 檢查）
+  
+== 結果（vllm-smoke-5060）：PASS=2 FAIL=9
+  寫入 results/smoke/20261124T065931Z/vllm-smoke-5060.json
+  vllm-smoke-4090 已結束（Failed），log 最後 30 行：
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/entrypoints/launchers/api_server/entry.py", line 94, in build_async_engine_client_from_engine_args
+    (APIServer pid=1)     async_llm = AsyncLLM.from_vllm_config(
+    (APIServer pid=1)                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/async_llm.py", line 227, in from_vllm_config
+    (APIServer pid=1)     return cls(
+    (APIServer pid=1)            ^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/async_llm.py", line 156, in __init__
+    (APIServer pid=1)     self.engine_core = EngineCoreClient.make_async_mp_client(
+    (APIServer pid=1)                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    (APIServer pid=1)     return func(*args, **kwargs)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 139, in make_async_mp_client
+    (APIServer pid=1)     return AsyncMPClient(*client_args)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    (APIServer pid=1)     return func(*args, **kwargs)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 991, in __init__
+    (APIServer pid=1)     super().__init__(
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 609, in __init__
+    (APIServer pid=1)     with launch_core_engines(
+    (APIServer pid=1)   File "/usr/lib/python3.12/contextlib.py", line 144, in __exit__
+    (APIServer pid=1)     next(self.gen)
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/utils.py", line 1240, in launch_core_engines
+    (APIServer pid=1)     wait_for_engine_startup(
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/utils.py", line 1320, in wait_for_engine_startup
+    (APIServer pid=1)     raise RuntimeError(
+    (APIServer pid=1) RuntimeError: Engine core initialization failed. See root cause above. Failed core proc(s): {}
+== 1. Pod 狀態（vllm-smoke-4090）
+  [FAIL] phase=Failed ready=false（看 kubectl -n heteroserve logs vllm-smoke-4090）
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=error: cannot exec into a container in a completed pod; current phase is Failed driver= memory.total= MiB
+  [FAIL] 顯存  MiB，預期 24564 MiB（±2%）
+  vLLM log 中的 KV cache 資訊：
+== 3. vLLM 版本與 API
+  [FAIL] vLLM 版本「」，預期 0.29.0
+  [FAIL] /v1/models 無回應
+  [FAIL] completion 失敗：
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:cache_config_info（版本不同可能改名，請用 grep vllm: 檢查）
+  
+== 結果（vllm-smoke-4090）：PASS=0 FAIL=11
+  寫入 results/smoke/20261124T065931Z/vllm-smoke-4090.json
+
+######## C. NetworkPolicy
+  從 heteroserve 連 vLLM：000（預期 200）
+  從 test 連 vLLM：000（預期 000 = 被擋）；連 API server：000（預期非 000）
+
+######## B. 4090 切 3 份（HAMi free 模式，每份 8106 MiB）
+pod "vllm-smoke-4090" deleted
+pod/vllm-slice-k3-free-1 created
+pod/vllm-slice-k3-free-2 created
+pod/vllm-slice-k3-free-3 created
+  vllm-slice-k3-free-1 已結束（Failed），log 最後 30 行：
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/entrypoints/launchers/api_server/entry.py", line 94, in build_async_engine_client_from_engine_args
+    (APIServer pid=1)     async_llm = AsyncLLM.from_vllm_config(
+    (APIServer pid=1)                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/async_llm.py", line 227, in from_vllm_config
+    (APIServer pid=1)     return cls(
+    (APIServer pid=1)            ^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/async_llm.py", line 156, in __init__
+    (APIServer pid=1)     self.engine_core = EngineCoreClient.make_async_mp_client(
+    (APIServer pid=1)                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    (APIServer pid=1)     return func(*args, **kwargs)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 139, in make_async_mp_client
+    (APIServer pid=1)     return AsyncMPClient(*client_args)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    (APIServer pid=1)     return func(*args, **kwargs)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 991, in __init__
+    (APIServer pid=1)     super().__init__(
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 609, in __init__
+    (APIServer pid=1)     with launch_core_engines(
+    (APIServer pid=1)   File "/usr/lib/python3.12/contextlib.py", line 144, in __exit__
+    (APIServer pid=1)     next(self.gen)
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/utils.py", line 1240, in launch_core_engines
+    (APIServer pid=1)     wait_for_engine_startup(
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/utils.py", line 1320, in wait_for_engine_startup
+    (APIServer pid=1)     raise RuntimeError(
+    (APIServer pid=1) RuntimeError: Engine core initialization failed. See root cause above. Failed core proc(s): {}
+== 1. Pod 狀態（vllm-slice-k3-free-1）
+  [FAIL] phase=Failed ready=false（看 kubectl -n heteroserve logs vllm-slice-k3-free-1）
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=error: cannot exec into a container in a completed pod; current phase is Failed driver= memory.total= MiB
+  [FAIL] 顯存  MiB，預期 8106 MiB（±2%）
+  vLLM log 中的 KV cache 資訊：
+== 3. vLLM 版本與 API
+  [FAIL] vLLM 版本「」，預期 0.29.0
+  [FAIL] /v1/models 無回應
+  [FAIL] completion 失敗：
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:cache_config_info（版本不同可能改名，請用 grep vllm: 檢查）
+  
+== 結果（vllm-slice-k3-free-1）：PASS=0 FAIL=11
+  寫入 results/smoke/20261124T065931Z/vllm-slice-k3-free-1.json
+  vllm-slice-k3-free-2 已結束（Failed），log 最後 30 行：
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/entrypoints/launchers/api_server/entry.py", line 94, in build_async_engine_client_from_engine_args
+    (APIServer pid=1)     async_llm = AsyncLLM.from_vllm_config(
+    (APIServer pid=1)                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/async_llm.py", line 227, in from_vllm_config
+    (APIServer pid=1)     return cls(
+    (APIServer pid=1)            ^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/async_llm.py", line 156, in __init__
+    (APIServer pid=1)     self.engine_core = EngineCoreClient.make_async_mp_client(
+    (APIServer pid=1)                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    (APIServer pid=1)     return func(*args, **kwargs)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 139, in make_async_mp_client
+    (APIServer pid=1)     return AsyncMPClient(*client_args)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    (APIServer pid=1)     return func(*args, **kwargs)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 991, in __init__
+    (APIServer pid=1)     super().__init__(
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 609, in __init__
+    (APIServer pid=1)     with launch_core_engines(
+    (APIServer pid=1)   File "/usr/lib/python3.12/contextlib.py", line 144, in __exit__
+    (APIServer pid=1)     next(self.gen)
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/utils.py", line 1240, in launch_core_engines
+    (APIServer pid=1)     wait_for_engine_startup(
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/utils.py", line 1320, in wait_for_engine_startup
+    (APIServer pid=1)     raise RuntimeError(
+    (APIServer pid=1) RuntimeError: Engine core initialization failed. See root cause above. Failed core proc(s): {}
+== 1. Pod 狀態（vllm-slice-k3-free-2）
+  [FAIL] phase=Failed ready=false（看 kubectl -n heteroserve logs vllm-slice-k3-free-2）
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=error: cannot exec into a container in a completed pod; current phase is Failed driver= memory.total= MiB
+  [FAIL] 顯存  MiB，預期 8106 MiB（±2%）
+  vLLM log 中的 KV cache 資訊：
+== 3. vLLM 版本與 API
+  [FAIL] vLLM 版本「」，預期 0.29.0
+  [FAIL] /v1/models 無回應
+  [FAIL] completion 失敗：
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:cache_config_info（版本不同可能改名，請用 grep vllm: 檢查）
+  
+== 結果（vllm-slice-k3-free-2）：PASS=0 FAIL=11
+  寫入 results/smoke/20261124T065931Z/vllm-slice-k3-free-2.json
+  vllm-slice-k3-free-3 已結束（Failed），log 最後 30 行：
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/entrypoints/launchers/api_server/entry.py", line 94, in build_async_engine_client_from_engine_args
+    (APIServer pid=1)     async_llm = AsyncLLM.from_vllm_config(
+    (APIServer pid=1)                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/async_llm.py", line 227, in from_vllm_config
+    (APIServer pid=1)     return cls(
+    (APIServer pid=1)            ^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/async_llm.py", line 156, in __init__
+    (APIServer pid=1)     self.engine_core = EngineCoreClient.make_async_mp_client(
+    (APIServer pid=1)                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    (APIServer pid=1)     return func(*args, **kwargs)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 139, in make_async_mp_client
+    (APIServer pid=1)     return AsyncMPClient(*client_args)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    (APIServer pid=1)     return func(*args, **kwargs)
+    (APIServer pid=1)            ^^^^^^^^^^^^^^^^^^^^^
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 991, in __init__
+    (APIServer pid=1)     super().__init__(
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py", line 609, in __init__
+    (APIServer pid=1)     with launch_core_engines(
+    (APIServer pid=1)   File "/usr/lib/python3.12/contextlib.py", line 144, in __exit__
+    (APIServer pid=1)     next(self.gen)
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/utils.py", line 1240, in launch_core_engines
+    (APIServer pid=1)     wait_for_engine_startup(
+    (APIServer pid=1)   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/utils.py", line 1320, in wait_for_engine_startup
+    (APIServer pid=1)     raise RuntimeError(
+    (APIServer pid=1) RuntimeError: Engine core initialization failed. See root cause above. Failed core proc(s): {}
+== 1. Pod 狀態（vllm-slice-k3-free-3）
+  [FAIL] phase=Failed ready=false（看 kubectl -n heteroserve logs vllm-slice-k3-free-3）
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=error: cannot exec into a container in a completed pod; current phase is Failed driver= memory.total= MiB
+  [FAIL] 顯存  MiB，預期 8106 MiB（±2%）
+  vLLM log 中的 KV cache 資訊：
+== 3. vLLM 版本與 API
+  [FAIL] vLLM 版本「」，預期 0.29.0
+  [FAIL] /v1/models 無回應
+  [FAIL] completion 失敗：
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:cache_config_info（版本不同可能改名，請用 grep vllm: 檢查）
+  
+== 結果（vllm-slice-k3-free-3）：PASS=0 FAIL=11
+  寫入 results/smoke/20261124T065931Z/vllm-slice-k3-free-3.json
+
+######## 結果
+  FAIL  vllm-smoke-5060
+  FAIL  vllm-smoke-4090
+  ??    NetworkPolicy：同 namespace 也連不到 vLLM，無法判斷（probe pod 拉不到映像？vLLM 沒起來？）
+  FAIL  vllm-slice-k3-free-1
+  FAIL  vllm-slice-k3-free-2
+  FAIL  vllm-slice-k3-free-3
+  P5（切片的 KV 容量）：python analysis/estimate.py p5 --whole results/smoke/20261124T065931Z/vllm-smoke-4090.json --slices results/smoke/20261124T065931Z/vllm-slice-k3-free-*.json
+沒有找到叢集資訊：results/smoke/20261124T065931Z
+  可以 commit：git add results/smoke/20261124T065931Z
+
+清除測試 pod
+pod "vllm-slice-k3-free-1" deleted
+pod "vllm-slice-k3-free-2" deleted
+pod "vllm-slice-k3-free-3" deleted
+pod "vllm-smoke-5060" deleted
+No resources found
+No resources found

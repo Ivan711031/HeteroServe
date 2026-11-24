@@ -1,0 +1,13 @@
+{
+  "pod": "vllm-slice-k3-free-1",
+  "date_utc": "2026-11-24T07:11:56Z",
+  "gpu_name": "error: cannot exec into a container in a completed pod; current phase is Failed",
+  "driver": "",
+  "mem_total_mib": null,
+  "mem_expected_mib": 8106.0,
+  "vllm_version": "",
+  "model": "",
+  "cache_config_info": {},
+  "checks_pass": 0,
+  "checks_fail": 11
+}
