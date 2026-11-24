@@ -1,0 +1,98 @@
+date_utc: 2026-11-24T08:00:11Z  git: dba61b9
+pod/vllm-smoke-5060 created
+
+######## 1. RTX 4090 compat 函式庫
+pod/debug-4090 created
+  debug-4090 Running（5s）
+--- host driver:
+NVRM version: NVIDIA UNIX x86_64 Kernel Module  550.144.03  Mon Dec 30 17:44:08 UTC 2024
+--- nvidia-smi:
+NVIDIA GeForce RTX 4090, 550.144.03, 24564 MiB
+[HAMI-core Msg(28:140707192887104:multiprocess_memory_limit.c:703)]: Cleanup on exit for PID 28
+[HAMI-core Msg(28:140707192887104:multiprocess_memory_limit.c:739)]: Exit cleanup complete for PID 28
+--- /etc/ld.so.conf.d:
+/etc/ld.so.conf.d/00-compat-200554302.conf: /usr/local/cuda-12.9/compat 
+/etc/ld.so.conf.d/000_cuda.conf: /usr/local/cuda/targets/x86_64-linux/lib 
+/etc/ld.so.conf.d/988_cuda-12.conf: /usr/local/cuda-12/targets/x86_64-linux/lib 
+/etc/ld.so.conf.d/libc.conf: # libc default configuration /usr/local/lib 
+/etc/ld.so.conf.d/nvidia.conf: /usr/local/cuda/lib64 
+/etc/ld.so.conf.d/x86_64-linux-gnu.conf: # Multiarch support /usr/local/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu 
+--- /etc/ld.so.preload:
+/usr/local/vgpu/libvgpu.so
+--- LD_LIBRARY_PATH=/usr/local/nvidia/lib64:/usr/local/cuda/lib64:/usr/local/cuda/lib64
+--- compat 目錄:
+total 306784
+drwxr-xr-x 2 root root     4096 Jul 18  2025 .
+drwxr-xr-x 1 root root     4096 Sep  9 01:52 ..
+lrwxrwxrwx 1 root root       12 Jun  4  2025 libcuda.so -> libcuda.so.1
+lrwxrwxrwx 1 root root       20 Jun  4  2025 libcuda.so.1 -> libcuda.so.575.57.08
+-rw-r--r-- 1 root root 92316728 May 24  2025 libcuda.so.575.57.08
+lrwxrwxrwx 1 root root       28 Jun  4  2025 libcudadebugger.so.1 -> libcudadebugger.so.575.57.08
+-rw-r--r-- 1 root root  9742088 May 24  2025 libcudadebugger.so.575.57.08
+-rw-r--r-- 1 root root 68567840 May 24  2025 libnvidia-gpucomp.so.575.57.08
+lrwxrwxrwx 1 root root       19 Jun  4  2025 libnvidia-nvvm.so -> libnvidia-nvvm.so.4
+/usr/local/cuda-12.9/compat
+/usr/local/cuda-12/compat
+/usr/local/cuda/compat
+--- ldconfig 裡的 libcuda:
+	libnvidia-ptxjitcompiler.so.1 (libc6,x86-64) => /usr/local/cuda-12.9/compat/libnvidia-ptxjitcompiler.so.1
+	libnvidia-ptxjitcompiler.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1
+	libcuda.so.1 (libc6,x86-64) => /usr/local/cuda-12.9/compat/libcuda.so.1
+	libcuda.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libcuda.so.1
+	libcuda.so (libc6,x86-64) => /usr/local/cuda-12.9/compat/libcuda.so
+	libcuda.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libcuda.so
+--- 所有 libcuda.so 檔案:
+lrwxrwxrwx 1 root root       12 Nov 24 08:00 /usr/lib/x86_64-linux-gnu/libcuda.so -> libcuda.so.1
+lrwxrwxrwx 1 root root       21 Nov 24 08:00 /usr/lib/x86_64-linux-gnu/libcuda.so.1 -> libcuda.so.550.144.03
+-rw-r--r-- 1 root root 28712096 Jan 21  2025 /usr/lib/x86_64-linux-gnu/libcuda.so.550.144.03
+lrwxrwxrwx 1 root root       12 Jun  4  2025 /usr/local/cuda-12.9/compat/libcuda.so -> libcuda.so.1
+lrwxrwxrwx 1 root root       20 Jun  4  2025 /usr/local/cuda-12.9/compat/libcuda.so.1 -> libcuda.so.575.57.08
+-rw-r--r-- 1 root root 92316728 May 24  2025 /usr/local/cuda-12.9/compat/libcuda.so.575.57.08
+-rw-r--r-- 1 root root    70368 May 12  2025 /usr/local/cuda-12.9/targets/x86_64-linux/lib/stubs/libcuda.so
+--- 實際載入的 libcuda（torch 初始化）:
+7dfc37377000-7dfc3753c000 r--p 00000000 00:59 12456309                   /usr/local/cuda-12.9/compat/libcuda.so.575.57.08
+7dfc3753c000-7dfc383d3000 r-xp 001c5000 00:59 12456309                   /usr/local/cuda-12.9/compat/libcuda.so.575.57.08
+7dfc383d3000-7dfc3c9b0000 r--p 0105c000 00:59 12456309                   /usr/local/cuda-12.9/compat/libcuda.so.575.57.08
+7dfc3c9b0000-7dfc3c9b1000 ---p 05639000 00:59 12456309                   /usr/local/cuda-12.9/compat/libcuda.so.575.57.08
+7dfc3c9b1000-7dfc3cade000 r--p 05639000 00:59 12456309                   /usr/local/cuda-12.9/compat/libcuda.so.575.57.08
+7dfc3cade000-7dfc3cb82000 rw-p 05766000 00:59 12456309                   /usr/local/cuda-12.9/compat/libcuda.so.575.57.08
+
+--- 嘗試：拿掉 compat 路徑、重跑 ldconfig，改用節點的 libcuda
+移走 /etc/ld.so.conf.d/00-compat-200554302.conf
+LD_LIBRARY_PATH=/usr/local/nvidia/lib64:/usr/local/cuda/lib64:/usr/local/cuda/lib64
+ldconfig 後的 libcuda:
+	libcuda.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libcuda.so.1
+	libcuda.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libcuda.so
+7ac8200b0000-7ac8200b4000 r--p 000b0000 00:59 14046461                   /usr/local/lib/python3.12/dist-packages/nvidia/cuda_runtime/lib/libcudart.so.12
+7ac8200b4000-7ac8200b5000 rw-p 000b4000 00:59 14046461                   /usr/local/lib/python3.12/dist-packages/nvidia/cuda_runtime/lib/libcudart.so.12
+7ac820a00000-7ac820ade000 r--p 00000000 103:02 121374800                 /usr/lib/x86_64-linux-gnu/libcuda.so.550.144.03
+7ac820ade000-7ac820fb3000 r-xp 000de000 103:02 121374800                 /usr/lib/x86_64-linux-gnu/libcuda.so.550.144.03
+7ac820fb3000-7ac82244f000 r--p 005b3000 103:02 121374800                 /usr/lib/x86_64-linux-gnu/libcuda.so.550.144.03
+7ac82244f000-7ac822450000 ---p 01a4f000 103:02 121374800                 /usr/lib/x86_64-linux-gnu/libcuda.so.550.144.03
+7ac822450000-7ac822468000 r--p 01a4f000 103:02 121374800                 /usr/lib/x86_64-linux-gnu/libcuda.so.550.144.03
+7ac822468000-7ac822563000 rw-p 01a67000 103:02 121374800                 /usr/lib/x86_64-linux-gnu/libcuda.so.550.144.03
+
+######## 2. 網路
+  vllm-smoke-5060 Ready（205s）
+  kube-dns endpoints 所在節點與狀態：
+  --- debug-same-node（Succeeded）
+    resolv=nameserver <ip> search heteroserve.svc.cluster.local svc.cluster.local cluster.local
+    vllm_podip=200
+    apiserver_svc_ip=200
+    dns_svc_fqdn=2
+    internet=200
+  --- debug-cross-node（Succeeded）
+    resolv=nameserver <ip> search heteroserve.svc.cluster.local svc.cluster.local cluster.local
+    vllm_podip=000
+    apiserver_svc_ip=200
+    dns_svc_fqdn=2
+    internet=200
+  （dns_* / coredns_* 的值 = 查到的位址數；0 = 失敗。vllm、apiserver、internet 是 HTTP 狀態碼；000 = 連不上）
+
+== 結束 2026-11-24T08:04:07Z
+沒有找到叢集資訊：results/debug/20261124T080011Z
+== 清除
+pod "vllm-smoke-5060" deleted
+pod "debug-4090" deleted
+pod "debug-cross-node" deleted
+pod "debug-same-node" deleted

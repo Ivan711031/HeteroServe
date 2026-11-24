@@ -31,3 +31,21 @@
 - HAMi 下 `nvidia.com/gpumem-percentage: 100` 是否讓 vLLM 看到整張卡
 - 官方 vLLM 映像能否在 RTX 5060（sm_120）上執行（見 survey 第 6 節，社群回報有問題）
 - 兩個 webhook 對 pod 的改寫行為
+
+## 2026-11-24 第一次在叢集上部署（冒煙測試與兩次除錯）
+
+結果檔：`results/smoke/20261124T065931Z/`、`results/debug/20261124T072336Z/`、`results/debug/20261124T080011Z/`。
+
+- **RTX 5060 + vLLM 0.29（cu129）可以跑**：sm_120 正常；HAMi `gpumem-percentage: 100` 下容器內看到完整 8151 MiB；
+  Qwen2.5-1.5B BF16 的 KV cache 2.22 GiB = 82,944 token（4096 token 的請求最多 20.25 個同時）；image 已在 node-29、node-10 快取後，啟動約 3 分鐘。
+- **GPU 節點能連 Docker Hub、Hugging Face、PyPI**。
+- **RTX 4090（driver 550）+ CUDA 12.9 映像：Error 804**（forward compatibility was attempted on non supported HW）。
+  原因：節點的 nvidia-container-toolkit 發現 driver 太舊，自動把映像內的 `/usr/local/cuda-12.9/compat`（libcuda 575）
+  寫進 `/etc/ld.so.conf.d/00-compat-*.conf`；forward compatibility 只支援資料中心卡。
+  解法：容器啟動時刪掉這個設定、重跑 `ldconfig`，改用節點的 libcuda 550 → torch.cuda 可初始化、bf16 matmul 正常。
+  已寫進 `k8s/smoke/vllm-smoke.yaml.tmpl`。**vLLM 整套能不能在這個條件下跑，還要再測一次。**
+- **`kubectl port-forward` 不能用**：GPU 節點沒有 `socat`（Docker runtime 需要）。`kubectl exec`、`logs`、`cp` 可以用。
+- **pod 網路**：同節點 pod 互連 ✅；Service（API server）✅；DNS（完整名稱）✅；對外網路 ✅；
+  **跨節點連 pod IP ❌**（node-30 → node-29 的 vLLM pod IP 回 000）。原因未查明（flannel 跨節點路由？NetworkPolicy 不太可能，flannel 不執行）。
+  影響：叢集內 profiling 要把負載 pod 放在被測 pod 同一台；KubeRay 的跨節點通訊要先確認。
+- HAMi 在容器內注入 `/etc/ld.so.preload` = `/usr/local/vgpu/libvgpu.so`。

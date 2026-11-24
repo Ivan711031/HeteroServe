@@ -1,0 +1,9 @@
+I1124 07:27:22.364126  167192 loader.go:395] Config loaded from file:  /home/ubuntu/.kube/config
+I1124 07:27:22.380479  167192 round_trippers.go:553] GET https://<ip>:6443/api/v1/namespaces/heteroserve/pods/vllm-smoke-5060 200 OK in 10 milliseconds
+I1124 07:27:22.386082  167192 round_trippers.go:553] GET https://<ip>:6443/api/v1/namespaces/heteroserve/pods/vllm-smoke-5060 200 OK in 2 milliseconds
+I1124 07:27:22.695585  167192 round_trippers.go:553] POST https://<ip>:6443/api/v1/namespaces/heteroserve/pods/vllm-smoke-5060/portforward 101 Switching Protocols in 308 milliseconds
+Forwarding from <ip>:18000 -> 8000
+Forwarding from [::1]:18000 -> 8000
+Handling connection for 18000
+E1124 07:27:23.478489  167192 portforward.go:409] an error occurred forwarding 18000 -> 8000: error forwarding port 8000 to pod 57877e6e6028bfb1567a8d052e5dc6d5a5acef24ca38756e987e1f547f22783a, uid : unable to do port forwarding: socat not found
+error: lost connection to pod

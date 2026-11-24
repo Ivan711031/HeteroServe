@@ -17,7 +17,8 @@
 #       scripts/profile_incluster.sh
 #
 # 其他環境變數：
-#   LOADGEN_NODE  放負載 pod 的節點（預設 worker-node-30-rtx5060）；不能跟被測 pod 同一台，也避開別人在用的節點
+#   LOADGEN_NODE  放負載 pod 的節點（預設 = 被測 pod 所在的節點）。2026-11-24 實測：同節點 pod 互連正常，
+#                 跨節點連 pod IP 不通（000），所以預設放同一台；負載 pod 只用 2–4 CPU，節點有 20 CPU
 #   TIMEOUT       最多等幾秒（預設 21600 = 6 小時）
 #   KEEP=1        結束後保留負載 pod 與 Service（除錯用）
 #   DRY_RUN=1     只產生 YAML 到 k8s/profiling/rendered/，不連叢集（可在本機用 validate_manifests.py 檢查）
@@ -31,7 +32,7 @@ NS=heteroserve
 : "${TARGET:?要設定 TARGET（被測 vLLM pod 名稱，例如 vllm-smoke-5060）}"
 : "${GPU:?要設定 GPU（標記用，例如 rtx5060 / rtx4090）}"
 MODE="${MODE:-sweep}"
-LOADGEN_NODE="${LOADGEN_NODE:-worker-node-30-rtx5060}"
+LOADGEN_NODE="${LOADGEN_NODE:-}"   # 空 = 之後設成被測 pod 的節點
 TIMEOUT="${TIMEOUT:-21600}"
 SWEEP_ARGS="${SWEEP_ARGS:---in-lens 128,512,1024,2048,3072 --out-lens 64,256,1024 --concurrency 1,4,16,64,128 --rounds 8}"
 TRACE="${TRACE:-}"
@@ -55,6 +56,12 @@ if [[ -n "$TRACE" ]]; then
 fi
 
 # ---- 產生 YAML ----
+if [[ -z "$LOADGEN_NODE" ]]; then
+  if [[ "${DRY_RUN:-0}" == 1 ]]; then LOADGEN_NODE="<target-node>"
+  else LOADGEN_NODE=$(kubectl -n $NS get pod "$TARGET" -o jsonpath='{.spec.nodeName}' 2>/dev/null)
+       [[ -n "$LOADGEN_NODE" ]] || { echo "找不到被測 pod $TARGET（先部署它）" >&2; exit 1; }
+  fi
+fi
 out=k8s/profiling/rendered
 mkdir -p "$out"
 EXPERIMENT_JSON=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$EXPERIMENT")
@@ -80,7 +87,9 @@ phase=$(kubectl -n $NS get pod "$TARGET" -o jsonpath='{.status.phase}' 2>/dev/nu
 ready=$(kubectl -n $NS get pod "$TARGET" -o jsonpath='{.status.containerStatuses[0].ready}' 2>/dev/null)
 [[ "$phase" == Running && "$ready" == true ]] || { echo "被測 pod $TARGET 沒有 Ready（phase=${phase:-不存在}）"; exit 1; }
 target_node=$(kubectl -n $NS get pod "$TARGET" -o jsonpath='{.spec.nodeName}')
-[[ "$target_node" != "$LOADGEN_NODE" ]] || { echo "LOADGEN_NODE 跟被測 pod 在同一台節點，換一台"; exit 1; }
+if [[ "$target_node" != "$LOADGEN_NODE" ]]; then
+  echo "注意：負載 pod（$LOADGEN_NODE）跟被測 pod 不在同一台。2026-11-24 實測跨節點連 pod IP 不通，可能會全部逾時"
+fi
 
 rc=1
 copied=0

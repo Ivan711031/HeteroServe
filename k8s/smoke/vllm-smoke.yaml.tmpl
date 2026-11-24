@@ -26,17 +26,22 @@ spec:
   containers:
     - name: vllm
       image: ${IMAGE}
+      # 映像是 CUDA 12.9，4090 節點 driver 550 只支援到 12.4。節點上的 nvidia-container-toolkit 發現版本不夠時，
+      # 會自動把映像內的 forward-compat 函式庫（/usr/local/cuda-12.9/compat，libcuda 575）加進 ld 路徑
+      # （/etc/ld.so.conf.d/00-compat-*.conf），但 forward compatibility 只支援資料中心卡，GeForce 會得到
+      # Error 804。拿掉這個設定、重跑 ldconfig，改用節點的 libcuda 550（CUDA 12.x minor version compatibility）。
+      # 2026-11-24 在 4090 上驗證：拿掉前 torch.cuda 初始化失敗（804），拿掉後可以初始化並跑 bf16 matmul。
+      # 5060（driver 595）不會被加 compat 設定，這行對它沒有作用。
+      command: ["/bin/bash", "-c"]
       args:
-        - --model=${MODEL}
-        - --gpu-memory-utilization=${GPU_MEM_UTIL}
-        - --max-model-len=${MAX_LEN}
-        - --port=8000
+        - |
+          rm -f /etc/ld.so.conf.d/00-compat-*.conf && ldconfig
+          exec vllm serve --model=${MODEL} --gpu-memory-utilization=${GPU_MEM_UTIL} --max-model-len=${MAX_LEN} --port=8000
       env:
         - name: HF_HOME
           value: /cache/hf
         # 4090 節點的 driver 是 550（原生只支援到 CUDA 12.4），而映像宣告需要 cuda>=12.9，
-        # nvidia-container-runtime 會因此拒絕啟動。關掉這個檢查後，靠 CUDA 12.x 的
-        # minor version compatibility（driver >= 525）執行。5060（driver 595）不受影響。
+        # nvidia-container-runtime 會因此拒絕啟動，所以關掉這個檢查。光關掉還不夠，見上面 command 的說明。
         - name: NVIDIA_DISABLE_REQUIRE
           value: "true"
         # 需要 HF token 時取消註解，並先建立 secret：

@@ -1,0 +1,120 @@
+date_utc: 2026-11-24T07:23:36Z  git: dba61b9
+pod/vllm-smoke-4090 created
+pod/vllm-smoke-5060 created
+
+######## 1. RTX 4090
+  vllm-smoke-4090 結束（Failed，40s）
+  完整 log：results/debug/20261124T072336Z/vllm-smoke-4090.log（152 行）
+  --- 含 error / CUDA / warning 的行（前 40 行）：
+    1:WARNING 11-24 07:23:49 [argparse_utils.py:276] With `vllm serve`, you should provide the model as a positional argument or in a config file instead of via the `--model` option. The `--model` option will be removed in a future version.
+    9:(APIServer pid=1) Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+    13:(EngineCore pid=112) INFO 11-24 07:24:03 [core.py:123] Initializing a V1 LLM engine (v0.29.0) with config: model='Qwen/Qwen2.5-1.5B-Instruct', speculative_config=None, tokenizer='Qwen/Qwen2.5-1.5B-Instruct', skip_tokenizer_init=False, tokenizer_mode=auto, revision=main, tokenizer_revision=main, t
+    14:[HAMI-core ERROR (pid:112 thread=128648542197248 libvgpu.c:928)]: cuInit failed:804
+    15:(EngineCore pid=112) Failed to get device capability: Unexpected error from cudaGetDeviceCount(). Did you run some cuda functions before calling NumCudaDevices() that might have already set an error? Error 804: forward compatibility was attempted on non supported HW.
+    16:(EngineCore pid=112) Failed to get device capability: Unexpected error from cudaGetDeviceCount(). Did you run some cuda functions before calling NumCudaDevices() that might have already set an error? Error 804: forward compatibility was attempted on non supported HW.
+    17:(EngineCore pid=112) <frozen importlib._bootstrap_external>:1297: FutureWarning: The cuda.cudart module is deprecated and will be removed in a future release, please switch to use the cuda.bindings.runtime module instead.
+    18:(EngineCore pid=112) <frozen importlib._bootstrap_external>:1297: FutureWarning: The cuda.nvrtc module is deprecated and will be removed in a future release, please switch to use the cuda.bindings.nvrtc module instead.
+    19:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374] EngineCore failed to start.
+    20:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374] Traceback (most recent call last):
+    21:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core.py", line 1336, in run_engine_core
+    22:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     engine_core = EngineCoreProc(*args, engine_index=dp_rank, **kwargs)
+    23:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    24:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    25:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     return func(*args, **kwargs)
+    26:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]            ^^^^^^^^^^^^^^^^^^^^^
+    27:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core.py", line 1093, in __init__
+    28:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     super().__init__(
+    29:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core.py", line 134, in __init__
+    30:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     self.model_executor = executor_class(vllm_config)
+    31:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    32:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    33:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     return func(*args, **kwargs)
+    34:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]            ^^^^^^^^^^^^^^^^^^^^^
+    35:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/executor/abstract.py", line 110, in __init__
+    36:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     self._init_executor()
+    37:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/executor/uniproc_executor.py", line 69, in _init_executor
+    38:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     self.driver_worker.init_device()
+    39:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/worker/worker_base.py", line 355, in init_device
+    40:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     self.worker.init_device()  # type: ignore
+    41:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     ^^^^^^^^^^^^^^^^^^^^^^^^^
+    42:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/tracing/otel.py", line 178, in sync_wrapper
+    43:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     return func(*args, **kwargs)
+    44:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]            ^^^^^^^^^^^^^^^^^^^^^
+    45:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/worker/gpu_worker.py", line 412, in init_device
+    47:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     torch.accelerator.set_device_index(self.device)
+    48:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/torch/accelerator/__init__.py", line 198, in set_device_index
+    49:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     torch._C._accelerator_setDeviceIndex(device_index)
+    50:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]   File "/usr/local/lib/python3.12/dist-packages/torch/cuda/__init__.py", line 529, in _lazy_init
+    51:(EngineCore pid=112) ERROR 11-24 07:24:07 [core.py:1374]     torch._C._cuda_init()
+  --- 環境（容器內）：
+{"terminated":{"containerID":"docker://728b7a67b51a901066b6112f0d2fcc43f8c77e73809a490e749bf1f169a9894e","exitCode":1,"finishedAt":"2026-11-24T07:24:09Z","reason":"Error","startedAt":"2026-11-24T07:23:39Z"}}
+
+######## 2. RTX 5060：port-forward
+  vllm-smoke-5060 Ready（180s）
+  port-forward 行程已結束
+  port-forward 輸出（最後 20 行）：
+    I1124 07:27:22.364126  167192 loader.go:395] Config loaded from file:  /home/ubuntu/.kube/config
+    I1124 07:27:22.380479  167192 round_trippers.go:553] GET https://<ip>:6443/api/v1/namespaces/heteroserve/pods/vllm-smoke-5060 200 OK in 10 milliseconds
+    I1124 07:27:22.386082  167192 round_trippers.go:553] GET https://<ip>:6443/api/v1/namespaces/heteroserve/pods/vllm-smoke-5060 200 OK in 2 milliseconds
+    I1124 07:27:22.695585  167192 round_trippers.go:553] POST https://<ip>:6443/api/v1/namespaces/heteroserve/pods/vllm-smoke-5060/portforward 101 Switching Protocols in 308 milliseconds
+    Forwarding from <ip>:18000 -> 8000
+    Forwarding from [::1]:18000 -> 8000
+    Handling connection for 18000
+    E1124 07:27:23.478489  167192 portforward.go:409] an error occurred forwarding 18000 -> 8000: error forwarding port 8000 to pod 57877e6e6028bfb1567a8d052e5dc6d5a5acef24ca38756e987e1f547f22783a, uid : unable to do port forwarding: socat not found
+    error: lost connection to pod
+
+######## 3. 叢集內連線（heteroserve namespace 的 curl pod，放在 node-30）
+pod/debug-curl created
+  debug-curl phase=Succeeded
+    vllm_health=000
+    vllm_version=
+    api_server=000
+    dns=** server can't find kubernetes.default.svc: NXDOMAIN
+    pypi=200
+      Type    Reason     Age   From               Message
+      ----    ------     ----  ----               -------
+      Normal  Scheduled  16s   default-scheduler  Successfully assigned heteroserve/debug-curl to <node>
+      Normal  Pulled     15s   kubelet            Container image "curlimages/curl:8.22.0" already present on machine
+      Normal  Created    15s   kubelet            Created container: debug-curl
+      Normal  Started    15s   kubelet            Started container debug-curl
+
+######## 4. smoke_check（修正後的版本）
+== 1. Pod 狀態（vllm-smoke-5060）
+  [PASS] Running & Ready
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=NVIDIA GeForce RTX 5060 driver=595.99.02 memory.total=8151 MiB
+  [PASS] 顯存 8151 MiB ≈ 預期 8151 MiB
+  vLLM log 中的 KV cache 資訊：
+    (EngineCore pid=149) INFO 11-24 07:25:47 [utils.py:306] Using LBNHC KV cache layout.
+    (EngineCore pid=149) INFO 11-24 07:26:33 [gpu_worker.py:625] Available KV cache memory: 2.22 GiB
+    (EngineCore pid=149) INFO 11-24 07:26:33 [gpu_worker.py:640] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.8500 is equivalent to --gpu-memory-utilization=0.8316 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.8684. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+    (EngineCore pid=149) INFO 11-24 07:26:33 [kv_cache_utils.py:2032] GPU KV cache size: 82,944 tokens, Maximum concurrency for 4,096 tokens per request: 20.25x
+    (EngineCore pid=149) INFO 11-24 07:27:08 [gpu_worker.py:860] Free memory on device (7.41/7.52 GiB) on startup. Desired GPU memory utilization is (0.85, 6.39 GiB). Actual usage is 3.62 GiB for consumed memory (weights + non-torch), 0.55 GiB for peak activation, and 0.1 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=2116257485` (1.97 GiB) to fit into requested memory, or `--kv-cache-memory=3209804288` (2.99 GiB) to fully utilize gpu memory. Current kv cache memory in use is 2.22 GiB.
+    (EngineCore pid=149) INFO 11-24 07:27:10 [core.py:361] init engine (profile, create kv cache, warmup model) took 83.21 s (compilation: 7.56 s)
+== 3. vLLM 版本與 API
+  port-forward 沒有接通，kubectl port-forward 的輸出：
+    Forwarding from <ip>:18000 -> 8000
+    Forwarding from [::1]:18000 -> 8000
+    Handling connection for 18000
+    E1124 07:27:42.798629  167744 portforward.go:409] an error occurred forwarding 18000 -> 8000: error forwarding port 8000 to pod 57877e6e6028bfb1567a8d052e5dc6d5a5acef24ca38756e987e1f547f22783a, uid : unable to do port forwarding: socat not found
+    error: lost connection to pod
+  [FAIL] vLLM 版本「」，預期 0.29.0
+  [FAIL] /v1/models 無回應
+  [FAIL] completion 失敗：
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:cache_config_info（版本不同可能改名，請用 grep vllm: 檢查）
+  
+== 結果（vllm-smoke-5060）：PASS=2 FAIL=9
+  寫入 results/debug/20261124T072336Z/vllm-smoke-5060.json
+
+== 結束 2026-11-24T07:27:44Z
+沒有找到叢集資訊：results/debug/20261124T072336Z
+== 清除
+pod "vllm-smoke-4090" deleted
+pod "vllm-smoke-5060" deleted
+pod "debug-curl" deleted

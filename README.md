@@ -155,7 +155,7 @@ TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=loadgen TRACE=data/AzureLLMInferenceTrac
 ```
 
 - 長時間的實驗在 tmux 裡跑；腳本每 5 分鐘印一次進度，結束或中斷時都會先複製結果再清除。
-- `LOADGEN_NODE`（預設 worker-node-30-rtx5060）不能跟被測 pod 同一台，也要避開別人在用的節點。
+- `LOADGEN_NODE` 預設跟被測 pod 同一台：2026-11-24 實測同節點 pod 互連正常，但**跨節點連 pod IP 不通**（Service、DNS、API server、對外網路都正常）。負載 pod 只用 2–4 CPU。
 - `DRY_RUN=1` 只產生 YAML 到 `k8s/profiling/rendered/`，可以在本機用 `scripts/validate_manifests.py` 檢查。
 - 負載 pod 映像 `python:3.12.15-slim-bookworm`，啟動時 `pip install aiohttp==3.14.5`（節點要能連 PyPI）。
 - 程式碼用 ConfigMap 放進 pod，所以跑的是正式機上這份 repo 目前的 `sweep.py` / `loadgen.py`；git commit 記在 `run.log`。
