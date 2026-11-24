@@ -1,0 +1,83 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://vllm-smoke-5060:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-11-24T13:01:17Z
+model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx5060 vllm=0.29.0 num_gpu_blocks=5184 block_size=16
+in=  128 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.021s p90=0.022s | TPOT p50=9.3ms p90=9.3ms | KV max=0.0023152614316033215 preempt=0.0
+in=  128 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.061s p90=0.062s | TPOT p50=8.7ms p90=9.1ms | KV max=0.008682230368512456 preempt=0.0
+in=  128 out=   64 c= 16 | ok=128/128 steady=96 | TTFT p50=0.177s p90=0.181s | TPOT p50=9.0ms p90=11.2ms | KV max=0.03395716766351531 preempt=0.0
+in=  128 out=   64 c= 64 | ok=512/512 steady=384 | TTFT p50=0.327s p90=0.375s | TPOT p50=19.1ms p90=21.1ms | KV max=0.14817673162261236 preempt=0.0
+in=  128 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.500s p90=0.504s | TPOT p50=31.8ms p90=36.1ms | KV max=0.2716573413081227 preempt=0.0
+in=  128 out=  256 c=  1 | ok=32/32 steady=30 | TTFT p50=0.021s p90=0.022s | TPOT p50=9.3ms p90=9.3ms | KV max=0.004630522863206643 preempt=0.0
+in=  128 out=  256 c=  4 | ok=32/32 steady=24 | TTFT p50=0.062s p90=0.064s | TPOT p50=8.6ms p90=8.7ms | KV max=0.017750337642292058 preempt=0.0
+in=  128 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.128s p90=0.129s | TPOT p50=9.4ms p90=9.7ms | KV max=0.07408836581130618 preempt=0.0
+in=  128 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=0.341s p90=0.484s | TPOT p50=15.4ms p90=16.0ms | KV max=0.2963534632452248 preempt=0.0
+in=  128 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.502s p90=0.509s | TPOT p50=22.8ms p90=23.5ms | KV max=0.5927069264904495 preempt=0.0
+in=  128 out= 1024 c=  1 | ok=32/32 steady=30 | TTFT p50=0.021s p90=0.022s | TPOT p50=9.3ms p90=9.3ms | KV max=0.01389156858961993 preempt=0.0
+in=  128 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.049s p90=0.062s | TPOT p50=8.8ms p90=8.8ms | KV max=0.05170750530580748 preempt=0.0
+in=  128 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.191s p90=0.192s | TPOT p50=9.6ms p90=9.7ms | KV max=0.21609106694964308 preempt=0.0
+in=  128 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=0.339s p90=0.375s | TPOT p50=16.4ms p90=16.5ms | KV max=0.8890603897356744 preempt=0.0
+in=  128 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=2.906s p90=5.850s | TPOT p50=25.5ms p90=36.2ms | KV max=1.0 preempt=597.0
+in=  512 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.051s p90=0.052s | TPOT p50=9.3ms p90=9.3ms | KV max=0.006945784294809965 preempt=0.0
+in=  512 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.137s p90=0.179s | TPOT p50=9.4ms p90=10.0ms | KV max=0.02778313717923986 preempt=0.0
+in=  512 out=   64 c= 16 | ok=128/128 steady=96 | TTFT p50=0.403s p90=0.459s | TPOT p50=14.3ms p90=17.4ms | KV max=0.11113254871695932 preempt=0.0
+in=  512 out=   64 c= 64 | ok=512/512 steady=384 | TTFT p50=0.520s p90=0.693s | TPOT p50=49.9ms p90=51.6ms | KV max=0.4420219949836003 preempt=0.0
+in=  512 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.578s p90=0.769s | TPOT p50=106.5ms p90=107.6ms | KV max=0.8666795292301755 preempt=0.0
+in=  512 out=  256 c=  1 | ok=31/32 steady=29 | TTFT p50=0.051s p90=0.052s | TPOT p50=9.3ms p90=9.3ms | KV max=0.009261045726413286 preempt=0.0
+in=  512 out=  256 c=  4 | ok=32/32 steady=24 | TTFT p50=0.182s p90=0.183s | TPOT p50=8.8ms p90=9.2ms | KV max=0.037044182905653145 preempt=0.0
+in=  512 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.362s p90=0.407s | TPOT p50=11.0ms p90=11.6ms | KV max=0.14817673162261236 preempt=0.0
+in=  512 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=0.523s p90=0.697s | TPOT p50=24.6ms p90=25.2ms | KV max=0.589041095890411 preempt=0.0
+in=  512 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=1.522s p90=1.713s | TPOT p50=45.2ms p90=51.6ms | KV max=0.9998070615473664 preempt=155.0
+in=  512 out= 1024 c=  1 | ok=32/32 steady=30 | TTFT p50=0.051s p90=0.052s | TPOT p50=9.4ms p90=9.4ms | KV max=0.018522091452826572 preempt=0.0
+in=  512 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.166s p90=0.179s | TPOT p50=8.9ms p90=9.0ms | KV max=0.07331661200077177 preempt=0.0
+in=  512 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.285s p90=0.408s | TPOT p50=10.4ms p90=10.5ms | KV max=0.293266448003087 preempt=0.0
+in=  512 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=1.217s p90=1.503s | TPOT p50=20.2ms p90=22.7ms | KV max=0.9994211846420992 preempt=92.0
+in=  512 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=6.771s p90=20.876s | TPOT p50=39.3ms p90=53.2ms | KV max=1.0 preempt=1214.0
+in= 1024 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.092s p90=0.093s | TPOT p50=9.3ms p90=9.4ms | KV max=0.013119814779085526 preempt=0.0
+in= 1024 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.224s p90=0.351s | TPOT p50=11.0ms p90=11.6ms | KV max=0.05170750530580748 preempt=0.0
+in= 1024 out=   64 c= 16 | ok=128/128 steady=96 | TTFT p50=0.480s p90=0.666s | TPOT p50=23.4ms p90=27.8ms | KV max=0.2002701138336871 preempt=0.0
+in= 1024 out=   64 c= 64 | ok=512/512 steady=384 | TTFT p50=0.578s p90=0.766s | TPOT p50=100.9ms p90=103.0ms | KV max=0.8302141616824233 preempt=0.0
+in= 1024 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=6.336s p90=6.562s | TPOT p50=129.3ms p90=129.9ms | KV max=0.9992282461894656 preempt=13.0
+in= 1024 out=  256 c=  1 | ok=32/32 steady=30 | TTFT p50=0.092s p90=0.093s | TPOT p50=9.4ms p90=9.4ms | KV max=0.015435076210688736 preempt=0.0
+in= 1024 out=  256 c=  4 | ok=32/32 steady=24 | TTFT p50=0.224s p90=0.350s | TPOT p50=9.5ms p90=9.6ms | KV max=0.06174030484275517 preempt=0.0
+in= 1024 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.482s p90=0.667s | TPOT p50=13.5ms p90=14.5ms | KV max=0.24387420412888283 preempt=0.0
+in= 1024 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=0.585s p90=0.773s | TPOT p50=39.1ms p90=39.4ms | KV max=0.9741462473470963 preempt=0.0
+in= 1024 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=12.583s p90=12.805s | TPOT p50=46.4ms p90=47.2ms | KV max=1.0 preempt=192.0
+in= 1024 out= 1024 c=  1 | ok=32/32 steady=30 | TTFT p50=0.092s p90=0.093s | TPOT p50=9.4ms p90=9.4ms | KV max=0.024696121937102022 preempt=0.0
+in= 1024 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.237s p90=0.281s | TPOT p50=9.2ms p90=9.3ms | KV max=0.09878448774840831 preempt=0.0
+in= 1024 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.488s p90=0.669s | TPOT p50=11.5ms p90=11.7ms | KV max=0.39494501254099945 preempt=0.0
+in= 1024 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=3.150s p90=10.615s | TPOT p50=24.7ms p90=39.0ms | KV max=1.0 preempt=264.0
+in= 1024 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=32.037s p90=42.883s | TPOT p50=26.2ms p90=46.2ms | KV max=1.0 preempt=733.0
+in= 2048 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.177s p90=0.178s | TPOT p50=9.4ms p90=9.5ms | KV max=0.025467875747636537 preempt=0.0
+in= 2048 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.521s p90=0.522s | TPOT p50=11.8ms p90=16.9ms | KV max=0.10187150299054604 preempt=0.0
+in= 2048 out=   64 c= 16 | ok=128/128 steady=96 | TTFT p50=0.717s p90=0.719s | TPOT p50=43.8ms p90=46.3ms | KV max=0.40594250434111523 preempt=0.0
+in= 2048 out=   64 c= 64 | ok=512/512 steady=384 | TTFT p50=6.337s p90=6.346s | TPOT p50=126.2ms p90=126.3ms | KV max=0.9822496623577079 preempt=0.0
+in= 2048 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=19.930s p90=20.633s | TPOT p50=126.2ms p90=126.3ms | KV max=0.9822496623577079 preempt=0.0
+in= 2048 out=  256 c=  1 | ok=32/32 steady=30 | TTFT p50=0.177s p90=0.178s | TPOT p50=9.5ms p90=9.5ms | KV max=0.02778313717923986 preempt=0.0
+in= 2048 out=  256 c=  4 | ok=32/32 steady=24 | TTFT p50=0.521s p90=0.522s | TPOT p50=9.9ms p90=11.1ms | KV max=0.11113254871695932 preempt=0.0
+in= 2048 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.717s p90=0.721s | TPOT p50=19.3ms p90=19.9ms | KV max=0.44298668724676826 preempt=0.0
+in= 2048 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=11.236s p90=11.324s | TPOT p50=45.9ms p90=46.0ms | KV max=0.9988423692841983 preempt=45.0
+in= 2048 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=29.193s p90=34.304s | TPOT p50=45.9ms p90=46.0ms | KV max=0.9992282461894656 preempt=94.0
+in= 2048 out= 1024 c=  1 | ok=32/32 steady=30 | TTFT p50=0.177s p90=0.178s | TPOT p50=9.5ms p90=9.5ms | KV max=0.037044182905653145 preempt=0.0
+in= 2048 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.521s p90=0.523s | TPOT p50=9.6ms p90=9.9ms | KV max=0.14817673162261236 preempt=0.0
+in= 2048 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.721s p90=0.730s | TPOT p50=13.8ms p90=14.0ms | KV max=0.5919351726799151 preempt=0.0
+in= 2048 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=27.919s p90=28.194s | TPOT p50=24.3ms p90=40.2ms | KV max=1.0 preempt=207.0
+in= 2048 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=80.908s p90=81.319s | TPOT p50=24.4ms p90=40.5ms | KV max=1.0 preempt=410.0
+in= 3072 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.274s p90=0.275s | TPOT p50=9.5ms p90=9.5ms | KV max=0.03781593671618755 preempt=0.0
+in= 3072 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.557s p90=0.640s | TPOT p50=17.9ms p90=22.0ms | KV max=0.14991317769631485 preempt=0.0
+in= 3072 out=   64 c= 16 | ok=128/128 steady=96 | TTFT p50=0.763s p90=0.953s | TPOT p50=69.7ms p90=73.2ms | KV max=0.6033185413852982 preempt=0.0
+in= 3072 out=   64 c= 64 | ok=512/512 steady=384 | TTFT p50=13.285s p90=13.674s | TPOT p50=127.9ms p90=131.9ms | KV max=0.9764615087786996 preempt=0.0
+in= 3072 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=35.186s p90=35.624s | TPOT p50=133.0ms p90=134.7ms | KV max=0.9776191394945013 preempt=0.0
+in= 3072 out=  256 c=  1 | ok=32/32 steady=30 | TTFT p50=0.274s p90=0.275s | TPOT p50=9.5ms p90=9.5ms | KV max=0.04013119814779087 preempt=0.0
+in= 3072 out=  256 c=  4 | ok=32/32 steady=24 | TTFT p50=0.556s p90=0.641s | TPOT p50=11.8ms p90=12.8ms | KV max=0.16052479259116337 preempt=0.0
+in= 3072 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.764s p90=0.954s | TPOT p50=26.7ms p90=27.5ms | KV max=0.6407486011962185 preempt=0.0
+in= 3072 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=17.788s p90=20.521s | TPOT p50=42.9ms p90=44.0ms | KV max=1.0 preempt=20.0
+in= 3072 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=48.238s p90=48.550s | TPOT p50=43.5ms p90=44.4ms | KV max=1.0 preempt=41.0
+in= 3072 out= 1024 c=  1 | ok=32/32 steady=30 | TTFT p50=0.274s p90=0.276s | TPOT p50=9.6ms p90=9.6ms | KV max=0.049392243874204156 preempt=0.0
+in= 3072 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.557s p90=0.640s | TPOT p50=10.3ms p90=10.5ms | KV max=0.1975689754968165 preempt=0.0
+in= 3072 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.770s p90=0.960s | TPOT p50=16.5ms p90=16.7ms | KV max=0.7879606405556627 preempt=0.0
+in= 3072 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=49.446s p90=49.799s | TPOT p50=22.6ms p90=33.2ms | KV max=1.0 preempt=152.0
+in= 3072 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=120.062s p90=122.588s | TPOT p50=22.6ms p90=33.1ms | KV max=1.0 preempt=310.0
+done → /results/20261124t130112z-sweep-rtx5060/profile_rtx5060.csv, profile_rtx5060_points.csv, profile_rtx5060_meta.json
+== end 2026-11-24T16:06:02Z rc=0
