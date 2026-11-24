@@ -49,7 +49,7 @@ esac
 
 TRACE_CM=heteroserve-trace-none
 if [[ -n "$TRACE" ]]; then
-  [[ -f "$TRACE" ]] || { echo "找不到 $TRACE（先跑 scripts/fetch_azure_trace.sh）" >&2; exit 1; }
+  [[ -f "$TRACE" ]] || { echo "找不到 ${TRACE}（先跑 scripts/fetch_azure_trace.sh）" >&2; exit 1; }
   size=$(wc -c < "$TRACE")
   (( size < 1000000 )) || { echo "$TRACE 有 $size bytes，超過 ConfigMap 上限（約 1 MiB）" >&2; exit 1; }
   TRACE_CM="heteroserve-trace-$(basename "$TRACE" .csv | tr 'A-Z_' 'a-z-')"
@@ -59,14 +59,15 @@ fi
 if [[ -z "$LOADGEN_NODE" ]]; then
   if [[ "${DRY_RUN:-0}" == 1 ]]; then LOADGEN_NODE="<target-node>"
   else LOADGEN_NODE=$(kubectl -n $NS get pod "$TARGET" -o jsonpath='{.spec.nodeName}' 2>/dev/null)
-       [[ -n "$LOADGEN_NODE" ]] || { echo "找不到被測 pod $TARGET（先部署它）" >&2; exit 1; }
+       [[ -n "$LOADGEN_NODE" ]] || { echo "找不到被測 pod ${TARGET}（先部署它）" >&2; exit 1; }
   fi
 fi
 out=k8s/profiling/rendered
 mkdir -p "$out"
 EXPERIMENT_JSON=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$EXPERIMENT")
-export NAME RUN_ID TRACE_CM EXPERIMENT_JSON TARGET
-NODE="$LOADGEN_NODE" envsubst '${NAME} ${NODE} ${RUN_ID} ${EXPERIMENT_JSON} ${TRACE_CM}' \
+TARGET_URL="$URL"
+export NAME RUN_ID TRACE_CM EXPERIMENT_JSON TARGET TARGET_URL
+NODE="$LOADGEN_NODE" envsubst '${NAME} ${NODE} ${RUN_ID} ${EXPERIMENT_JSON} ${TRACE_CM} ${TARGET_URL}' \
   < k8s/profiling/loadgen-pod.yaml.tmpl > "$out/$NAME.yaml"
 envsubst '${TARGET}' < k8s/profiling/target-svc.yaml.tmpl > "$out/svc-$TARGET.yaml"
 echo "wrote $out/$NAME.yaml、$out/svc-$TARGET.yaml"
@@ -88,7 +89,7 @@ ready=$(kubectl -n $NS get pod "$TARGET" -o jsonpath='{.status.containerStatuses
 [[ "$phase" == Running && "$ready" == true ]] || { echo "被測 pod $TARGET 沒有 Ready（phase=${phase:-不存在}）"; exit 1; }
 target_node=$(kubectl -n $NS get pod "$TARGET" -o jsonpath='{.spec.nodeName}')
 if [[ "$target_node" != "$LOADGEN_NODE" ]]; then
-  echo "注意：負載 pod（$LOADGEN_NODE）跟被測 pod 不在同一台。2026-11-24 實測跨節點連 pod IP 不通，可能會全部逾時"
+  echo "注意：負載 pod（${LOADGEN_NODE}）跟被測 pod 不在同一台。2026-11-24 實測跨節點連 pod IP 不通，可能會全部逾時"
 fi
 
 rc=1
@@ -103,15 +104,15 @@ copy_results() {
 cleanup() {
   kubectl -n $NS get pod "$NAME" >/dev/null 2>&1 && copy_results
   if [[ "${KEEP:-0}" == 1 ]]; then
-    echo "KEEP=1：保留 pod $NAME 與 Service $TARGET（用完記得刪）"
+    echo "KEEP=1：保留 pod $NAME 與 Service ${TARGET}（用完記得刪）"
   else
     kubectl -n $NS delete pod "$NAME" --ignore-not-found --wait=false
     kubectl -n $NS delete svc "$TARGET" --ignore-not-found --wait=false
   fi
   if scripts/check_no_cluster_info.sh "$OUT_LOCAL" >/dev/null; then
-    echo "結果在 $OUT_LOCAL（沒有叢集資訊）"
+    echo "結果在 ${OUT_LOCAL}（沒有叢集資訊）"
   else
-    echo "結果在 $OUT_LOCAL，但含叢集資訊（scripts/check_no_cluster_info.sh $OUT_LOCAL），處理掉之前不要 commit"
+    echo "結果在 ${OUT_LOCAL}，但含叢集資訊（scripts/check_no_cluster_info.sh ${OUT_LOCAL}），處理掉之前不要 commit"
   fi
   echo "exit code: $rc"
 }
@@ -137,11 +138,11 @@ while (( t < TIMEOUT )); do
   fi
   p=$(kubectl -n $NS get pod "$NAME" -o jsonpath='{.status.phase}' 2>/dev/null)
   if [[ "$p" == Failed || "$p" == Succeeded ]]; then
-    echo "== 負載 pod 已結束（$p），log 最後 30 行："; kubectl -n $NS logs "$NAME" 2>&1 | tail -30 | sed 's/^/    /'
+    echo "== 負載 pod 已結束（${p}），log 最後 30 行："; kubectl -n $NS logs "$NAME" 2>&1 | tail -30 | sed 's/^/    /'
     break
   fi
   if (( t - last_log >= 300 )); then  # 每 5 分鐘印一次進度
-    echo "-- ${t}s（pod $p）"; kubectl -n $NS logs "$NAME" --tail=3 2>/dev/null | sed 's/^/    /'
+    echo "-- ${t}s（pod ${p}）"; kubectl -n $NS logs "$NAME" --tail=3 2>/dev/null | sed 's/^/    /'
     last_log=$t
   fi
   sleep 15; t=$((t + 15))

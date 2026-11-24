@@ -9,6 +9,7 @@
 #   NODE          放負載 pod 的節點；不能是被測的 GPU 節點（避免跟 vLLM 搶 CPU）。不要求 GPU。
 #   RUN_ID        結果子目錄名稱
 #   EXPERIMENT_JSON 要執行的指令，已經用 JSON 字串引號包好（在 /code/profiling 目錄下以 sh -c 執行）
+#   TARGET_URL    被測服務的 URL（開跑前先等它的 /health 回應）
 #   TRACE_CM      trace 的 ConfigMap 名稱，掛在 /data；沒有用 trace 時填不存在的名稱（optional，掛成空目錄）
 #
 # 生命週期：安裝套件 → 執行 EXPERIMENT → 把結束碼寫到 /results/EXIT → sleep，等腳本把結果複製出來後刪除。
@@ -36,6 +37,28 @@ spec:
           mkdir -p /results/${RUN_ID}
           echo "== pip install"
           pip install --no-cache-dir -q --disable-pip-version-check aiohttp==3.14.5 || { echo 97 > /results/EXIT; sleep 86400; exit 1; }
+          echo "== 等待被測服務 ${HS_TARGET_URL}（最多 180 秒）"
+          python3 - <<'PY' || { echo 96 > /results/EXIT; sleep 86400; exit 1; }
+          import os, socket, time, urllib.request
+          url = os.environ["HS_TARGET_URL"]
+          host = url.split("//")[1].split(":")[0]
+          err = None
+          for i in range(180):
+              try:
+                  urllib.request.urlopen(url + "/health", timeout=3)
+                  print(f"target OK（{i} 秒）")
+                  break
+              except Exception as e:  # noqa: BLE001
+                  err = e
+              time.sleep(1)
+          else:
+              try:
+                  print("DNS", host, "->", socket.gethostbyname(host))
+              except Exception as e:  # noqa: BLE001
+                  print("DNS 失敗", e)
+              print("連不到被測服務：", err)
+              raise SystemExit(96)
+          PY
           echo "== start $(date -u +%FT%TZ)"
           sh -c "$HS_EXPERIMENT"
           rc=$?
@@ -45,6 +68,8 @@ spec:
       env:
         - name: HS_EXPERIMENT
           value: ${EXPERIMENT_JSON}
+        - name: HS_TARGET_URL
+          value: ${TARGET_URL}
         - name: PYTHONUNBUFFERED
           value: "1"
       resources:
