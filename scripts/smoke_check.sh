@@ -22,7 +22,7 @@ ready=$(kubectl -n $NS get pod "$POD" -o jsonpath='{.status.containerStatuses[0]
 
 echo "== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）"
 gpu=$(kubectl -n $NS exec "$POD" -- nvidia-smi --query-gpu=name,driver_version,memory.total \
-      --format=csv,noheader,nounits 2>&1 | head -1)
+      --format=csv,noheader,nounits 2>&1 | grep -v '^\[HAMI' | head -1)   # HAMi-core 會在 stdout 插訊息
 IFS=, read -r gpu_name driver mem_total <<<"$gpu"
 gpu_name=$(echo "$gpu_name" | xargs); driver=$(echo "${driver:-}" | xargs); mem_total=$(echo "${mem_total:-}" | xargs)
 echo "  name=$gpu_name driver=$driver memory.total=${mem_total} MiB"
@@ -55,15 +55,16 @@ ver=$(api /version | python3 -c 'import sys,json;print(json.load(sys.stdin)["ver
 model=$(api /v1/models | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"][0]["id"])' 2>/dev/null)
 [[ -n "$model" ]] && ok "model=$model" || bad "/v1/models 無回應"
 resp=$(api /v1/completions "{\"model\":\"$model\",\"prompt\":\"Hello, my name is\",\"max_tokens\":16}")
-echo "$resp" | grep -q '"text"' && ok "completion OK" || bad "completion 失敗：${resp:0:300}"
+grep -q '"text"' <<<"$resp" && ok "completion OK" || bad "completion 失敗：${resp:0:300}"
 
 echo "== 4. Metrics"
 m=$(api /metrics)
 for k in vllm:num_requests_waiting vllm:num_requests_running vllm:kv_cache_usage_perc vllm:time_to_first_token_seconds \
          vllm:num_preemptions vllm:cache_config_info; do
-  echo "$m" | grep -q "^$k" && ok "$k" || bad "缺少 ${k}（版本不同可能改名，請用 grep vllm: 檢查）"
+  # 不要寫成 echo "$m" | grep -q：pipefail 下 grep -q 提早結束會讓 echo 收到 SIGPIPE，整條判成失敗
+  grep -q "^$k" <<<"$m" && ok "$k" || bad "缺少 ${k}（版本不同可能改名，請用 grep vllm: 檢查）"
 done
-cc=$(echo "$m" | grep '^vllm:cache_config_info{' | head -1)
+cc=$(grep '^vllm:cache_config_info{' <<<"$m" | head -1)
 echo "  ${cc:0:300}"
 
 echo "== 結果（${POD}）：PASS=$pass FAIL=$fail"

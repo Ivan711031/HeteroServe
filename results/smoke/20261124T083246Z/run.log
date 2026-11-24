@@ -1,0 +1,182 @@
+command: scripts/smoke_all.sh 
+date_utc: 2026-11-24T08:32:46Z
+git: 7bb93c3ce263375de644dbadc9eeb1b0b5aebd2c
+kubectl client: Client Version: v1.29.12
+IMAGE=預設 MODEL=預設 PROBE_NS=test KEEP=0
+
+######## 0. namespace、NetworkPolicy、產生 YAML
+namespace/heteroserve unchanged
+networkpolicy.networking.k8s.io/same-namespace-only unchanged
+
+######## A. 整張卡：5060 與 4090
+pod/vllm-smoke-5060 created
+pod/vllm-smoke-4090 created
+  vllm-smoke-5060 Ready（230s）
+== 1. Pod 狀態（vllm-smoke-5060）
+  [PASS] Running & Ready
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=NVIDIA GeForce RTX 5060 driver=595.99.02 memory.total=8151 MiB
+  [PASS] 顯存 8151 MiB ≈ 預期 8151 MiB
+  vLLM log 中的 KV cache 資訊：
+    (EngineCore pid=152) INFO 11-24 08:35:09 [utils.py:306] Using LBNHC KV cache layout.
+    (EngineCore pid=152) INFO 11-24 08:35:55 [gpu_worker.py:625] Available KV cache memory: 2.22 GiB
+    (EngineCore pid=152) INFO 11-24 08:35:55 [gpu_worker.py:640] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.8500 is equivalent to --gpu-memory-utilization=0.8316 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.8684. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+    (EngineCore pid=152) INFO 11-24 08:35:55 [kv_cache_utils.py:2032] GPU KV cache size: 82,944 tokens, Maximum concurrency for 4,096 tokens per request: 20.25x
+    (EngineCore pid=152) INFO 11-24 08:36:31 [gpu_worker.py:860] Free memory on device (7.41/7.52 GiB) on startup. Desired GPU memory utilization is (0.85, 6.39 GiB). Actual usage is 3.62 GiB for consumed memory (weights + non-torch), 0.55 GiB for peak activation, and 0.1 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=2116257485` (1.97 GiB) to fit into requested memory, or `--kv-cache-memory=3209804288` (2.99 GiB) to fully utilize gpu memory. Current kv cache memory in use is 2.22 GiB.
+    (EngineCore pid=152) INFO 11-24 08:36:33 [core.py:361] init engine (profile, create kv cache, warmup model) took 83.88 s (compilation: 7.54 s)
+== 3. vLLM 版本與 API
+  [PASS] vLLM 0.29.0
+  [PASS] model=Qwen/Qwen2.5-1.5B-Instruct
+  [PASS] completion OK
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [PASS] vllm:cache_config_info
+  vllm:cache_config_info{_block_size_resolved="True",block_size="16",cache_dtype="auto",enable_prefix_caching="True",engine="0",gpu_memory_utilization="0.85",is_attention_free="False",kv_cache_dtype_skip_layers="[]",kv_cache_layout="None",kv_cache_max_concurrency="20.25",kv_cache_memory_bytes="None",k
+== 結果（vllm-smoke-5060）：PASS=6 FAIL=5
+  寫入 results/smoke/20261124T083246Z/vllm-smoke-5060.json
+  完整 log：results/smoke/20261124T083246Z/vllm-smoke-5060.log（107 行）
+  vllm-smoke-4090 Ready（0s）
+== 1. Pod 狀態（vllm-smoke-4090）
+  [PASS] Running & Ready
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=NVIDIA GeForce RTX 4090 driver=550.144.03 memory.total=24564 MiB
+  [PASS] 顯存 24564 MiB ≈ 預期 24564 MiB
+  vLLM log 中的 KV cache 資訊：
+    (EngineCore pid=114) INFO 11-24 08:35:05 [utils.py:306] Using LBNHC KV cache layout.
+    (EngineCore pid=114) INFO 11-24 08:35:16 [gpu_worker.py:625] Available KV cache memory: 15.9 GiB
+    (EngineCore pid=114) INFO 11-24 08:35:16 [gpu_worker.py:640] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.8500 is equivalent to --gpu-memory-utilization=0.8446 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.8554. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+    (EngineCore pid=114) INFO 11-24 08:35:16 [kv_cache_utils.py:2032] GPU KV cache size: 595,520 tokens, Maximum concurrency for 4,096 tokens per request: 145.39x
+    (EngineCore pid=114) INFO 11-24 08:35:18 [gpu_worker.py:860] Free memory on device (23.26/23.63 GiB) on startup. Desired GPU memory utilization is (0.85, 20.09 GiB). Actual usage is 3.62 GiB for consumed memory (weights + non-torch), 0.57 GiB for peak activation, and 0.07 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=16846200935` (15.69 GiB) to fit into requested memory, or `--kv-cache-memory=20250212864` (18.86 GiB) to fully utilize gpu memory. Current kv cache memory in use is 15.9 GiB.
+    (EngineCore pid=114) INFO 11-24 08:35:20 [core.py:361] init engine (profile, create kv cache, warmup model) took 15.06 s (compilation: 7.85 s)
+== 3. vLLM 版本與 API
+  [PASS] vLLM 0.29.0
+  [PASS] model=Qwen/Qwen2.5-1.5B-Instruct
+  [PASS] completion OK
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [PASS] vllm:cache_config_info
+  vllm:cache_config_info{_block_size_resolved="True",block_size="16",cache_dtype="auto",enable_prefix_caching="True",engine="0",gpu_memory_utilization="0.85",is_attention_free="False",kv_cache_dtype_skip_layers="[]",kv_cache_layout="None",kv_cache_max_concurrency="145.390625",kv_cache_memory_bytes="No
+== 結果（vllm-smoke-4090）：PASS=6 FAIL=5
+  寫入 results/smoke/20261124T083246Z/vllm-smoke-4090.json
+  完整 log：results/smoke/20261124T083246Z/vllm-smoke-4090.log（109 行）
+
+######## C. NetworkPolicy
+  從 heteroserve 連 vLLM：200（預期 200）
+  從 test 連 vLLM：200（預期 000 = 被擋）；連 API server：000（預期非 000）
+
+######## B. 4090 切 3 份（HAMi free 模式，每份 8106 MiB）
+pod "vllm-smoke-4090" deleted
+pod/vllm-slice-k3-free-1 created
+pod/vllm-slice-k3-free-2 created
+pod/vllm-slice-k3-free-3 created
+  vllm-slice-k3-free-1 Ready（330s）
+== 1. Pod 狀態（vllm-slice-k3-free-1）
+  [PASS] Running & Ready
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=[HAMI-core Msg(400:134887450314560:multiprocess_memory_limit.c:703)]: Cleanup on exit for PID 400 driver= memory.total= MiB
+  [FAIL] 顯存  MiB，預期 8106 MiB（±2%）
+  vLLM log 中的 KV cache 資訊：
+    (EngineCore pid=114) INFO 11-24 08:42:05 [utils.py:306] Using LBNHC KV cache layout.
+    (EngineCore pid=114) INFO 11-24 08:42:16 [gpu_worker.py:625] Available KV cache memory: 2.54 GiB
+    (EngineCore pid=114) INFO 11-24 08:42:16 [gpu_worker.py:640] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.8500 is equivalent to --gpu-memory-utilization=0.8340 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.8660. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+    (EngineCore pid=114) INFO 11-24 08:42:16 [kv_cache_utils.py:2032] GPU KV cache size: 95,152 tokens, Maximum concurrency for 4,096 tokens per request: 23.23x
+    (EngineCore pid=114) INFO 11-24 08:42:18 [gpu_worker.py:860] Free memory on device (7.54/7.92 GiB) on startup. Desired GPU memory utilization is (0.85, 6.73 GiB). Actual usage is 3.62 GiB for consumed memory (weights + non-torch), 0.57 GiB for peak activation, and 0.07 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=2499892122` (2.33 GiB) to fit into requested memory, or `--kv-cache-memory=3372202496` (3.14 GiB) to fully utilize gpu memory. Current kv cache memory in use is 2.54 GiB.
+    (EngineCore pid=114) INFO 11-24 08:42:21 [core.py:361] init engine (profile, create kv cache, warmup model) took 15.33 s (compilation: 7.95 s)
+== 3. vLLM 版本與 API
+  [PASS] vLLM 0.29.0
+  [PASS] model=Qwen/Qwen2.5-1.5B-Instruct
+  [PASS] completion OK
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [PASS] vllm:cache_config_info
+  vllm:cache_config_info{_block_size_resolved="True",block_size="16",cache_dtype="auto",enable_prefix_caching="True",engine="0",gpu_memory_utilization="0.85",is_attention_free="False",kv_cache_dtype_skip_layers="[]",kv_cache_layout="None",kv_cache_max_concurrency="23.23046875",kv_cache_memory_bytes="N
+== 結果（vllm-slice-k3-free-1）：PASS=5 FAIL=6
+  寫入 results/smoke/20261124T083246Z/vllm-slice-k3-free-1.json
+  完整 log：results/smoke/20261124T083246Z/vllm-slice-k3-free-1.log（101 行）
+  vllm-slice-k3-free-2 Ready（20s）
+== 1. Pod 狀態（vllm-slice-k3-free-2）
+  [PASS] Running & Ready
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=NVIDIA GeForce RTX 4090 driver=550.144.03 memory.total=8106 MiB
+  [PASS] 顯存 8106 MiB ≈ 預期 8106 MiB
+  vLLM log 中的 KV cache 資訊：
+    (EngineCore pid=114) INFO 11-24 08:42:22 [utils.py:306] Using LBNHC KV cache layout.
+    (EngineCore pid=114) INFO 11-24 08:42:33 [gpu_worker.py:625] Available KV cache memory: 2.54 GiB
+    (EngineCore pid=114) INFO 11-24 08:42:33 [gpu_worker.py:640] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.8500 is equivalent to --gpu-memory-utilization=0.8340 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.8660. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+    (EngineCore pid=114) INFO 11-24 08:42:33 [kv_cache_utils.py:2032] GPU KV cache size: 95,152 tokens, Maximum concurrency for 4,096 tokens per request: 23.23x
+    (EngineCore pid=114) INFO 11-24 08:42:35 [gpu_worker.py:860] Free memory on device (7.54/7.92 GiB) on startup. Desired GPU memory utilization is (0.85, 6.73 GiB). Actual usage is 3.62 GiB for consumed memory (weights + non-torch), 0.57 GiB for peak activation, and 0.07 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=2499892122` (2.33 GiB) to fit into requested memory, or `--kv-cache-memory=3372202496` (3.14 GiB) to fully utilize gpu memory. Current kv cache memory in use is 2.54 GiB.
+    (EngineCore pid=114) INFO 11-24 08:42:37 [core.py:361] init engine (profile, create kv cache, warmup model) took 15.13 s (compilation: 7.90 s)
+== 3. vLLM 版本與 API
+  [PASS] vLLM 0.29.0
+  [PASS] model=Qwen/Qwen2.5-1.5B-Instruct
+  [PASS] completion OK
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [PASS] vllm:cache_config_info
+  vllm:cache_config_info{_block_size_resolved="True",block_size="16",cache_dtype="auto",enable_prefix_caching="True",engine="0",gpu_memory_utilization="0.85",is_attention_free="False",kv_cache_dtype_skip_layers="[]",kv_cache_layout="None",kv_cache_max_concurrency="23.23046875",kv_cache_memory_bytes="N
+== 結果（vllm-slice-k3-free-2）：PASS=6 FAIL=5
+  寫入 results/smoke/20261124T083246Z/vllm-slice-k3-free-2.json
+  完整 log：results/smoke/20261124T083246Z/vllm-slice-k3-free-2.log（101 行）
+  vllm-slice-k3-free-3 Ready（0s）
+== 1. Pod 狀態（vllm-slice-k3-free-3）
+  [PASS] Running & Ready
+== 2. 容器內看到的 GPU / 顯存（HAMi 的限制有沒有生效）
+  name=NVIDIA GeForce RTX 4090 driver=550.144.03 memory.total=8106 MiB
+  [PASS] 顯存 8106 MiB ≈ 預期 8106 MiB
+  vLLM log 中的 KV cache 資訊：
+    (EngineCore pid=114) INFO 11-24 08:42:27 [utils.py:306] Using LBNHC KV cache layout.
+    (EngineCore pid=114) INFO 11-24 08:42:38 [gpu_worker.py:625] Available KV cache memory: 2.54 GiB
+    (EngineCore pid=114) INFO 11-24 08:42:38 [gpu_worker.py:640] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.8500 is equivalent to --gpu-memory-utilization=0.8340 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.8660. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+    (EngineCore pid=114) INFO 11-24 08:42:38 [kv_cache_utils.py:2032] GPU KV cache size: 95,152 tokens, Maximum concurrency for 4,096 tokens per request: 23.23x
+    (EngineCore pid=114) INFO 11-24 08:42:40 [gpu_worker.py:860] Free memory on device (7.54/7.92 GiB) on startup. Desired GPU memory utilization is (0.85, 6.73 GiB). Actual usage is 3.62 GiB for consumed memory (weights + non-torch), 0.57 GiB for peak activation, and 0.07 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=2499892122` (2.33 GiB) to fit into requested memory, or `--kv-cache-memory=3372202496` (3.14 GiB) to fully utilize gpu memory. Current kv cache memory in use is 2.54 GiB.
+    (EngineCore pid=114) INFO 11-24 08:42:42 [core.py:361] init engine (profile, create kv cache, warmup model) took 15.13 s (compilation: 7.93 s)
+== 3. vLLM 版本與 API
+  [PASS] vLLM 0.29.0
+  [PASS] model=Qwen/Qwen2.5-1.5B-Instruct
+  [PASS] completion OK
+== 4. Metrics
+  [FAIL] 缺少 vllm:num_requests_waiting（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_requests_running（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:kv_cache_usage_perc（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:time_to_first_token_seconds（版本不同可能改名，請用 grep vllm: 檢查）
+  [FAIL] 缺少 vllm:num_preemptions（版本不同可能改名，請用 grep vllm: 檢查）
+  [PASS] vllm:cache_config_info
+  vllm:cache_config_info{_block_size_resolved="True",block_size="16",cache_dtype="auto",enable_prefix_caching="True",engine="0",gpu_memory_utilization="0.85",is_attention_free="False",kv_cache_dtype_skip_layers="[]",kv_cache_layout="None",kv_cache_max_concurrency="23.23046875",kv_cache_memory_bytes="N
+== 結果（vllm-slice-k3-free-3）：PASS=6 FAIL=5
+  寫入 results/smoke/20261124T083246Z/vllm-slice-k3-free-3.json
+  完整 log：results/smoke/20261124T083246Z/vllm-slice-k3-free-3.log（102 行）
+
+######## 結果
+  FAIL  vllm-smoke-5060
+  FAIL  vllm-smoke-4090
+  ??    NetworkPolicy：test 的 probe 連 API server 也失敗，無法判斷（換一個 PROBE_NS）
+  FAIL  vllm-slice-k3-free-1
+  FAIL  vllm-slice-k3-free-2
+  FAIL  vllm-slice-k3-free-3
+  P5（切片的 KV 容量）：python analysis/estimate.py p5 --whole results/smoke/20261124T083246Z/vllm-smoke-4090.json --slices results/smoke/20261124T083246Z/vllm-slice-k3-free-*.json
+沒有找到叢集資訊：results/smoke/20261124T083246Z
+  可以 commit：git add results/smoke/20261124T083246Z
+
+清除測試 pod
+pod "vllm-slice-k3-free-1" deleted
+pod "vllm-slice-k3-free-2" deleted
+pod "vllm-slice-k3-free-3" deleted
+pod "vllm-smoke-5060" deleted
+No resources found
+No resources found

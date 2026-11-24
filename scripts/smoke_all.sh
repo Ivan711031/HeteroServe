@@ -90,7 +90,8 @@ probe() {  # 在 namespace $1 開一個暫時的 curl pod，依序連後面的 U
   kubectl -n "$ns" run "np-probe-$RANDOM" --rm -i --quiet --restart=Never --pod-running-timeout=3m \
     --image=$PROBE_IMAGE --labels=app=heteroserve-np-probe \
     --overrides="{\"spec\":{\"nodeSelector\":{\"kubernetes.io/hostname\":\"$PROBE_NODE\"}}}" --command -- \
-    sh -c 'for u in "$@"; do curl -sk -o /dev/null -m 5 -w "%{http_code} " "$u"; done' sh "$@" 2>/dev/null \
+    sh -c 'for u in "$@"; do [ "$u" = APISERVER ] && u="https://$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT/healthz"
+           curl -sk -o /dev/null -m 5 -w "%{http_code} " "$u"; done' sh "$@" 2>/dev/null \
     | grep -oE '[0-9]{3}' | tr '\n' ' '
 }
 if [[ -z "${PROBE_NS:-}" ]]; then
@@ -98,19 +99,20 @@ if [[ -z "${PROBE_NS:-}" ]]; then
 else
   ip=$(kubectl -n $NS get pod vllm-smoke-5060 -o jsonpath='{.status.podIP}')
   PROBE_NODE=$(kubectl -n $NS get pod vllm-smoke-5060 -o jsonpath='{.spec.nodeName}')
-  api=https://kubernetes.default.svc.cluster.local/healthz  # 對照：PROBE_NS 本身能不能往外連（任何狀態碼都算連得到）
+  api=APISERVER  # 對照：PROBE_NS 本身能不能往外連（probe 內換成 Service IP；任何狀態碼都算連得到）
   read -r same _ <<<"$(probe $NS "http://$ip:8000/health")"
   read -r other other_api <<<"$(probe "$PROBE_NS" "http://$ip:8000/health" "$api")"
   echo "  從 $NS 連 vLLM：${same:-無輸出}（預期 200）"
   echo "  從 $PROBE_NS 連 vLLM：${other:-無輸出}（預期 000 = 被擋）；連 API server：${other_api:-無輸出}（預期非 000）"
   if [[ "$same" != 200 ]]; then
     summary+=("??    NetworkPolicy：同 namespace 也連不到 vLLM，無法判斷（probe pod 拉不到映像？vLLM 沒起來？）")
-  elif [[ -z "$other_api" || "$other_api" == 000 ]]; then
-    summary+=("??    NetworkPolicy：$PROBE_NS 的 probe 連 API server 也失敗，無法判斷（換一個 PROBE_NS）")
-  elif [[ "$other" == 000 ]]; then
-    summary+=("PASS  NetworkPolicy 擋住 $PROBE_NS")
-  else
+  elif [[ "$other" == 200 ]]; then
+    # 連得到 vLLM 本身就證明 probe 的網路正常，不需要 API server 的對照
     summary+=("FAIL  NetworkPolicy 沒有生效：$PROBE_NS 連得到 vLLM（CNI 可能不支援 NetworkPolicy，告訴管理者）")
+  elif [[ -z "$other_api" || "$other_api" == 000 ]]; then
+    summary+=("??    NetworkPolicy：$PROBE_NS 連不到 vLLM，但 probe 連 API server 也失敗，分不出是被擋還是網路問題")
+  else
+    summary+=("PASS  NetworkPolicy 擋住 $PROBE_NS")
   fi
 fi
 
