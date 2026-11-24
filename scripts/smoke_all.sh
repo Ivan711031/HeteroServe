@@ -86,8 +86,10 @@ wait_ready vllm-smoke-4090; check vllm-smoke-4090 $MEM_4090
 step "C. NetworkPolicy"
 probe() {  # 在 namespace $1 開一個暫時的 curl pod，依序連後面的 URL，印出各自的 HTTP 狀態碼（連不上 = 000）
   local ns=$1; shift
+  # 固定放在 vLLM 那台節點：2026-11-24 實測跨節點連 pod IP 不通，不固定的話分不出是 NetworkPolicy 還是網路問題
   kubectl -n "$ns" run "np-probe-$RANDOM" --rm -i --quiet --restart=Never --pod-running-timeout=3m \
-    --image=$PROBE_IMAGE --labels=app=heteroserve-np-probe --command -- \
+    --image=$PROBE_IMAGE --labels=app=heteroserve-np-probe \
+    --overrides="{\"spec\":{\"nodeSelector\":{\"kubernetes.io/hostname\":\"$PROBE_NODE\"}}}" --command -- \
     sh -c 'for u in "$@"; do curl -sk -o /dev/null -m 5 -w "%{http_code} " "$u"; done' sh "$@" 2>/dev/null \
     | grep -oE '[0-9]{3}' | tr '\n' ' '
 }
@@ -95,7 +97,8 @@ if [[ -z "${PROBE_NS:-}" ]]; then
   echo "  未設定 PROBE_NS，跳過"; summary+=("SKIP  NetworkPolicy")
 else
   ip=$(kubectl -n $NS get pod vllm-smoke-5060 -o jsonpath='{.status.podIP}')
-  api=https://kubernetes.default.svc/healthz  # 對照：PROBE_NS 本身能不能往外連（任何狀態碼都算連得到）
+  PROBE_NODE=$(kubectl -n $NS get pod vllm-smoke-5060 -o jsonpath='{.spec.nodeName}')
+  api=https://kubernetes.default.svc.cluster.local/healthz  # 對照：PROBE_NS 本身能不能往外連（任何狀態碼都算連得到）
   read -r same _ <<<"$(probe $NS "http://$ip:8000/health")"
   read -r other other_api <<<"$(probe "$PROBE_NS" "http://$ip:8000/health" "$api")"
   echo "  從 $NS 連 vLLM：${same:-無輸出}（預期 200）"
