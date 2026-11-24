@@ -66,8 +66,13 @@ out=k8s/profiling/rendered
 mkdir -p "$out"
 EXPERIMENT_JSON=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$EXPERIMENT")
 TARGET_URL="$URL"
-export NAME RUN_ID TRACE_CM EXPERIMENT_JSON TARGET TARGET_URL
-NODE="$LOADGEN_NODE" envsubst '${NAME} ${NODE} ${RUN_ID} ${EXPERIMENT_JSON} ${TRACE_CM} ${TARGET_URL}' \
+# 有些節點的 kubelet clusterDNS 不是 kube-dns（2026-11-24 查到 node-29、node-10），負載 pod 直接指定 kube-dns
+if [[ "${DRY_RUN:-0}" == 1 ]]; then CLUSTER_DNS="${CLUSTER_DNS:-10.96.0.10}"
+else CLUSTER_DNS=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}')
+     [[ -n "$CLUSTER_DNS" ]] || { echo "查不到 kube-dns 的 ClusterIP" >&2; exit 1; }
+fi
+export NAME RUN_ID TRACE_CM EXPERIMENT_JSON TARGET TARGET_URL CLUSTER_DNS
+NODE="$LOADGEN_NODE" envsubst '${NAME} ${NODE} ${RUN_ID} ${EXPERIMENT_JSON} ${TRACE_CM} ${TARGET_URL} ${CLUSTER_DNS}' \
   < k8s/profiling/loadgen-pod.yaml.tmpl > "$out/$NAME.yaml"
 envsubst '${TARGET}' < k8s/profiling/target-svc.yaml.tmpl > "$out/svc-$TARGET.yaml"
 echo "wrote $out/$NAME.yaml、$out/svc-$TARGET.yaml"

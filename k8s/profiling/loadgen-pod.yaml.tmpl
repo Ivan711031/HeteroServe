@@ -9,6 +9,7 @@
 #   NODE          放負載 pod 的節點；不能是被測的 GPU 節點（避免跟 vLLM 搶 CPU）。不要求 GPU。
 #   RUN_ID        結果子目錄名稱
 #   EXPERIMENT_JSON 要執行的指令，已經用 JSON 字串引號包好（在 /code/profiling 目錄下以 sh -c 執行）
+#   CLUSTER_DNS   kube-dns 的 ClusterIP
 #   TARGET_URL    被測服務的 URL（開跑前先等它的 /health 回應）
 #   TRACE_CM      trace 的 ConfigMap 名稱，掛在 /data；沒有用 trace 時填不存在的名稱（optional，掛成空目錄）
 #
@@ -24,6 +25,13 @@ metadata:
     app: heteroserve-loadgen
 spec:
   restartPolicy: Never
+  # 2026-11-24：node-29、node-10 等節點的 kubelet clusterDNS 設成外部 DNS，不是 kube-dns，
+  # pod 預設查不到 Service 名稱。這裡直接指定 kube-dns 的 ClusterIP（scripts/profile_incluster.sh 查出來填入）。
+  dnsPolicy: None
+  dnsConfig:
+    nameservers: ["${CLUSTER_DNS}"]
+    searches: [heteroserve.svc.cluster.local, svc.cluster.local, cluster.local]
+    options: [{name: ndots, value: "5"}]
   nodeSelector:
     kubernetes.io/hostname: ${NODE}
   containers:
