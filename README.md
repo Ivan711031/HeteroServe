@@ -5,7 +5,7 @@
 計畫書見 [docs/proposal.md](docs/proposal.md)。
 
 > **以 HackMD 為準**：專題的問題與目標以 [vincentCH 的 HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）為正確定義。
-> 跟它衝突的內容（例如 `docs/model.md` 以飽和吞吐量 ν 為主線）以 HackMD 為準，對照見 [research/notes_1124_response.md](research/notes_1124_response.md)。
+> 跟它衝突的內容（例如 `docs/model_v2_nu.md`、`docs/router.md` 以飽和吞吐量 ν 為主線）以 HackMD 為準，對照見 [research/notes_1124_response.md](research/notes_1124_response.md)。
 
 ## 目錄
 
@@ -31,9 +31,10 @@ profiling/loadgen.py          開迴路負載產生器：Azure trace 重播 / Po
 profiling/test_*.py           上面兩支的自我檢查（假 vLLM server，不需要 GPU）
 scripts/fetch_azure_trace.sh  下載 Azure LLM inference trace 2023 並檢查 sha256
 analysis/kv_capacity.py       選模型用：估算各候選模型在 5060 / 4090 上剩多少 KV（估算，不是量測）
-analysis/upper_bound.py       三個參考速率 Λ_RR ≤ Λ_pool ≤ Λ_thr、分配 LP、類別合併（docs/model.md）
+analysis/upper_bound.py       三個參考速率 Λ_RR ≤ Λ_pool ≤ Λ_thr、分配 LP、類別合併（docs/model.md 第 5 節；推導在 docs/model_v2_nu.md）
 analysis/estimate.py          由量測估計 ν̂、μ̂、最大穩定速率，以及 P1–P8 的判定（資料出現前寫定）
-docs/model.md                 系統模型、推導、事先寫定的預測 P1–P8（第 7 節是 HAMi 切片）
+docs/model.md                 v3：依 HackMD 的問題、SLO 下的 LP 模型、預測 Q1–Q4
+docs/model_v2_nu.md           v2（已取代）：以飽和吞吐量 ν 為主線的推導與事先寫定的預測 P1–P8（第 7 節是 HAMi 切片）
 docs/slo_proposal.md          SLO 門檻提案（T_TTFT、T_TPOT、α），待團隊決定
 docs/router.md                異質感知路由器（SB）與過時狀態：模型、定理、預測
 analysis/routesim.py          路由的離散事件模擬器（docs/router.md 的模型；test_routesim.py 檢查）
@@ -125,7 +126,7 @@ prefill / decode throughput 與負載下的退化曲線（計畫書 4.3 節）�
 `_meta.json`（指令、時間、vLLM 版本、`num_gpu_blocks`）。分析只用 `phase=steady` 的請求。
 改動 `sweep.py` 後先跑自我檢查（假 server，約 3 秒）：`python profiling/test_sweep.py`。
 
-分析（`docs/model.md` 第 4 節的 ν̂ 與 P1）：
+分析（`docs/model_v2_nu.md` 第 4 節的 ν̂ 與 P1）：
 
 ```bash
 python analysis/estimate.py nu results/profile_rtx5060.csv   # 各 (in, out) 的 ν̂；標「未飽和」要加並發數再量
@@ -180,7 +181,7 @@ python profiling/loadgen.py --url http://localhost:18000 --gpu rtx5060 \
 看一次 open-loop 的結果（有效性、積壓斜率與穩定判定、飽和完成率、SLO 達成率）：
 `python analysis/estimate.py run results/poisson_5060.csv --ttft T --tpot T --alpha A`
 
-## 第 3 步：HAMi 切片比較（docs/model.md 第 7 節）
+## 第 3 步：HAMi 切片比較（docs/model_v2_nu.md 第 7 節；結論見 docs/model.md 第 7 節）
 
 把一張 4090 切成 K 份，每份一個 vLLM，跟整張 4090、實體 5060 比較。K=3 時每份約 8106 MiB，跟 5060 的 8151 MiB 相近。
 
@@ -246,5 +247,5 @@ kubectl apply -f k8s/kuberay/raycluster.yaml
 ## 下一步
 
 - Ray Serve LLM 的 deployment：每種卡一個 deployment，`ray_actor_options.resources` 指定卡型
-- 路由器比較：round-robin、Ray Serve 預設 P2C、依輸入長度的門檻規則（docs/model.md 推論 1），對照 Λ_RR ≤ Λ_pool ≤ Λ_thr
+- 路由器比較：round-robin、Ray Serve 預設 P2C、依輸入長度的門檻規則（docs/model_v2_nu.md 推論 1），對照 Λ_RR ≤ Λ_pool ≤ Λ_thr
 - 要決定：SLO 門檻（T_TTFT、T_TPOT、α），在量 SLO 容量之前定好

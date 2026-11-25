@@ -1,10 +1,10 @@
 # SLO 門檻提案（待團隊決定）
 
-2026-11-24 提出。**請在任何人看 sweep 的延遲數字之前決定**，決定後記進 `docs/research_log.md` 與 `docs/model.md` 第 4 節，之後不改。
+2026-11-24 提出。**請在任何人看 sweep 的延遲數字之前決定**，決定後記進 `docs/research_log.md` 與 `docs/model.md` 第 5.4 節，之後不改。
 
 ## 要決定什麼
 
-`docs/model.md` 第 4 節的 SLO 容量 μ（每種卡、每個類別在 SLO 下能承受的最大 Poisson 到達率）需要三個數：
+`docs/model.md` 第 5 節的 SLO 容量 μ（每種卡、每個類別在 SLO 下能承受的最大 Poisson 到達率）需要三個數：
 
 - $T_{\text{TTFT}}$：第一個 token 的延遲上限；
 - $T_{\text{TPOT}}$：之後每個 token 的平均間隔上限，(最後一個 token − 第一個 token) / (輸出 token 數 − 1)，跟 NVIDIA AIPerf 的定義相同；
@@ -61,7 +61,7 @@ $T_{\text{TTFT}}$ 隨輸入長度變長，原因是同一個門檻套在 128 與
 3. 同不同意互動等級與 α = 0.99 只當描述性結果。
 
 決定後：
-- 記錄在研究紀錄與 `docs/model.md` 第 4 節；
+- 記錄在研究紀錄與 `docs/model.md` 第 5.4 節；
 - `analysis/estimate.py` 的達成率改成接受 $T_{\text{TTFT}}(L)$（目前是單一數值），並補測試。
 
 ## 來源（都已打開確認）

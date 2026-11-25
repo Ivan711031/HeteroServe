@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HAMi 切片實驗（docs/model.md 第 7 節）：在同一張 4090 上產生 K 個 vLLM pod 的 YAML 到 k8s/smoke/rendered/
+# HAMi 切片實驗（docs/model_v2_nu.md 第 7 節）：在同一張 4090 上產生 K 個 vLLM pod 的 YAML 到 k8s/smoke/rendered/
 # 用法：[K=3] [MODE=free|capped] [MODEL=...] [NODE=...] scripts/render_slices.sh
 #   free   gpucores=0：不限算力，K 個 pod 靠 driver 的 time-slicing 搶
 #   capped gpucores=floor(100/K)：HAMi-core 把每個 pod 的使用率節流在上限以下

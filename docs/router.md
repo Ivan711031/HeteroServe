@@ -2,7 +2,7 @@
 
 > **以 HackMD 為準**：專題的問題與目標以 [vincentCH 的 HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）為正確定義。本文件的分流比例用 ν 算，跟 HackMD 不符；改用 SLO 下的容量 μ 之前，第 5 節的預測不執行（2026-11-25，見 `research/notes_1124_response.md`）。
 
-2026-11-24 起草，同日依獨立審查修正（見 `docs/research_log.md`）。方向見 `research/directions.md` 的方向 1、2。記號沿用 `docs/model.md`。**沒有任何量測資料。**
+2026-11-24 起草，同日依獨立審查修正（見 `docs/research_log.md`）。方向見 `research/directions.md` 的方向 1、2。記號沿用 `docs/model_v2_nu.md`。**沒有任何量測資料。**
 
 ## 1. Ray Serve 2.60 實際怎麼路由（讀原始碼，`ray-2.60.0`）
 
@@ -35,7 +35,7 @@
 
 - 卡型 $g$ 有 $N_g$ 個 replica（共 $N=\sum_gN_g$）；類別 $c$ 占到達的比例 $p_c$；Poisson 到達率 $\lambda$；飽和 throughput $\nu_{g,c}$。
 - **類別**：路由器只看得到輸入長度，不知道輸出長度，所以類別 = 輸入長度格點，同一格點內的輸出依推論 1 合併（`merge_classes`）。下面的 $\nu$ 與 $\Lambda$ 都是合併後的值。
-- **工作量**：類別 $c$ 的請求在卡型 $g$ 上的工作量 $w_{g,c}=1/\nu_{g,c}$（replica·秒）。A1a、A1b、A5 照 `docs/model.md`。
+- **工作量**：類別 $c$ 的請求在卡型 $g$ 上的工作量 $w_{g,c}=1/\nu_{g,c}$（replica·秒）。A1a、A1b、A5 照 `docs/model_v2_nu.md`。
 - **A6（積壓時全速）**：replica 上請求夠多時，每秒處理 1 單位工作量；請求少時可能較慢，因為 batch 不滿。
   - 模擬器用「每個請求的速率 = min(1/n, $\kappa_g$)」表示：$\kappa_g$ 是單一請求能跑多快，$\kappa_g=1$ 就是只有一個請求也全速。
 
@@ -58,7 +58,7 @@ SB 的同型內選擇有兩種：
 
 - 不看類別的靜態分配，類型 $g$ 的每個 replica 拿到比例 $y_g$，$\sum_gN_gy_g=1$。穩定的條件是對所有 $y_g>0$ 的 $g$：$\lambda y_gL_g<1$。
 - 取 $y_g\propto1/L_g$（$L_g=\infty$ 的類型 $y_g=0$），穩定門檻就是 $\sum_gN_g/L_g=\Lambda_{\text{pool}}$。所有類型都是 $L_g=\infty$ 時 $\Lambda_{\text{pool}}=0$。
-- 這就是 `docs/model.md` 引理 1b 中「可以達到」那一半，這裡寫成一個具體的路由器。
+- 這就是 `docs/model_v2_nu.md` 引理 1b 中「可以達到」那一半，這裡寫成一個具體的路由器。
 
 *證明*：在 $\sum_gN_gy_g=1$ 下最大化 $\min_g1/(y_gL_g)$，要讓所有 $y_gL_g$ 相等。∎
 
@@ -82,7 +82,7 @@ $B$ 是任意一組卡型的 replica 聯集，$\text{pool}(B)=\sum_{g\in B}N_g/L
 
 $$\Lambda_{\text{P2C}}/\Lambda_{\text{pool}}\le\frac{1.591}{1+0.25\,L_{5060}/L_{4090}}$$
 
-4090 比 5060 快超過 3.49 倍（$L_{5060}/L_{4090}>3.49$）時，這個比值 $<0.85$，`docs/model.md` 的 P4b 原本的區間 $[0.85,1.05]\times\Lambda_{\text{pool}}$ 就不可能通過。P4b 已改成以 $\Lambda_{\text{P2C}}$ 為準（見該節的更正）。
+4090 比 5060 快超過 3.49 倍（$L_{5060}/L_{4090}>3.49$）時，這個比值 $<0.85$，`docs/model_v2_nu.md` 的 P4b 原本的區間 $[0.85,1.05]\times\Lambda_{\text{pool}}$ 就不可能通過。P4b 已改成以 $\Lambda_{\text{P2C}}$ 為準（見該節的更正）。
 
 **定理 R1（SB + JSW 的穩定門檻）**
 
@@ -148,7 +148,7 @@ R-P2 用這個值，不用 R2 的下界。
 - 審查發現 R-P3 的效果對 $\kappa$ 非常敏感：toy 例子裡，$T=10$ 對 $T=0$ 的 P99 比值在 $\kappa=1$ 時約 2.1，$\kappa=1/8$ 時約 1.3（`test_routesim.py` 的描述性輸出）。
 
 **預測**：
-- **R-P1（R1'）**：在叢集上，SB（同型用 P2C）的最大穩定到達率（`docs/model.md` 第 4 節的定義）落在 $[0.85,1.05]\times\Lambda_{\text{thr}}(\hat\nu)$。
+- **R-P1（R1'）**：在叢集上，SB（同型用 P2C）的最大穩定到達率（`docs/model_v2_nu.md` 第 4 節的定義）落在 $[0.85,1.05]\times\Lambda_{\text{thr}}(\hat\nu)$。
   - **對照組**：Ray 預設的 P2C，上界 $\Lambda_{\text{P2C}}(\hat\nu)$（引理 R4）；以及 WRR，$\Lambda_{\text{pool}}(\hat\nu)$。
   - **非平凡性**：$\Lambda_{\text{thr}}/\Lambda_{\text{pool}}\ge1.05/0.85=1.235$ 時才能跟 WRR 區分；跟 P2C 比要求 $\Lambda_{\text{thr}}/\Lambda_{\text{P2C}}\ge1.235$。跑之前先算出來，不到就判定無法區分。
 - **R-P2（估計誤差）**：
@@ -241,7 +241,7 @@ R-P2 用這個值，不用 R2 的下界。
 
 資料：`results/profiling/20261124t130112z-sweep-rtx5060/`、`results/profiling/20261124t175624z-sweep-rtx4090/`（研究紀錄 2026-11-24、11-25）。
 
-**還不能算**：第 5 節的前置（ν̂、κ）、`docs/model.md` 的 P2、R-P1 的分流比例都要負載裡每個類別的 ν̂ 已飽和（D1）。
+**還不能算**：第 5 節的前置（ν̂、κ）、`docs/model_v2_nu.md` 的 P2、R-P1 的分流比例都要負載裡每個類別的 ν̂ 已飽和（D1）。
 - 未飽和：5060 是 in=128 的 3 類；4090 是 in ≤ 512 的 6 類與 (1024, 1024)。
 - Azure conv trace 對應到格點後（D6），41% 的請求落在 4090 未飽和的類別、14% 落在 5060 未飽和的類別，不能拿掉。
 

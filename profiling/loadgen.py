@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """開迴路負載產生器：依排定的時間送出請求，不等前一筆回來（open-loop）。
 
-用來量 SLO 容量 μ（docs/model.md 第 4 節）與做路由器比較（Q2）。closed-loop 掃描用 sweep.py。
+用來量 SLO 容量 μ（docs/model.md 第 5.4 節）與做路由器比較（Q2）。closed-loop 掃描用 sweep.py。
 
 到達來源（二選一）：
   --trace FILE.csv     Azure LLM inference trace 格式（TIMESTAMP, ContextTokens, GeneratedTokens），

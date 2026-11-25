@@ -1,4 +1,4 @@
-"""固定硬體下的請求分配（docs/model.md 第 2–3 節）。三個參考速率，由小到大：
+"""固定硬體下的請求分配（docs/model_v2_nu.md 第 2–3 節；係數換成 SLO 容量 μ 的用法見 docs/model.md 第 5 節）。三個參考速率，由小到大：
 
     Λ_RR   = N_tot / max_g L_g     平均分給每個 replica（round-robin / 均勻隨機）的穩定門檻（引理 3）
     Λ_pool = Σ_g N_g / L_g         任何「不看類別」的路由器（含 P2C、JSQ）的穩定上界（引理 1b）

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""docs/model.md 的數值驗證（Phase 2）：用隨機小例子試著推翻引理與定理。
+"""docs/model_v2_nu.md（推導；docs/model.md 附錄 A 沿用）的數值驗證（Phase 2）：用隨機小例子試著推翻引理與定理。
 
 1. 定理 1：兩種卡時，LP 最佳值 = 門檻型分配的最佳值（solve_two_types）。
 2. LP：回傳的 x 可行且達到 λ、cap = 0 處 x = 0；任何隨機分流比例能撐的 λ 都不超過 LP。

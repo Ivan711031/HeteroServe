@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""docs/model.md 第 4 節的估計方法，與第 5、7.3 節預測的通過條件。在任何量測資料出現前寫定，之後不改。
+"""docs/model_v2_nu.md 第 4 節的估計方法，與第 5、7.3 節預測的通過條件。在任何量測資料出現前寫定，之後不改。
 
 輸入是 profiling/ 和 scripts/ 產生的檔案：
   sweep.py               <out>.csv（每筆請求）、<out>_points.csv、<out>_meta.json
@@ -338,7 +338,7 @@ def p4(measured, cap, n, p) -> dict:
 
 
 def p4b(measured, cap, n, p) -> dict:
-    """P2C 的最大穩定到達率 vs 引理 R4 的上界 Λ_P2C（≤ Λ_pool；docs/model.md P4b 的更正）。"""
+    """P2C 的最大穩定到達率 vs 引理 R4 的上界 Λ_P2C（≤ Λ_pool；docs/model_v2_nu.md P4b 的更正）。"""
     bound = p2c_bound(cap, n, p)
     return dict(lam_p2c=bound, lam_pool=pooled(cap, n, p), ratio=measured / bound,
                 passed=0.85 <= measured / bound <= 1.05)

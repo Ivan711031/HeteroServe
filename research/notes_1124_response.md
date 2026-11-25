@@ -1,13 +1,13 @@
 # 回應 11/24 筆記（2026-11-25）
 
 筆記原文：[survey_vincentCH.md](survey_vincentCH.md)（HackMD 2026-11-25 擷取）。
-**HackMD 是專題的正確定義**；repo 裡跟它衝突的內容（`docs/model.md`、`docs/router.md`、`research/directions.md`）以 HackMD 為準，要改的是 repo。
+**HackMD 是專題的正確定義**；repo 裡跟它衝突的內容（舊版 `docs/model.md`，現為 `docs/model_v2_nu.md`；`docs/router.md`、`research/directions.md`）以 HackMD 為準，要改的是 repo。
 以下數字都來自 Ivan 的 sweep 與冒煙測試，沒有新量測。
 
 ## repo 跟 HackMD 不一致的地方
 
 - HackMD 要的是：**SLO 是硬限制**，在達到 SLO 的前提下最大化某個量；LP 的係數像 Cauchy 一樣，實測「每種卡、每類請求在 SLO 下能撐多少」。
-- repo 的 `docs/model.md` 理解錯、反過來：主線是**不看 SLO 的最大吞吐量**（ν̂，closed-loop 打到飽和），用 SLO 的版本（Λ_static，係數是 μ）只當參考值。
+- repo 的舊版 `docs/model.md`（現為 `docs/model_v2_nu.md`）理解錯、反過來：主線是**不看 SLO 的最大吞吐量**（ν̂，closed-loop 打到飽和），用 SLO 的版本（Λ_static，係數是 μ）只當參考值。
   飽和時的延遲遠超過任何 SLO（例：5060、in=3072/out=1024、c=128 的 TTFT 中位數 120 秒），所以 ν̂ 回答不了筆記的問題。
 - `research/directions.md` 又把重點移到分散式（過時狀態、容錯），離筆記的核心更遠。這部分改當附屬題。
 
@@ -36,7 +36,7 @@
 
   程式已有（`analysis/upper_bound.py` 的 `solve`），之前只是把 ν 放進去，改放 μ 即可。
 - 參數太多的問題：靜態的因素（輸入、輸出長度）放進類別 c；即時的因素（排隊、KV 剩餘、token 負載、prefix）不放進 LP，留給「同一種卡裡選哪一張」的即時規則。LP 決定比例，即時規則處理波動。
-- 要先驗證：混合不同類別時，SLO 容量是否還能線性相加（`docs/model.md` 的檢查 C1）。不能的話，LP 只是近似。
+- 要先驗證：混合不同類別時，SLO 容量是否還能線性相加（`docs/model.md` 第 6 節 Q1）。不能的話，LP 只是近似。
 
 **4. 影響分配的因素**
 
@@ -52,7 +52,7 @@
 **5. HAMi 把 4090 切成 3 份合不合理**
 
 - 冒煙測試（P5）：4090 整張的 KV 是 595,520 token；切 3 片合計 285,456，**少 52%**，因為每個 vLLM pod 有固定 4.26 GiB 的開銷。算力則是 3 片共用同一張卡。
-- 目前的資料看不出切片的好處。要不要繼續量（P6、P7），請團隊決定。
+- 切片的好處只在「不改調度器」時：讓平均分配與 Ray 預設的 P2C 用得到大卡（`docs/model.md` 第 7 節）。代價是上面的 KV。要不要繼續量（P6、P7），請團隊決定。
 
 **6. Ray Serve 本身的延遲**
 
@@ -61,7 +61,7 @@
 
 ## 之後怎麼改
 
-- `docs/model.md` 不刪：主線改成 μ 的 LP；ν 的部分（P1、P2 等）當「容量為什麼是這樣」的解釋。
+- 已完成（2026-11-25）：`docs/model.md` 依 HackMD 改寫成 v3（μ 的 LP、預測 Q1–Q4）；舊版保存為 `docs/model_v2_nu.md`，ν 的部分（P1、P2 等）當「容量為什麼是這樣」的解釋。
 - 之後的文件先回答上面這些問題，推導放附錄。
 
 ## 要團隊決定
