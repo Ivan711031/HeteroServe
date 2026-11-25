@@ -1,0 +1,24 @@
+== pip install
+WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x71857aecce90>: Failed to establish a new connection: [Errno -3] Temporary failure in name resolution')': /simple/aiohttp/
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://vllm-smoke-5060:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-11-25T08:06:43Z
+model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx5060-connfix vllm=0.29.0 num_gpu_blocks=5184 block_size=16
+in=  128 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.021s p90=0.022s | TPOT p50=9.3ms p90=9.3ms | KV max=0.0023152614316033215 preempt=0.0
+in=  128 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.062s p90=0.062s | TPOT p50=8.6ms p90=9.1ms | KV max=0.008489291915878883 preempt=0.0
+in=  128 out=   64 c= 16 | ok=128/128 steady=96 | TTFT p50=0.188s p90=0.189s | TPOT p50=9.0ms p90=11.3ms | KV max=0.03395716766351531 preempt=0.0
+in=  128 out=   64 c= 64 | ok=512/512 steady=384 | TTFT p50=0.401s p90=0.468s | TPOT p50=18.0ms p90=21.5ms | KV max=0.14817673162261236 preempt=0.0
+in=  128 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.498s p90=0.504s | TPOT p50=31.9ms p90=36.2ms | KV max=0.2716573413081227 preempt=0.0
+in= 1024 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.092s p90=0.093s | TPOT p50=9.3ms p90=9.4ms | KV max=0.013119814779085526 preempt=0.0
+in= 1024 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.225s p90=0.350s | TPOT p50=10.9ms p90=11.6ms | KV max=0.05170750530580748 preempt=0.0
+in= 1024 out=   64 c= 16 | ok=128/128 steady=96 | TTFT p50=0.500s p90=0.667s | TPOT p50=23.9ms p90=27.8ms | KV max=0.19969129847578626 preempt=0.0
+in= 1024 out=   64 c= 64 | ok=512/512 steady=384 | TTFT p50=0.577s p90=0.765s | TPOT p50=100.4ms p90=102.0ms | KV max=0.8309859154929577 preempt=0.0
+in= 1024 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=6.335s p90=6.558s | TPOT p50=129.3ms p90=129.8ms | KV max=0.9986494308315648 preempt=13.0
+in=  128 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.021s p90=0.022s | TPOT p50=9.3ms p90=9.3ms | KV max=0.0023152614316033215 preempt=0.0
+in=  128 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.050s p90=0.062s | TPOT p50=8.7ms p90=8.7ms | KV max=0.008489291915878883 preempt=0.0
+in=  128 out=   64 c= 16 | ok=128/128 steady=96 | TTFT p50=0.136s p90=0.190s | TPOT p50=9.8ms p90=9.9ms | KV max=0.037044182905653145 preempt=0.0
+in=  128 out=   64 c= 64 | ok=512/512 steady=384 | TTFT p50=0.368s p90=0.481s | TPOT p50=18.4ms p90=21.2ms | KV max=0.14817673162261236 preempt=0.0
+in=  128 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.500s p90=0.505s | TPOT p50=32.0ms p90=36.3ms | KV max=0.2716573413081227 preempt=0.0
+done → /results/20261125t080636z-sweep-rtx5060-connfix/profile_rtx5060-connfix.csv, profile_rtx5060-connfix_points.csv, profile_rtx5060-connfix_meta.json
+== end 2026-11-25T08:12:24Z rc=0

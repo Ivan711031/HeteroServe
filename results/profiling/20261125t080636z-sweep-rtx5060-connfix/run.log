@@ -1,0 +1,21 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-11-25T08:06:36Z
+git: 75a3977ec365c2d18148ff180f7406222cbc280d（scripts / k8s / profiling 有未 commit 的修改）
+TARGET=vllm-smoke-5060 GPU=rtx5060-connfix MODE=sweep TRACE=無
+experiment: python sweep.py --url http://vllm-smoke-5060:8000 --gpu rtx5060-connfix --in-lens 128,1024,128 --out-lens 64 --concurrency 1,4,16,64,128 --rounds 8 --out /results/20261125t080636z-sweep-rtx5060-connfix/profile_rtx5060-connfix.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/vllm-smoke-5060 labeled
+service/vllm-smoke-5060 created
+== 部署負載 pod loadgen-20261125t080636z-sweep-rtx5060-connfix
+pod/loadgen-20261125t080636z-sweep-rtx5060-connfix created
+-- 300s（pod Running）
+    in= 1024 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=6.335s p90=6.558s | TPOT p50=129.3ms p90=129.8ms | KV max=0.9986494308315648 preempt=13.0
+    in=  128 out=   64 c=  1 | ok=32/32 steady=30 | TTFT p50=0.021s p90=0.022s | TPOT p50=9.3ms p90=9.3ms | KV max=0.0023152614316033215 preempt=0.0
+    in=  128 out=   64 c=  4 | ok=32/32 steady=24 | TTFT p50=0.050s p90=0.062s | TPOT p50=8.7ms p90=8.7ms | KV max=0.008489291915878883 preempt=0.0
+== 實驗結束（345s），結束碼 0
+== 複製結果到 results/profiling/20261125t080636z-sweep-rtx5060-connfix
+pod "loadgen-20261125t080636z-sweep-rtx5060-connfix" deleted
+service "vllm-smoke-5060" deleted
+結果在 results/profiling/20261125t080636z-sweep-rtx5060-connfix（沒有叢集資訊）
+exit code: 0

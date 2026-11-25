@@ -52,4 +52,7 @@
 - **部分節點的 pod DNS 設錯**（2026-11-24 第一次 5060 profiling 時發現）：node-29、node-10 的 kubelet `clusterDNS` 是外部 DNS
   （不是 kube-dns 的 `10.96.0.10`），所以這些節點上的 pod 查不到叢集內的 Service 名稱；node-2 是對的。其他節點還沒逐一查。
   `profile_incluster.sh` 的負載 pod 已改成 `dnsPolicy: None` 直接指定 kube-dns。要請管理者修 kubelet 設定（KubeRay 也會受影響）。
+- **叢集 DNS 很慢**（2026-11-25）：在 node-29、node-10 的 pod 裡用 kube-dns 查 Service 名稱，每波 16 個同時查詢，
+  p50 0.27–0.95 秒，有 5 / 10 / 15 秒的逾時（node-10 960 次中 31 次超過 5 秒）。可能是 conntrack 的 UDP 競爭或 CoreDNS 本身太慢，要請管理者查。
+  負載產生器已改成只查一次 DNS（docs/research_log.md 2026-11-25）。
 - 第一次 5060 sweep 的兩次失敗（Service 剛建立就連、DNS 查不到）都發生在量測開始前，沒有產生量測資料。
