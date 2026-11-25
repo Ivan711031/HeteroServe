@@ -1,0 +1,9 @@
+{
+  "n": 75,
+  "accuracy": 0.88,
+  "misses": 9,
+  "misses_near_boundary": false,
+  "passed": false,
+  "baseline_accuracy": 0.88,
+  "distinguishable": true
+}

@@ -1,0 +1,61 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-11-24T17:56:24Z
+git: 75a3977ec365c2d18148ff180f7406222cbc280d
+TARGET=vllm-smoke-4090 GPU=rtx4090 MODE=sweep TRACE=無
+experiment: python sweep.py --url http://vllm-smoke-4090:8000 --gpu rtx4090 --in-lens 128,512,1024,2048,3072 --out-lens 64,256,1024 --concurrency 1,4,16,64,128 --rounds 8 --out /results/20261124t175624z-sweep-rtx4090/profile_rtx4090.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/vllm-smoke-4090 labeled
+service/vllm-smoke-4090 created
+== 部署負載 pod loadgen-20261124t175624z-sweep-rtx4090
+pod/loadgen-20261124t175624z-sweep-rtx4090 created
+-- 300s（pod Running）
+    in=  128 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.107s p90=0.178s | TPOT p50=7.4ms p90=7.6ms | KV max=0.05696015475966576 preempt=0.0
+    in=  128 out= 1024 c=  1 | ok=32/32 steady=30 | TTFT p50=0.016s p90=0.020s | TPOT p50=4.2ms p90=4.2ms | KV max=0.0019344958220264274 preempt=0.0
+    in=  128 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.020s p90=0.025s | TPOT p50=5.0ms p90=5.0ms | KV max=0.00763051129799297 preempt=0.0
+-- 600s（pod Running）
+    in=  512 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.099s p90=0.130s | TPOT p50=5.0ms p90=5.1ms | KV max=0.020473414116445876 preempt=0.0
+    in=  512 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=0.164s p90=0.208s | TPOT p50=8.0ms p90=8.3ms | KV max=0.07823960880195602 preempt=0.0
+    in=  512 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.147s p90=0.194s | TPOT p50=12.9ms p90=13.0ms | KV max=0.1619871570971816 preempt=0.0
+-- 900s（pod Running）
+    in=  512 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.049s p90=0.051s | TPOT p50=5.0ms p90=5.1ms | KV max=0.010317311050807354 preempt=0.0
+    in=  512 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.061s p90=0.110s | TPOT p50=5.0ms p90=5.1ms | KV max=0.040382600284800785 preempt=0.0
+    in=  512 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=0.134s p90=0.178s | TPOT p50=7.5ms p90=7.5ms | KV max=0.1618528171095408 preempt=0.0
+-- 1200s（pod Running）
+    in= 1024 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.095s p90=0.148s | TPOT p50=5.9ms p90=6.1ms | KV max=0.03353126091512404 preempt=0.0
+    in= 1024 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=0.146s p90=0.188s | TPOT p50=11.9ms p90=11.9ms | KV max=0.13632821945780382 preempt=0.0
+    in= 1024 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.235s p90=0.288s | TPOT p50=23.1ms p90=23.1ms | KV max=0.26900239125178005 preempt=0.0
+-- 1500s（pod Running）
+    in= 1024 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.065s p90=0.082s | TPOT p50=5.1ms p90=5.2ms | KV max=0.013756414734409805 preempt=0.0
+    in= 1024 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.119s p90=0.165s | TPOT p50=5.4ms p90=5.5ms | KV max=0.05357478707111962 preempt=0.0
+    in= 1024 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=0.180s p90=0.198s | TPOT p50=9.2ms p90=9.2ms | KV max=0.2169053440447083 preempt=0.0
+-- 1800s（pod Running）
+    in= 2048 out=  256 c=  4 | ok=32/32 steady=24 | TTFT p50=0.132s p90=0.167s | TPOT p50=5.3ms p90=5.5ms | KV max=0.015046078615760794 preempt=0.0
+    in= 2048 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.217s p90=0.221s | TPOT p50=7.2ms p90=7.5ms | KV max=0.061823262312259875 preempt=0.0
+    in= 2048 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=0.278s p90=0.284s | TPOT p50=20.4ms p90=20.4ms | KV max=0.24347779360004296 preempt=0.0
+-- 2100s（pod Running）
+    in= 2048 out= 1024 c=  1 | ok=32/32 steady=30 | TTFT p50=0.058s p90=0.059s | TPOT p50=4.2ms p90=4.2ms | KV max=0.0051586555254037325 preempt=0.0
+    in= 2048 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.134s p90=0.173s | TPOT p50=5.3ms p90=5.3ms | KV max=0.020097262151051898 preempt=0.0
+    in= 2048 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.192s p90=0.226s | TPOT p50=6.1ms p90=6.2ms | KV max=0.08194739246083993 preempt=0.0
+-- 2400s（pod Running）
+    in= 2048 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.192s p90=0.226s | TPOT p50=6.1ms p90=6.2ms | KV max=0.08194739246083993 preempt=0.0
+    in= 2048 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=0.274s p90=0.295s | TPOT p50=12.9ms p90=13.0ms | KV max=0.3267685859372901 preempt=0.0
+    in= 2048 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.403s p90=0.642s | TPOT p50=26.3ms p90=26.4ms | KV max=0.6408554770412962 preempt=0.0
+-- 2700s（pod Running）
+    in= 3072 out=  256 c=  4 | ok=32/32 steady=24 | TTFT p50=0.182s p90=0.226s | TPOT p50=5.6ms p90=5.9ms | KV max=0.02235417394341599 preempt=0.0
+    in= 3072 out=  256 c= 16 | ok=128/128 steady=96 | TTFT p50=0.234s p90=0.240s | TPOT p50=9.1ms p90=9.2ms | KV max=0.0891480157983825 preempt=0.0
+    in= 3072 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=0.344s p90=0.408s | TPOT p50=32.9ms p90=33.1ms | KV max=0.35253499556678036 preempt=0.0
+-- 3000s（pod Running）
+    in= 3072 out=  256 c= 64 | ok=512/512 steady=384 | TTFT p50=0.344s p90=0.408s | TPOT p50=32.9ms p90=33.1ms | KV max=0.35253499556678036 preempt=0.0
+    in= 3072 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.563s p90=0.914s | TPOT p50=93.6ms p90=93.7ms | KV max=0.6926301082780301 preempt=0.0
+    in= 3072 out= 1024 c=  1 | ok=32/32 steady=30 | TTFT p50=0.085s p90=0.087s | TPOT p50=4.3ms p90=4.3ms | KV max=0.006878207367204903 preempt=0.0
+-- 3300s（pod Running）
+    in= 3072 out= 1024 c=  4 | ok=32/32 steady=24 | TTFT p50=0.181s p90=0.217s | TPOT p50=5.4ms p90=5.5ms | KV max=0.02751282946881972 preempt=0.0
+    in= 3072 out= 1024 c= 16 | ok=128/128 steady=96 | TTFT p50=0.236s p90=0.242s | TPOT p50=7.0ms p90=7.0ms | KV max=0.10964829791235664 preempt=0.0
+    in= 3072 out= 1024 c= 64 | ok=512/512 steady=384 | TTFT p50=0.354s p90=0.418s | TPOT p50=17.6ms p90=17.6ms | KV max=0.43426744404739515 preempt=0.0
+== 實驗結束（3555s），結束碼 0
+== 複製結果到 results/profiling/20261124t175624z-sweep-rtx4090
+pod "loadgen-20261124t175624z-sweep-rtx4090" deleted
+service "vllm-smoke-4090" deleted
+結果在 results/profiling/20261124t175624z-sweep-rtx4090（沒有叢集資訊）
+exit code: 0
