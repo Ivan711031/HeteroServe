@@ -340,3 +340,14 @@ in ∈ {128, 512, 1024, 2048, 3072} × out ∈ {64, 256, 1024} × c ∈ {1, 4, 1
 - 叢集網路：跨節點 pod IP 不通、兩台節點的 clusterDNS 設錯，會擋住 KubeRay 本身與所有跨卡型的路由實驗。
   KubeRay v1.7.3 的 worker 用 head 的 FQDN 連 GCS（讀 `pod.go` 確認）。要請管理者處理。
 
+
+
+## 2026-11-25 vincentCH 的 11/24 筆記：Phase 0 重開
+
+HackMD 更新（`research/survey_vincentCH.md` 重新擷取），指出之前理解錯：SLO 應是硬限制，LP 的係數應像 Cauchy 一樣實測「SLO 下能撐多少」。
+`docs/model.md` 的主線卻是不看 SLO 的飽和吞吐量 ν，SLO 版本（μ）只當參考。
+
+- 依研究流程，這屬於 Phase 0（問題與貢獻）被推翻，回到 Phase 0，不在原本的主線上修補。
+- 回應與建議：`research/notes_1124_response.md`。主目標建議改成「SLO 下的最大請求速率」（LP 係數 μ̂），等團隊決定目標與 SLO 門檻。
+- 已有的東西還能用：LP 程式（換成 μ）、`mu_hat`、P5（回答 HAMi 切片的問題）、Ray 預設路由器在 12 + 3 上的損失、過時狀態的實驗（排隊數這個因素）。
+- 在團隊決定前，不再加新的 ν 相關推導或預測。
