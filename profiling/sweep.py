@@ -55,6 +55,19 @@ METRICS = ("vllm:kv_cache_usage_perc", "vllm:num_requests_running", "vllm:num_re
            "vllm:num_preemptions_total", "vllm:prefix_cache_hits_total")
 
 
+# 連線設定（2026-11-25 查到的兩個問題，見 docs/research_log.md）：
+# 1. 叢集的 DNS 很慢（p50 0.3–0.9 秒，還有 5 / 10 / 15 秒的逾時），每開一條新連線都要查一次，
+#    並發數變大時新開的連線會卡好幾秒。→ DNS 結果一直沿用（ttl_dns_cache=None），只在開頭查一次。
+# 2. vLLM（uvicorn）閒置 5 秒就關掉 keep-alive 連線，aiohttp 預設 15 秒內都會重用，連線池又是先進先出
+#    （拿閒置最久的那條）：高並發之後接低並發時，約 5 秒後會拿到 server 正在關的連線 → ServerDisconnectedError。
+#    → client 閒置 3 秒就先丟掉連線。
+CLIENT_KEEPALIVE_S = 3.0
+
+
+def make_connector() -> aiohttp.TCPConnector:
+    return aiohttp.TCPConnector(limit=0, ttl_dns_cache=None, keepalive_timeout=CLIENT_KEEPALIVE_S)
+
+
 def parse_list(s: str) -> list[int]:
     return [int(x) for x in s.split(",") if x.strip()]
 
@@ -254,8 +267,7 @@ async def main(argv=None):
     out.parent.mkdir(parents=True, exist_ok=True)
     points_path = out.with_name(out.stem + "_points.csv")
     meta_path = out.with_name(out.stem + "_meta.json")
-    conn = aiohttp.TCPConnector(limit=0)
-    async with aiohttp.ClientSession(connector=conn) as session:
+    async with aiohttp.ClientSession(connector=make_connector()) as session:
         model = (await get_json(session, f"{args.url}/v1/models"))["data"][0]["id"]
         meta = dict(date_utc_start=utc_now(), argv=sys.argv if argv is None else ["sweep.py", *argv],
                     args=vars(args), model=model,

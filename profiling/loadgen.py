@@ -39,7 +39,7 @@ from pathlib import Path
 import aiohttp
 
 sys.path.insert(0, str(Path(__file__).parent))
-from sweep import (METRICS, cache_config, get_json, get_metrics_text, one_request,  # noqa: E402
+from sweep import (METRICS, cache_config, get_json, get_metrics_text, make_connector, one_request,  # noqa: E402
                    sample_metrics, utc_now)
 
 FIELDS = ["gpu", "model", "req_idx", "sched_s", "lag_s", "in_len", "out_len", "in_len_orig",
@@ -112,7 +112,7 @@ async def main(argv=None):
     out.parent.mkdir(parents=True, exist_ok=True)
     metrics_path = out.with_name(out.stem + "_metrics.csv")
     meta_path = out.with_name(out.stem + "_meta.json")
-    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0)) as session:
+    async with aiohttp.ClientSession(connector=make_connector()) as session:
         model = (await get_json(session, f"{args.url}/v1/models"))["data"][0]["id"]
         meta = dict(date_utc_start=utc_now(), argv=sys.argv if argv is None else ["loadgen.py", *argv],
                     args={k: v for k, v in vars(args).items() if k != "classes"}, **source, model=model,
