@@ -4,6 +4,7 @@
 用法：.venv/bin/python analysis/test_estimate.py   （約 10 秒，全部通過時印 OK）
 """
 import asyncio
+import csv
 import math
 import random
 import sys
@@ -53,6 +54,24 @@ def synthetic():
         raise AssertionError("未飽和的 ν̂ 應該被拒絕")
     except ValueError:
         pass
+    # D17：補量的檔案整個取代同一類別，不跨檔合併並發數
+    with tempfile.TemporaryDirectory() as d:
+        def save(name, rows):
+            f = Path(d) / name
+            with open(f, "w", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+                w.writeheader()
+                w.writerows(rows)
+            return str(f)
+        a = save("a.csv", pt(4, 10) + pt(16, 20))       # 未飽和
+        b = save("b.csv", pt(16, 30) + pt(64, 30))      # 補量：飽和
+        assert E.sweep_nu(f"{a},{b}") == {(128, 64): 30}
+        for spec in (a, f"{b},{a}"):  # 只有原本的、或順序反了 → 用的是未飽和那份
+            try:
+                E.sweep_nu(spec)
+                raise AssertionError(spec)
+            except ValueError:
+                pass
 
     # D2：第一個不合格的前一格；最小就不合格時沒有值；一直合格時只是下界
     assert E.highest_before_failure({1.0: True, 1.1: True, 1.21: False, 1.331: True}) == (1.1, False)

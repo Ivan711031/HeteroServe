@@ -234,3 +234,53 @@ R-P2 用這個值，不用 R2 的下界。
 - 修正：在 `ray.init` 之前設環境變數（raylet 與所有 worker 都會繼承），並把「路由器實際的快取期限等於設定值」加進有效條件。**通過條件與模擬區間都沒有改**，三個設定全部重跑。
 - 無效的結果留在 `results/routing_mock/invalid_ttl_not_applied/`，不用來判定。
 - **對叢集實驗的影響**：R-P3 要在 KubeRay 上改快取期限時，要設在 Ray pod 的容器環境變數裡（整個叢集），不能只設在 deployment 的 `runtime_env`；而且要像這裡一樣檢查實際的值。
+
+## 10. 第一次 sweep 之後（2026-11-25）
+
+資料：`results/profiling/20261124t130112z-sweep-rtx5060/`、`results/profiling/20261124t175624z-sweep-rtx4090/`（研究紀錄 2026-11-24、11-25）。
+
+**還不能算**：第 5 節的前置（ν̂、κ）、`docs/model.md` 的 P2、R-P1 的分流比例都要負載裡每個類別的 ν̂ 已飽和（D1）。
+- 未飽和：5060 是 in=128 的 3 類；4090 是 in ≤ 512 的 6 類與 (1024, 1024)。
+- Azure conv trace 對應到格點後（D6），41% 的請求落在 4090 未飽和的類別、14% 落在 5060 未飽和的類別，不能拿掉。
+
+**補量**（`estimate.py` 的 D17 在補量前寫定：後面的檔案有的類別整個取代前面的，不跨檔合併並發數）：
+
+```bash
+TARGET=vllm-smoke-4090 GPU=rtx4090 MODE=sweep \
+  SWEEP_ARGS="--in-lens 128,512,1024 --out-lens 64,256,1024 --concurrency 128,256,512 --rounds 8" scripts/profile_incluster.sh
+TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=sweep \
+  SWEEP_ARGS="--in-lens 128 --out-lens 64,256,1024 --concurrency 128,256,512 --rounds 8" scripts/profile_incluster.sh
+# 之後：estimate.py p2 / fractions 的 4090 參數寫成 <原本的 CSV>,<補量的 CSV>
+```
+
+- 並發數到 512：`max_num_seqs` = 256，超過的請求在 waiting 排隊，所以 X(512) 應該跟 X(256) 差不多（D1 判定飽和）。c=128 重量一次，讓判定用的兩個並發數來自同一次掃描。
+- 時間（用已量到的 X 粗估）：4090 約 50 分鐘、5060 約 35 分鐘，另加每點的 drain。
+- c=512 時負載 pod 自己可能跟不上：檢查 `_points.csv` 的 `running_max` 在 c ≥ 256 時有沒有到 256，以及負載 pod 的 CPU。
+
+**引理 R5（速度比的範圍限制看類別的增益）**
+
+兩種卡 $s,b$。若每個類別都有 $r_{\text{lo}}\le\nu_{b,c}/\nu_{s,c}\le r_{\text{hi}}$，則
+
+$$\frac{\Lambda_{\text{thr}}}{\Lambda_{\text{pool}}}\le\frac{N_s+r_{\text{hi}}N_b}{N_s+r_{\text{lo}}N_b}\le\frac{r_{\text{hi}}}{r_{\text{lo}}}$$
+
+*證明*：
+1. 速度比全為常數 $r$ 時（$\nu_b=r\nu_s$），把 $b$ 的限制式除以 $r$ 再跟 $s$ 的相加，得 $\lambda\sum_cp_c/\nu_{s,c}\le N_s+rN_b$，所以 $\Lambda_{\text{thr}}\le(N_s+rN_b)/L_s=\Lambda_{\text{pool}}$；又 $\Lambda_{\text{pool}}\le\Lambda_{\text{thr}}$，兩者相等。
+2. $\Lambda_{\text{thr}}$ 與 $\Lambda_{\text{pool}}=\sum_gN_g/L_g$ 都對 $\nu$ 單調。把 $\nu_b$ 換成 $r_{\text{hi}}\nu_s$ 只會讓 $\Lambda_{\text{thr}}$ 變大，換成 $r_{\text{lo}}\nu_s$ 只會讓 $\Lambda_{\text{pool}}$ 變小；兩者都套第 1 點。∎
+
+- 路由器只看輸入長度時用合併後的容量；合併後的速度比是各輸出類別速度比的加權調和平均，仍在 $[r_{\text{lo}},r_{\text{hi}}]$ 裡，所以引理照樣成立。
+- `test_upper_bound.py` 第 7 項：2000 個隨機例子沒有違反，上界可以達到（比值/上界最大 1.000）。
+
+**描述性（不是預測）：兩邊都飽和的 8 個類別**
+- 4090 對 5060 的速度比（`estimate.py nu` 的 ν̂ 相除）在 3.375–3.941 之間，$r_{\text{hi}}/r_{\text{lo}}=1.168$。
+- 若補量後所有類別仍在這個範圍，由 R5，$\Lambda_{\text{thr}}/\Lambda_{\text{pool}}\le1.168<1.235$，**R-P1 跟 WRR 在跑之前就判定無法區分**（第 5 節的非平凡性）。
+- 這 8 類的速度比沒有隨輸入長度變大（in=1024：3.94、3.49；in=3072：3.80、3.38、3.75）。不判定 P2：in ≤ 512 還沒有資料。
+- 意思：在 Qwen2.5-1.5B、這兩種卡上，4090 對每一類都快約 3.4–3.9 倍，比較優勢小。跟 Ray 預設的 P2C 仍可能區分：P2C 的損失來自只從全部裡隨機挑 2 個（第 7 節），跟比較優勢無關。
+- 對貢獻聲明的影響（要團隊決定）：若 R-P1 對 WRR 無法區分，路由器這部分的重點是「Ray 預設 P2C 在異質卡上的損失與補救」和過時狀態（第 4、9 節），不是門檻本身。
+
+**κ（粗估，描述性）**：用 X(c=1)/ν̂（Little 定律：c=1 時 X = 1/平均延遲；第 5 節用中位數，正式值補量後再用程式算）。
+- 5060 中位數 0.098（12 類，0.036–0.373），4090 中位數 0.084（8 類，0.043–0.243）。
+- 跟 `test_routesim.py` 的 κ = 1/8 接近；那個情況下 T=10 對 T=0 的 P99 比值約 1.3，所以叢集上的 R-P3 效果可能比第 9 節 toy 例子的 1.83 小。
+
+**叢集網路（`research/env_check.md` 2026-11-24）**：
+- 跨節點連 pod IP 不通。5060 與 4090 在不同節點，所以 R-P1 到 R-P4 的叢集實驗（一個 deployment 的 replica 跨兩種卡）與 KubeRay 本身（head 與 worker 跨節點）都要等這個修好。原因未查明，要請管理者查（例如節點之間 flannel 的 VXLAN 封包有沒有被擋；這只是常見原因，沒有驗證）。
+- node-29、node-10 的 kubelet `clusterDNS` 設錯：KubeRay 的 worker 預設用 head Service 的 DNS 名稱連 head（KubeRay v1.7.3 `pod.go`：worker 的 init container 等 GCS、`ray start --address` 都用 head 的 FQDN；沒在叢集上試），排到這兩台的 worker 會連不上。修好之前，Ray pod 要像負載 pod 一樣指定 kube-dns，或避開這兩台。

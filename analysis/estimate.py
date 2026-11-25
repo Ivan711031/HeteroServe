@@ -35,11 +35,13 @@
   D15 P8a 的「無法區分」：G 與 1 的 ±15% 區間重疊時，也就是 1/1.353 < G < 1.353
       （第 7.3 節原本只寫 G < 1.353，漏了 G 很小的一側；2026-11-23 審查指出，資料出現前更正）。
   D16 C1 要在負載裡出現的每個類別都有達成率；有類別一筆都沒有時判定不能用。
+  D17 一種卡有好幾份掃描（原本的 + 補量的）時，依給的順序，後面的檔案有的類別整個取代前面的（不跨檔合併並發數）；
+      飽和與否只看取代後那份。2026-11-25 補量前寫定（docs/router.md 第 10 節）。
 
 用法：
   python analysis/estimate.py nu  results/profile_rtx5060.csv
   python analysis/estimate.py p1  results/profile_rtx5060.csv
-  python analysis/estimate.py p2  results/profile_rtx5060.csv results/profile_rtx4090.csv \
+  python analysis/estimate.py p2  results/profile_rtx5060.csv results/profile_rtx4090.csv,results/profile_rtx4090_extra.csv \
                                   --trace data/AzureLLMInferenceTrace_conv.csv
   python analysis/estimate.py fractions --sweep 5060=results/profile_rtx5060.csv 4090=results/profile_rtx4090.csv \
                                   --n 5060=12 4090=3 --mix 3072x64=1 128x1024=1 [--out router.json]
@@ -145,6 +147,14 @@ def saturated_nu(table) -> dict:
     if bad:
         raise ValueError(f"這些類別的 ν̂ 未飽和或缺值，要加並發數再量：{bad}")
     return {k: v["nu"] for k, v in table.items()}
+
+
+def sweep_nu(spec: str) -> dict:
+    """逗號分隔的一份或多份掃描 → 飽和的 ν̂（D17：後面的檔案有的類別整個取代前面的）。"""
+    table = {}
+    for f in spec.split(","):
+        table.update(nu_hat(load_rows(f)))
+    return saturated_nu(table)
 
 
 def highest_before_failure(passed: dict[float, bool]) -> tuple[float | None, bool]:
@@ -393,11 +403,11 @@ def main(argv=None):
     s.add_argument("sweep")
     s.add_argument("--max-num-seqs", type=int, default=MAX_NUM_SEQS)
     s = sub.add_parser("p2", help="比較優勢隨輸入長度")
-    s.add_argument("sweep_5060")
-    s.add_argument("sweep_4090")
+    s.add_argument("sweep_5060", help="CSV；有補量時用逗號接在後面（D17）")
+    s.add_argument("sweep_4090", help="同上")
     s.add_argument("--trace", required=True)
     s = sub.add_parser("fractions", help="sweep 的 ν̂ → SB 路由器的分流設定")
-    s.add_argument("--sweep", nargs="+", required=True, metavar="卡型=CSV")
+    s.add_argument("--sweep", nargs="+", required=True, metavar="卡型=CSV[,補量CSV]")
     s.add_argument("--n", nargs="+", required=True, metavar="卡型=replica 數")
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--trace", help="Azure trace（D6 對應到格點）")
@@ -426,11 +436,11 @@ def main(argv=None):
         print(json.dumps(p1(load_rows(sibling(a.sweep, "_points.csv")), int(cc["num_gpu_blocks"]),
                             int(cc["block_size"]), a.max_num_seqs), indent=2))
     elif a.cmd == "p2":
-        small, big = (saturated_nu(nu_hat(load_rows(f))) for f in (a.sweep_5060, a.sweep_4090))
+        small, big = sweep_nu(a.sweep_5060), sweep_nu(a.sweep_4090)
         mix = trace_mix(a.trace, sorted({i for i, _ in small}), sorted({o for _, o in small}))
         print(json.dumps(p2(small, big, mix), indent=2))
     elif a.cmd == "fractions":
-        nus = {g: saturated_nu(nu_hat(load_rows(f))) for g, f in (kv.split("=", 1) for kv in a.sweep)}
+        nus = {g: sweep_nu(f) for g, f in (kv.split("=", 1) for kv in a.sweep)}
         n = {g: int(v) for g, v in (kv.split("=", 1) for kv in a.n)}
         if set(n) != set(nus):
             raise SystemExit(f"--sweep 與 --n 的卡型不同：{sorted(nus)} vs {sorted(n)}")

@@ -129,6 +129,7 @@ python analysis/estimate.py nu results/profile_rtx5060.csv   # 各 (in, out) 的
 python analysis/estimate.py p1 results/profile_rtx5060.csv   # KV 轉折點的預測與判定
 python analysis/estimate.py p2 results/profile_rtx5060.csv results/profile_rtx4090.csv \
   --trace data/AzureLLMInferenceTrace_conv.csv
+# 有補量的掃描時用逗號接在原本的後面，例如 4090.csv,4090_extra.csv（後面的檔案有的類別整個取代前面的，D17）
 ```
 
 `estimate.py` 開頭的 D1–D13 是第 4 節沒寫明、在看到資料前定下來的細節，之後不改。改動後跑 `python analysis/test_estimate.py`。

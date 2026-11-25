@@ -7,6 +7,8 @@
 4. 引理 1b：Λ_pool = 「各類別用同一組比例」能撐的最大 λ；Λ_RR ≤ Λ_pool ≤ Λ_thr。
 5. 合併類別：組內同比例的分流，在原問題與合併後的問題上能撐的 λ 相同。
 6. solve_two_types 遇到 0 容量會拒絕，不會默默算錯。
+7. 引理 R5（docs/router.md 第 10 節）：兩種卡、每類別的速度比 ν_b/ν_s ∈ [lo, hi] 時，
+   Λ_thr/Λ_pool ≤ (N_s + hi·N_b)/(N_s + lo·N_b) ≤ hi/lo；速度比全相同時兩者相等。
 
 用法：.venv/bin/python analysis/test_upper_bound.py   （全部通過時印 OK）
 """
@@ -96,4 +98,22 @@ except ValueError:
     pass
 assert abs(solve(np.array([[2, 3, 0], [1, 1, 1.]]), [1, 2], [.5, .3, .2])[0] - 40 / 9) < 1e-9
 
-print(f"OK  (定理 1 最大相對誤差 {worst:.1e}，2000 個兩卡型例子；600 個 1–4 卡型例子，一半含 0 容量)")
+# 7. 引理 R5：速度比的範圍限制了「看類別」的增益
+worst7 = 0.0
+for trial in range(2000):
+    C = int(rng.integers(1, 7))
+    lo = float(rng.uniform(0.2, 5))
+    hi = lo * float(rng.uniform(1, 2.5)) if trial % 4 else lo  # 1/4 的例子速度比全相同
+    small = rng.uniform(0.1, 10, C)
+    r = rng.uniform(lo, hi, C)
+    r[rng.integers(C)], r[rng.integers(C)] = lo, hi  # 兩端都出現，讓上界有機會是緊的
+    cap, n = np.array([small, r * small]), [int(rng.integers(1, 13)), int(rng.integers(1, 13))]
+    p = rng.dirichlet(np.ones(C))
+    ratio = solve(cap, n, p)[0] / pooled(cap, n, p)
+    bound = (n[0] + hi * n[1]) / (n[0] + lo * n[1])
+    assert ratio <= bound * (1 + TOL) and bound <= hi / lo * (1 + TOL), (trial, ratio, bound)
+    if hi == lo:
+        assert abs(ratio - 1) <= TOL, (trial, ratio)
+    worst7 = max(worst7, ratio / bound)
+
+print(f"OK  (定理 1 最大相對誤差 {worst:.1e}，2000 個兩卡型例子；600 個 1–4 卡型例子，一半含 0 容量；引理 R5 2000 個例子，最緊時比值/上界 = {worst7:.3f})")
