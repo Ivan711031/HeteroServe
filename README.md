@@ -4,6 +4,9 @@
 比較路由策略，並比較 HAMi GPU 切片（把 4090 切成接近 5060 大小的 vGPU）與實體異質卡。
 計畫書見 [docs/proposal.md](docs/proposal.md)。
 
+> **以 HackMD 為準**：專題的問題與目標以 [vincentCH 的 HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）為正確定義。
+> 跟它衝突的內容（例如 `docs/model.md` 以飽和吞吐量 ν 為主線）以 HackMD 為準，對照見 [research/notes_1124_response.md](research/notes_1124_response.md)。
+
 ## 目錄
 
 ```

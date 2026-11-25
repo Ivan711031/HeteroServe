@@ -1,11 +1,13 @@
 # 回應 11/24 筆記（2026-11-25）
 
-筆記原文：[survey_vincentCH.md](survey_vincentCH.md)（HackMD 2026-11-25 擷取）。以下數字都來自 Ivan 的 sweep 與冒煙測試，沒有新量測。
+筆記原文：[survey_vincentCH.md](survey_vincentCH.md)（HackMD 2026-11-25 擷取）。
+**HackMD 是專題的正確定義**；repo 裡跟它衝突的內容（`docs/model.md`、`docs/router.md`、`research/directions.md`）以 HackMD 為準，要改的是 repo。
+以下數字都來自 Ivan 的 sweep 與冒煙測試，沒有新量測。
 
-## 之前理解錯的地方
+## repo 跟 HackMD 不一致的地方
 
-- 筆記要的是：**SLO 是硬限制**，在達到 SLO 的前提下最大化某個量；LP 的係數像 Cauchy 一樣，實測「每種卡、每類請求在 SLO 下能撐多少」。
-- `docs/model.md` 反過來：主線是**不看 SLO 的最大吞吐量**（ν̂，closed-loop 打到飽和），用 SLO 的版本（Λ_static，係數是 μ）只當參考值。
+- HackMD 要的是：**SLO 是硬限制**，在達到 SLO 的前提下最大化某個量；LP 的係數像 Cauchy 一樣，實測「每種卡、每類請求在 SLO 下能撐多少」。
+- repo 的 `docs/model.md` 理解錯、反過來：主線是**不看 SLO 的最大吞吐量**（ν̂，closed-loop 打到飽和），用 SLO 的版本（Λ_static，係數是 μ）只當參考值。
   飽和時的延遲遠超過任何 SLO（例：5060、in=3072/out=1024、c=128 的 TTFT 中位數 120 秒），所以 ν̂ 回答不了筆記的問題。
 - `research/directions.md` 又把重點移到分散式（過時狀態、容錯），離筆記的核心更遠。這部分改當附屬題。
 

@@ -1,5 +1,7 @@
 # 異質感知路由器與過時狀態（Phase 1：模型、推導、預測）
 
+> **以 HackMD 為準**：專題的問題與目標以 [vincentCH 的 HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）為正確定義。本文件的分流比例用 ν 算，跟 HackMD 不符；改用 SLO 下的容量 μ 之前，第 5 節的預測不執行（2026-11-25，見 `research/notes_1124_response.md`）。
+
 2026-11-24 起草，同日依獨立審查修正（見 `docs/research_log.md`）。方向見 `research/directions.md` 的方向 1、2。記號沿用 `docs/model.md`。**沒有任何量測資料。**
 
 ## 1. Ray Serve 2.60 實際怎麼路由（讀原始碼，`ray-2.60.0`）

@@ -1,5 +1,7 @@
 # HeteroServe：系統模型、推導與預測（Phase 1）
 
+> **以 HackMD 為準**：專題的問題與目標以 [vincentCH 的 HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）為正確定義。本文件以不看 SLO 的飽和吞吐量 ν 為主線，跟 HackMD（SLO 是硬限制、LP 係數是 SLO 下的容量）不符，待改（2026-11-25，見 `research/notes_1124_response.md`）。
+
 **v2，2026-11-23**：依獨立審查修正。審查找到 4 個錯誤（W1–W4）與 12 個缺口，逐項處理見 [research_log.md](research_log.md)。
 
 - 所有結果都只在第 1 節列出的假設下成立。

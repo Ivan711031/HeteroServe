@@ -1,5 +1,7 @@
 # 加深專案的方向：分散式系統的角度（2026-11-24 調查）
 
+> **以 HackMD 為準**：專題的問題與目標以 [vincentCH 的 HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）為正確定義。本文件把重點移到分散式，偏離 HackMD 的核心問題；只當附屬題（2026-11-25，見 `research/notes_1124_response.md`）。
+
 依研究流程 Phase 0「列出替代方向，並跟最接近的前作比較」。三份調查（SLO、生態系、學術前作）由不同 agent 完成；關鍵說法已對原始碼或 arXiv 抽查（標 ✔）。**還沒有任何量測資料。**
 
 ## 1. 結論

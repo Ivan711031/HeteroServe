@@ -344,8 +344,8 @@ in ∈ {128, 512, 1024, 2048, 3072} × out ∈ {64, 256, 1024} × c ∈ {1, 4, 1
 
 ## 2026-11-25 vincentCH 的 11/24 筆記：Phase 0 重開
 
-HackMD 更新（`research/survey_vincentCH.md` 重新擷取），指出之前理解錯：SLO 應是硬限制，LP 的係數應像 Cauchy 一樣實測「SLO 下能撐多少」。
-`docs/model.md` 的主線卻是不看 SLO 的飽和吞吐量 ν，SLO 版本（μ）只當參考。
+HackMD 更新（`research/survey_vincentCH.md` 重新擷取）。**HackMD 是專題的正確定義**：SLO 是硬限制，LP 的係數像 Cauchy 一樣實測「SLO 下能撐多少」。
+repo 理解錯：`docs/model.md` 的主線是不看 SLO 的飽和吞吐量 ν，SLO 版本（μ）只當參考。之後 repo 跟 HackMD 衝突時，以 HackMD 為準、改 repo。
 
 - 依研究流程，這屬於 Phase 0（問題與貢獻）被推翻，回到 Phase 0，不在原本的主線上修補。
 - 回應與建議：`research/notes_1124_response.md`。主目標建議改成「SLO 下的最大請求速率」（LP 係數 μ̂），等團隊決定目標與 SLO 門檻。
