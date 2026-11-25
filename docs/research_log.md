@@ -404,3 +404,55 @@ repo 理解錯：`docs/model.md` 的主線是不看 SLO 的飽和吞吐量 ν，
 
 **對已有資料的影響**：受影響的請求都在 ramp 階段，steady 的 TTFT / TPOT 統計不受影響。但點的 wall time（ν̂）與 `running_max` 會受影響，
 4090 in=128/out=64 c=16 的 ν̂ 不可信。是否重跑由團隊決定；之後的 4090 掃描都用修正後的版本。
+
+
+## 2026-11-25 ν̂ 補量完成（全部飽和）、P2 依預登記判定未通過；GPU 功耗；Q4 Ray Serve 的延遲
+
+程式碼：`analysis/gpu_power.py`（新）、`scripts/q4_ray_overhead.sh` 與 `k8s/q4/ray-serve-pod.yaml.tmpl`（新）；
+負載 pod 改成等 `/v1/models`（Ray Serve 的 OpenAI app 不一定有 `/health`）。
+所有掃描都用修正後的負載產生器（5bdc954），負載 pod 與被測 pod 同節點。
+（正式機的 `run.log` 裡 git 欄位是伺服器上舊的 git 紀錄；程式碼用 rsync 同步，以本 commit 為準。）
+
+### ν̂ 補量（`docs/router.md` 第 10 節的指令，原樣執行）
+
+結果：`results/profiling/20261125t120618z-sweep-rtx4090/`、`results/profiling/20261125t120748z-sweep-rtx5060/`；
+D17 合併後的 ν̂：`results/profiling/20261125t120618z-sweep-rtx4090/nu_merged_both_gpus.txt`。
+
+- 86,016 個請求全部成功，包括 node-10（原本 DNS 最慢的節點）上的 64,512 個 → 連線修正在 node-10 也成立。
+- c ≥ 256 時 `running_max` 都到 256（= `max_num_seqs`），只有 4090 in=512/out=64（238–239）與 in=1024/out=64（125，prefill 瓶頸）例外，負載 pod 跟得上。
+- **兩種卡 15 類全部飽和**（D1）。4090 / 5060 的 ν̂ 比值 3.37–4.10。
+- **P2（v2 的預登記）：未通過**（`p2.txt`）。依 trace 合併後各輸入區間的 r = 3.91、3.88、3.51、3.80、3.77：不單調，最長 / 最短 = 0.96（門檻 ≥ 1.2）。
+  跟 `docs/model.md` v3 第 2 節「吞吐量資料不支持兩代卡在不同階段有結構性落差」一致。
+
+### GPU 功耗（描述性；HackMD 目標 B 用）
+
+`analysis/gpu_power.py` 從正式機的 Prometheus（`nvidia_smi_power_draw_watts`，每 2 秒）依每個 sweep 點的時間窗查功耗。
+GPU 用 UUID 指定（exporter 用 NodePort 抓，`instance` 不代表 GPU 所在節點）；UUID 不寫進結果檔。
+結果：兩次完整掃描目錄裡的 `power_<gpu>.csv`。
+
+- 滿載時：5060 約 104–119 W，4090 約 370–447 W。閒置（已載入模型）：5060 23 W、4090 11 W。
+- **每個請求的能耗兩種卡差不多**：c=128 時 4090 / 5060 的 J/請求 = 0.77–1.36（15 類）。4090 快約 3.5–4 倍，但功耗也高約 3.5–4 倍。
+  長輸出（out=1024）4090 省 10–23%；短輸出、長輸入時互有高低。
+- 限制：短的點只有 2–3 個樣本（2 秒一筆），不可靠；c=128 的 4090 短輸入點當時還沒飽和；5060 部分點有 preemption（重算浪費的能量也算在內）。
+  這表示目標 B（最少瓦數）的答案主要取決於 SLO 與閒置功耗，而不是每個請求的能耗。
+
+### Q4：Ray Serve 本身的延遲（描述性）
+
+結果：`results/profiling/20261125t125538z-sweep-rtx5060-direct/`、`results/profiling/20261125t130849z-sweep-rtx5060-rayserve/`。
+node-29（5060），同一個映像、vLLM 0.29.0、Ray 2.60.0（`ray[serve,llm]`，啟動時安裝，版本已確認），相同引擎參數；
+c=1、out=64、每個輸入區間 200 筆（steady 198 筆），兩邊都 0 失敗。
+
+| 輸入 | TTFT p50 直接 | 經過 Ray Serve | 差（95% bootstrap CI） | TPOT p50 差 | E2E p50 差 |
+|---|---|---|---|---|---|
+| 128 | 21.1 ms | 57.6 ms | +36.5 [+36.3, +36.7] | −0.52 ms | +3.8 ms |
+| 512 | 50.4 ms | 57.7 ms | +7.3 [+7.1, +7.5] | −0.05 ms | +4.6 ms |
+| 1024 | 91.1 ms | 108.6 ms | +17.6 [+17.3, +17.8] | −0.21 ms | +4.3 ms |
+| 2048 | 176.0 ms | 209.1 ms | +33.1 [+32.9, +33.5] | −0.47 ms | +3.8 ms |
+| 3072 | 272.4 ms | 310.1 ms | +37.7 [+37.4, +38.0] | −0.53 ms | +4.0 ms |
+
+- 經過 Ray Serve 的 TTFT 落在約 50 ms 的格子上（57.6、57.7、108.6、209.1、310.1 ms），E2E 卻只多約 4 ms，TPOT 反而變小。
+  解讀（未驗證）：Ray Serve LLM 把串流的 token 每約 50 ms 打包送出一次，第一個 token 要等到下一個打包時間點（最多晚約 50 ms）；
+  固定的額外延遲約 4 ms。TPOT 變小是打包造成的量測假象（後面的 token 成批到達）。
+- 對 SLO 的影響：互動等級的 TTFT 門檻是 0.5 s，最多晚 50 ms 就佔 10%；短輸入的 TTFT 從 21 ms 變 58 ms。
+  之後量 μ 時，要決定是直接打 vLLM 還是經過 Ray Serve，兩者的 TTFT 分佈不同。
+- 下一步（建議）：把 Ray Serve LLM 的串流打包間隔設成 0 或較小值再量一次，確認上面的解讀。

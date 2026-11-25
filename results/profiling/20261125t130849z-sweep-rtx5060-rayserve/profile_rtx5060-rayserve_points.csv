@@ -1,0 +1,6 @@
+gpu,model,in_len,out_len,concurrency,n_requests,n_ok,wall_s,kv_usage_max,running_max,waiting_max,preemptions,prefix_cache_hits,metric_samples
+rtx5060-rayserve,Qwen/Qwen2.5-1.5B-Instruct,128,64,1,200,200,122.206,,,,,,123
+rtx5060-rayserve,Qwen/Qwen2.5-1.5B-Instruct,512,64,1,200,200,128.426,,,,,,129
+rtx5060-rayserve,Qwen/Qwen2.5-1.5B-Instruct,1024,64,1,200,200,136.896,,,,,,138
+rtx5060-rayserve,Qwen/Qwen2.5-1.5B-Instruct,2048,64,1,200,200,154.962,,,,,,156
+rtx5060-rayserve,Qwen/Qwen2.5-1.5B-Instruct,3072,64,1,200,200,174.581,,,,,,175

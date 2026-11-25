@@ -1,0 +1,13 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://q4-ray-rtx5060:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-11-25T13:10:13Z
+model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx5060-rayserve vllm=None num_gpu_blocks=None block_size=None
+in=  128 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.058s p90=0.059s | TPOT p50=8.8ms p90=8.8ms | KV max= preempt=
+in=  512 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.058s p90=0.060s | TPOT p50=9.3ms p90=9.3ms | KV max= preempt=
+in= 1024 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.109s p90=0.110s | TPOT p50=9.1ms p90=9.2ms | KV max= preempt=
+in= 2048 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.209s p90=0.211s | TPOT p50=9.0ms p90=9.0ms | KV max= preempt=
+in= 3072 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.310s p90=0.312s | TPOT p50=8.9ms p90=8.9ms | KV max= preempt=
+done → /results/20261125t130849z-sweep-rtx5060-rayserve/profile_rtx5060-rayserve.csv, profile_rtx5060-rayserve_points.csv, profile_rtx5060-rayserve_meta.json
+== end 2026-11-25T13:23:57Z rc=0

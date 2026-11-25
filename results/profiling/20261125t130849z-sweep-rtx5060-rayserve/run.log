@@ -1,0 +1,25 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-11-25T13:08:49Z
+git: 75a3977ec365c2d18148ff180f7406222cbc280d（scripts / k8s / profiling 有未 commit 的修改）
+TARGET=q4-ray-rtx5060 GPU=rtx5060-rayserve MODE=sweep TRACE=無
+experiment: python sweep.py --url http://q4-ray-rtx5060:8000 --gpu rtx5060-rayserve --in-lens 128,512,1024,2048,3072 --out-lens 64 --concurrency 1 --requests-per-point 200 --rounds 1 --out /results/20261125t130849z-sweep-rtx5060-rayserve/profile_rtx5060-rayserve.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/q4-ray-rtx5060 labeled
+service/q4-ray-rtx5060 created
+== 部署負載 pod loadgen-20261125t130849z-sweep-rtx5060-rayserve
+pod/loadgen-20261125t130849z-sweep-rtx5060-rayserve created
+-- 300s（pod Running）
+    == start 2026-11-25T13:10:13Z
+    model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx5060-rayserve vllm=None num_gpu_blocks=None block_size=None
+    in=  128 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.058s p90=0.059s | TPOT p50=8.8ms p90=8.8ms | KV max= preempt=
+-- 600s（pod Running）
+    in=  128 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.058s p90=0.059s | TPOT p50=8.8ms p90=8.8ms | KV max= preempt=
+    in=  512 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.058s p90=0.060s | TPOT p50=9.3ms p90=9.3ms | KV max= preempt=
+    in= 1024 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.109s p90=0.110s | TPOT p50=9.1ms p90=9.2ms | KV max= preempt=
+== 實驗結束（885s），結束碼 0
+== 複製結果到 results/profiling/20261125t130849z-sweep-rtx5060-rayserve
+pod "loadgen-20261125t130849z-sweep-rtx5060-rayserve" deleted
+service "q4-ray-rtx5060" deleted
+結果在 results/profiling/20261125t130849z-sweep-rtx5060-rayserve（沒有叢集資訊）
+exit code: 0

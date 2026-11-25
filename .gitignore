@@ -17,3 +17,4 @@ results/routing_mock/*.log
 .env
 # 下載的資料集（scripts/fetch_azure_trace.sh）
 data/
+k8s/q4/rendered/

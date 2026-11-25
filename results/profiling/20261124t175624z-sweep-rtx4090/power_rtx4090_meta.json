@@ -1,0 +1,8 @@
+{
+  "source_csv": "profile_rtx4090.csv",
+  "gpu": "rtx4090",
+  "idle_w_median": 11.4,
+  "idle_samples": 60,
+  "step_s": 2,
+  "metric": "nvidia_smi_power_draw_watts"
+}

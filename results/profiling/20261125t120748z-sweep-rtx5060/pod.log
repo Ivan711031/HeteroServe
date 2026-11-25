@@ -1,0 +1,17 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://vllm-smoke-5060:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-11-25T12:07:54Z
+model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx5060 vllm=0.29.0 num_gpu_blocks=5184 block_size=16
+in=  128 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.496s p90=0.501s | TPOT p50=31.8ms p90=36.1ms | KV max=0.2716573413081227 preempt=0.0
+in=  128 out=   64 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.552s p90=0.727s | TPOT p50=67.0ms p90=68.4ms | KV max=0.5819023731429673 preempt=0.0
+in=  128 out=   64 c=512 | ok=4096/4096 steady=3072 | TTFT p50=5.191s p90=5.198s | TPOT p50=70.6ms p90=71.1ms | KV max=0.5817094346903338 preempt=0.0
+in=  128 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.501s p90=0.508s | TPOT p50=23.0ms p90=23.7ms | KV max=0.5927069264904495 preempt=0.0
+in=  128 out=  256 c=256 | ok=2048/2048 steady=1536 | TTFT p50=1.306s p90=1.622s | TPOT p50=45.3ms p90=52.3ms | KV max=0.9998070615473664 preempt=320.0
+in=  128 out=  256 c=512 | ok=4096/4096 steady=3072 | TTFT p50=14.123s p90=14.522s | TPOT p50=44.9ms p90=52.0ms | KV max=1.0 preempt=629.0
+in=  128 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=2.903s p90=5.849s | TPOT p50=25.6ms p90=36.4ms | KV max=1.0 preempt=597.0
+in=  128 out= 1024 c=256 | ok=2048/2048 steady=1536 | TTFT p50=10.805s p90=27.606s | TPOT p50=61.8ms p90=77.6ms | KV max=1.0 preempt=5525.0
+in=  128 out= 1024 c=512 | ok=4096/4096 steady=3072 | TTFT p50=85.859s p90=100.888s | TPOT p50=62.4ms p90=79.1ms | KV max=1.0 preempt=11711.0
+done → /results/20261125t120748z-sweep-rtx5060/profile_rtx5060.csv, profile_rtx5060_points.csv, profile_rtx5060_meta.json
+== end 2026-11-25T12:51:02Z rc=0

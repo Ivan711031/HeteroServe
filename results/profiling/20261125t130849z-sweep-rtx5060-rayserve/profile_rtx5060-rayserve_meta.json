@@ -1,0 +1,53 @@
+{
+  "date_utc_start": "2026-11-25T13:10:13Z",
+  "argv": [
+    "sweep.py",
+    "--url",
+    "http://q4-ray-rtx5060:8000",
+    "--gpu",
+    "rtx5060-rayserve",
+    "--in-lens",
+    "128,512,1024,2048,3072",
+    "--out-lens",
+    "64",
+    "--concurrency",
+    "1",
+    "--requests-per-point",
+    "200",
+    "--rounds",
+    "1",
+    "--out",
+    "/results/20261125t130849z-sweep-rtx5060-rayserve/profile_rtx5060-rayserve.csv"
+  ],
+  "args": {
+    "url": "http://q4-ray-rtx5060:8000",
+    "gpu": "rtx5060-rayserve",
+    "in_lens": [
+      128,
+      512,
+      1024,
+      2048,
+      3072
+    ],
+    "out_lens": [
+      64
+    ],
+    "concurrency": [
+      1
+    ],
+    "requests_per_point": 200,
+    "rounds": 1,
+    "metrics_interval": 1.0,
+    "vocab_hi": 30000,
+    "timeout": 600,
+    "max_model_len": 4096,
+    "seed": 0,
+    "out": "/results/20261125t130849z-sweep-rtx5060-rayserve/profile_rtx5060-rayserve.csv"
+  },
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "server_version": null,
+  "cache_config_info": {},
+  "python": "3.12.15",
+  "client_platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.36",
+  "date_utc_end": "2026-11-25T13:23:57Z"
+}

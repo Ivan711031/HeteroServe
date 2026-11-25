@@ -10,7 +10,7 @@
 #   RUN_ID        結果子目錄名稱
 #   EXPERIMENT_JSON 要執行的指令，已經用 JSON 字串引號包好（在 /code/profiling 目錄下以 sh -c 執行）
 #   CLUSTER_DNS   kube-dns 的 ClusterIP
-#   TARGET_URL    被測服務的 URL（開跑前先等它的 /health 回應）
+#   TARGET_URL    被測服務的 URL（開跑前先等它的 /v1/models 回應；vLLM 與 Ray Serve 的 OpenAI app 都有，Ray Serve 不一定有 /health）
 #   TRACE_CM      trace 的 ConfigMap 名稱，掛在 /data；沒有用 trace 時填不存在的名稱（optional，掛成空目錄）
 #
 # 生命週期：安裝套件 → 執行 EXPERIMENT → 把結束碼寫到 /results/EXIT → sleep，等腳本把結果複製出來後刪除。
@@ -53,7 +53,7 @@ spec:
           err = None
           for i in range(180):
               try:
-                  urllib.request.urlopen(url + "/health", timeout=3)
+                  urllib.request.urlopen(url + "/v1/models", timeout=3)
                   print(f"target OK（{i} 秒）")
                   break
               except Exception as e:  # noqa: BLE001

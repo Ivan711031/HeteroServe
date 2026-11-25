@@ -249,3 +249,11 @@ kubectl apply -f k8s/kuberay/raycluster.yaml
 - Ray Serve LLM 的 deployment：每種卡一個 deployment，`ray_actor_options.resources` 指定卡型
 - 路由器比較：round-robin、Ray Serve 預設 P2C、依輸入長度的門檻規則（docs/model_v2_nu.md 推論 1），對照 Λ_RR ≤ Λ_pool ≤ Λ_thr
 - 要決定：SLO 門檻（T_TTFT、T_TPOT、α），在量 SLO 容量之前定好
+
+## Q4：Ray Serve 本身的延遲
+
+在正式機上：`NODE=<5060 節點名稱> GPU=rtx5060 scripts/q4_ray_overhead.sh`。依序起「直接 vLLM」與「Ray Serve LLM」兩個 pod（同一張卡），各跑 c=1、每個輸入區間 200 筆。
+
+## GPU 功耗
+
+在正式機上：`python3 analysis/gpu_power.py --csv results/profiling/<run>/profile_<gpu>.csv --uuid <GPU UUID>`（UUID 從被測 pod 的 `nvidia-smi --query-gpu=uuid` 讀；只做 Prometheus 唯讀查詢）。

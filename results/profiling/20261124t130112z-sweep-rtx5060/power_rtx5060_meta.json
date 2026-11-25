@@ -1,0 +1,8 @@
+{
+  "source_csv": "profile_rtx5060.csv",
+  "gpu": "rtx5060",
+  "idle_w_median": 23.3,
+  "idle_samples": 60,
+  "step_s": 2,
+  "metric": "nvidia_smi_power_draw_watts"
+}

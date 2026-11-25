@@ -1,0 +1,35 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://vllm-smoke-4090:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-11-25T12:06:35Z
+model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx4090 vllm=0.29.0 num_gpu_blocks=37220 block_size=16
+in=  128 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.120s p90=0.167s | TPOT p50=9.1ms p90=10.0ms | KV max=0.03804508449985222 preempt=0.0
+in=  128 out=   64 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.177s p90=0.186s | TPOT p50=17.2ms p90=18.3ms | KV max=0.07907251672532845 preempt=0.0
+in=  128 out=   64 c=512 | ok=4096/4096 steady=3072 | TTFT p50=1.354s p90=1.364s | TPOT p50=18.6ms p90=18.7ms | KV max=0.07783658883903388 preempt=0.0
+in=  128 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.128s p90=0.173s | TPOT p50=7.2ms p90=7.4ms | KV max=0.06547730997608747 preempt=0.0
+in=  128 out=  256 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.181s p90=0.207s | TPOT p50=12.0ms p90=12.2ms | KV max=0.16153040113920314 preempt=0.0
+in=  128 out=  256 c=512 | ok=4096/4096 steady=3072 | TTFT p50=3.347s p90=3.358s | TPOT p50=12.4ms p90=12.4ms | KV max=0.16225583707246294 preempt=0.0
+in=  128 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.128s p90=0.170s | TPOT p50=8.2ms p90=8.3ms | KV max=0.23842661006475185 preempt=0.0
+in=  128 out= 1024 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.187s p90=0.243s | TPOT p50=13.8ms p90=13.9ms | KV max=0.493672586582122 preempt=0.0
+in=  128 out= 1024 c=512 | ok=4096/4096 steady=3072 | TTFT p50=14.529s p90=14.576s | TPOT p50=14.0ms p90=14.0ms | KV max=0.4919530347403208 preempt=0.0
+in=  512 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.143s p90=0.190s | TPOT p50=27.6ms p90=27.9ms | KV max=0.11926704102743224 preempt=0.0
+in=  512 out=   64 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.510s p90=0.513s | TPOT p50=56.4ms p90=56.5ms | KV max=0.22034444772831085 preempt=0.0
+in=  512 out=   64 c=512 | ok=4096/4096 steady=3072 | TTFT p50=4.575s p90=4.580s | TPOT p50=56.4ms p90=56.5ms | KV max=0.22015637174561375 preempt=0.0
+in=  512 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.148s p90=0.195s | TPOT p50=13.0ms p90=13.0ms | KV max=0.16091243719605575 preempt=0.0
+in=  512 out=  256 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.210s p90=0.387s | TPOT p50=27.8ms p90=28.0ms | KV max=0.3107552594105162 preempt=0.0
+in=  512 out=  256 c=512 | ok=4096/4096 steady=3072 | TTFT p50=7.558s p90=7.624s | TPOT p50=28.5ms p90=28.6ms | KV max=0.31497353502243475 preempt=0.0
+in=  512 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.177s p90=0.212s | TPOT p50=11.0ms p90=11.0ms | KV max=0.32550579005346736 preempt=0.0
+in=  512 out= 1024 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.286s p90=0.470s | TPOT p50=20.9ms p90=21.0ms | KV max=0.646229076546925 preempt=0.0
+in=  512 out= 1024 c=512 | ok=4096/4096 steady=3072 | TTFT p50=21.958s p90=22.039s | TPOT p50=21.1ms p90=21.2ms | KV max=0.645691716596362 preempt=0.0
+in= 1024 out=   64 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.284s p90=0.288s | TPOT p50=56.9ms p90=56.9ms | KV max=0.22158037561460542 preempt=0.0
+in= 1024 out=   64 c=256 | ok=2048/2048 steady=1536 | TTFT p50=4.154s p90=4.159s | TPOT p50=56.9ms p90=57.0ms | KV max=0.22319245546629407 preempt=0.0
+in= 1024 out=   64 c=512 | ok=4096/4096 steady=3072 | TTFT p50=11.899s p90=11.904s | TPOT p50=56.9ms p90=57.0ms | KV max=0.22284317149842825 preempt=0.0
+in= 1024 out=  256 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.232s p90=0.286s | TPOT p50=23.2ms p90=23.2ms | KV max=0.2687874472715549 preempt=0.0
+in= 1024 out=  256 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.366s p90=0.821s | TPOT p50=59.9ms p90=60.1ms | KV max=0.5188479002659931 preempt=0.0
+in= 1024 out=  256 c=512 | ok=4096/4096 steady=3072 | TTFT p50=15.970s p90=16.075s | TPOT p50=60.9ms p90=61.3ms | KV max=0.5195464682017249 preempt=0.0
+in= 1024 out= 1024 c=128 | ok=1024/1024 steady=768 | TTFT p50=0.251s p90=0.332s | TPOT p50=15.4ms p90=15.5ms | KV max=0.4332464601413256 preempt=0.0
+in= 1024 out= 1024 c=256 | ok=2048/2048 steady=1536 | TTFT p50=0.393s p90=0.985s | TPOT p50=32.8ms p90=32.8ms | KV max=0.8527096375507134 preempt=0.0
+in= 1024 out= 1024 c=512 | ok=4096/4096 steady=3072 | TTFT p50=34.399s p90=34.552s | TPOT p50=33.1ms p90=33.3ms | KV max=0.8510975576990247 preempt=0.0
+done → /results/20261125t120618z-sweep-rtx4090/profile_rtx4090.csv, profile_rtx4090_points.csv, profile_rtx4090_meta.json
+== end 2026-11-25T12:57:06Z rc=0

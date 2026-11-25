@@ -1,0 +1,25 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-11-25T12:55:38Z
+git: 75a3977ec365c2d18148ff180f7406222cbc280d（scripts / k8s / profiling 有未 commit 的修改）
+TARGET=q4-direct-rtx5060 GPU=rtx5060-direct MODE=sweep TRACE=無
+experiment: python sweep.py --url http://q4-direct-rtx5060:8000 --gpu rtx5060-direct --in-lens 128,512,1024,2048,3072 --out-lens 64 --concurrency 1 --requests-per-point 200 --rounds 1 --out /results/20261125t125538z-sweep-rtx5060-direct/profile_rtx5060-direct.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/q4-direct-rtx5060 labeled
+service/q4-direct-rtx5060 created
+== 部署負載 pod loadgen-20261125t125538z-sweep-rtx5060-direct
+pod/loadgen-20261125t125538z-sweep-rtx5060-direct created
+-- 300s（pod Running）
+    model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx5060-direct vllm=0.29.0 num_gpu_blocks=5184 block_size=16
+    in=  128 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.021s p90=0.022s | TPOT p50=9.3ms p90=9.3ms | KV max=0.0023152614316033215 preempt=0.0
+    in=  512 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.050s p90=0.051s | TPOT p50=9.3ms p90=9.3ms | KV max=0.006945784294809965 preempt=0.0
+-- 600s（pod Running）
+    in=  512 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.050s p90=0.051s | TPOT p50=9.3ms p90=9.3ms | KV max=0.006945784294809965 preempt=0.0
+    in= 1024 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.091s p90=0.092s | TPOT p50=9.3ms p90=9.4ms | KV max=0.013119814779085526 preempt=0.0
+    in= 2048 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.176s p90=0.178s | TPOT p50=9.4ms p90=9.4ms | KV max=0.025467875747636537 preempt=0.0
+== 實驗結束（690s），結束碼 0
+== 複製結果到 results/profiling/20261125t125538z-sweep-rtx5060-direct
+pod "loadgen-20261125t125538z-sweep-rtx5060-direct" deleted
+service "q4-direct-rtx5060" deleted
+結果在 results/profiling/20261125t125538z-sweep-rtx5060-direct（沒有叢集資訊）
+exit code: 0

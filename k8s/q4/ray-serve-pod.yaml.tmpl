@@ -1,0 +1,80 @@
+# Q4（docs/model.md 第 6 節）：Ray Serve 本身多花多少延遲。
+# 一個 pod 裡跑 Ray（單節點）+ Ray Serve LLM 的 OpenAI app，vLLM 引擎在 Ray 的 replica 裡；
+# 跟 k8s/smoke/vllm-smoke.yaml.tmpl（直接 vllm serve）用同一個映像、同一張卡、同樣的引擎參數，
+# 兩者的差 = 經過 Ray Serve（proxy → router → replica → 串流回傳）多出來的部分。
+# 不要直接 apply，用 scripts/q4_ray_overhead.sh 產生。
+#
+# 變數：NAME、NODE、IMAGE、MODEL、GPU_MEM_UTIL、MAX_LEN、RAY_VERSION
+#
+# 不需要 KubeRay：Ray 只在這個 pod 裡（ray.init 本機），所以不受叢集跨節點網路的問題影響。
+# 啟動時才裝 ray[serve,llm]（跟 k8s/kuberay/Dockerfile 一樣，並確認沒有換掉 vLLM / torch），
+# 因為叢集沒有我們能推的 registry。關掉 Ray 的 dashboard 與使用統計回報。
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ${NAME}
+  namespace: heteroserve
+  labels:
+    project: heteroserve
+    stage: q4
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE}
+  containers:
+    - name: ray-serve
+      image: ${IMAGE}
+      command: ["/bin/bash", "-c"]
+      args:
+        - |
+          set -e
+          rm -f /etc/ld.so.conf.d/00-compat-*.conf && ldconfig   # 4090 的 Error 804，見 k8s/smoke/vllm-smoke.yaml.tmpl
+          uv pip install --system --no-cache "ray[serve,llm]==${RAY_VERSION}"
+          python3 -c "import ray, vllm, torch; v = (ray.__version__, vllm.__version__, torch.version.cuda); print('versions', v); assert v[0] == '${RAY_VERSION}' and v[1].startswith('0.29.0'), v"
+          exec python3 - <<'PY'
+          import time
+          import ray
+          from ray import serve
+          from ray.serve.llm import LLMConfig, build_openai_app
+
+          ray.init(num_cpus=8, include_dashboard=False)
+          serve.start(http_options={"host": "0.0.0.0", "port": 8000})
+          cfg = LLMConfig(
+              model_loading_config={"model_id": "${MODEL}"},
+              deployment_config={"autoscaling_config": {"min_replicas": 1, "max_replicas": 1}},
+              engine_kwargs={"gpu_memory_utilization": ${GPU_MEM_UTIL}, "max_model_len": ${MAX_LEN}},
+          )
+          serve.run(build_openai_app({"llm_configs": [cfg]}), blocking=False)
+          print("ray serve app running", flush=True)
+          while True:
+              time.sleep(3600)
+          PY
+      env:
+        - {name: HF_HOME, value: /cache/hf}
+        - {name: NVIDIA_DISABLE_REQUIRE, value: "true"}
+        - {name: RAY_USAGE_STATS_ENABLED, value: "0"}
+      ports:
+        - {containerPort: 8000, name: http}
+      resources:
+        limits:
+          nvidia.com/gpu: 1
+          nvidia.com/gpumem-percentage: 100
+          nvidia.com/gpucores: 100
+          memory: 32Gi
+          cpu: "8"
+        requests:
+          memory: 16Gi
+          cpu: "4"
+      readinessProbe:
+        httpGet: {path: /v1/models, port: 8000}
+        initialDelaySeconds: 60
+        periodSeconds: 10
+        failureThreshold: 120
+      volumeMounts:
+        - {name: cache, mountPath: /cache}
+        - {name: shm, mountPath: /dev/shm}
+  volumes:
+    - name: cache
+      emptyDir: {}
+    - name: shm
+      emptyDir: {medium: Memory, sizeLimit: 8Gi}

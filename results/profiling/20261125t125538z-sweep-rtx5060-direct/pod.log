@@ -1,0 +1,13 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://q4-direct-rtx5060:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-11-25T12:55:44Z
+model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx5060-direct vllm=0.29.0 num_gpu_blocks=5184 block_size=16
+in=  128 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.021s p90=0.022s | TPOT p50=9.3ms p90=9.3ms | KV max=0.0023152614316033215 preempt=0.0
+in=  512 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.050s p90=0.051s | TPOT p50=9.3ms p90=9.3ms | KV max=0.006945784294809965 preempt=0.0
+in= 1024 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.091s p90=0.092s | TPOT p50=9.3ms p90=9.4ms | KV max=0.013119814779085526 preempt=0.0
+in= 2048 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.176s p90=0.178s | TPOT p50=9.4ms p90=9.4ms | KV max=0.025467875747636537 preempt=0.0
+in= 3072 out=   64 c=  1 | ok=200/200 steady=198 | TTFT p50=0.272s p90=0.274s | TPOT p50=9.4ms p90=9.5ms | KV max=0.03781593671618755 preempt=0.0
+done → /results/20261125t125538z-sweep-rtx5060-direct/profile_rtx5060-direct.csv, profile_rtx5060-direct_points.csv, profile_rtx5060-direct_meta.json
+== end 2026-11-25T13:07:37Z rc=0
