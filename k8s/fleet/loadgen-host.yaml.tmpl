@@ -1,0 +1,55 @@
+# 多卡分流比較的負載 pod（profiling/fleet.py 兼路由器）。不要直接 apply，用 scripts/fleet_compare.sh 產生。
+#
+# 為什麼用 hostNetwork、連節點的實體 IP：
+#   叢集的節點位址（INTERNAL-IP）在 WireGuard 上，所有節點間的流量都繞到 AWS 上的正式機，
+#   節點之間來回約 135 ms；跨節點連 pod IP 也不通（flannel 的 VXLAN 走實體 IP，兩個機房的網段不同）。
+#   但節點的實體網路彼此直通，來回約 0.2 ms（2026-12-03 實測，見 research/env_check.md）。
+#   所以 vLLM 與負載 pod 都用 hostNetwork，負載 pod 直接連各節點的實體 IP（flannel 的 public-ip 註記）。
+#
+# 變數：NAME、NODE（放負載 pod 的節點，不要是被測節點）、RUN_ID、EXPERIMENT_JSON
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ${NAME}
+  namespace: heteroserve
+  labels:
+    project: heteroserve
+    stage: fleet
+    app: heteroserve-loadgen
+spec:
+  restartPolicy: Never
+  hostNetwork: true
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE}
+  containers:
+    - name: loadgen
+      image: python:3.12.15-slim-bookworm
+      workingDir: /code/profiling
+      command: ["sh", "-c"]
+      args:
+        - |
+          set -u
+          mkdir -p /results/${RUN_ID}
+          pip install --no-cache-dir -q --disable-pip-version-check aiohttp==3.14.5 || { echo 97 > /results/EXIT; sleep 86400; exit 1; }
+          echo "== start $(date -u +%FT%TZ)"
+          sh -c "$HS_EXPERIMENT"
+          rc=$?
+          echo "== end $(date -u +%FT%TZ) rc=$rc"
+          echo $rc > /results/EXIT
+          sleep 86400
+      env:
+        - name: HS_EXPERIMENT
+          value: ${EXPERIMENT_JSON}
+        - name: PYTHONUNBUFFERED
+          value: "1"
+      resources:
+        requests: {cpu: "4", memory: 2Gi}
+        limits: {cpu: "6", memory: 6Gi}
+      volumeMounts:
+        - {name: code, mountPath: /code/profiling, readOnly: true}
+        - {name: results, mountPath: /results}
+  volumes:
+    - name: code
+      configMap: {name: heteroserve-fleet-code}
+    - name: results
+      emptyDir: {}

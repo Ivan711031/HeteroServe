@@ -1,0 +1,67 @@
+date_utc: 2026-12-03T06:31:25Z
+git: 75a3977ec365c2d18148ff180f7406222cbc280d（有未 commit 的修改）
+RATES=12,18,24,30,36,42 POLICIES=rr,weighted,lp,p2c DURATION=180 GRACE=60 PLAN=results/fleet/plan_2x5060_1x4090.json
+pod/fleet-vllm-0-rtx5060 created
+pod/fleet-vllm-1-rtx5060 created
+pod/fleet-vllm-2-rtx4090 created
+pod/fleet-vllm-0-rtx5060 condition met
+pod/fleet-vllm-1-rtx5060 condition met
+pod/fleet-vllm-2-rtx4090 condition met
+== vLLM 都 Ready：fleet-vllm-0-rtx5060 fleet-vllm-1-rtx5060 fleet-vllm-2-rtx4090
+configmap/heteroserve-fleet-code created
+pod/fleet-loadgen-20261203t063125z-fleet created
+== 負載 pod fleet-loadgen-20261203t063125z-fleet，共 24 次，每次約 195 秒以上
+-- 300s
+    done → /results/20261203t063125z-fleet/r12_rr.csv（取消 0 筆）
+    policy=weighted rate=12.0 n=2099 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 600s
+    done → /results/20261203t063125z-fleet/r12_lp.csv（取消 0 筆）
+    policy=p2c rate=12.0 n=2099 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 900s
+    done → /results/20261203t063125z-fleet/r12_p2c.csv（取消 0 筆）
+    policy=weighted rate=18.0 n=3161 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 1200s
+    done → /results/20261203t063125z-fleet/r18_lp.csv（取消 0 筆）
+    policy=p2c rate=18.0 n=3161 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 1500s
+    done → /results/20261203t063125z-fleet/r18_p2c.csv（取消 0 筆）
+    policy=rr rate=18.0 n=3161 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 1800s
+    done → /results/20261203t063125z-fleet/r24_lp.csv（取消 0 筆）
+    policy=p2c rate=24.0 n=4339 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 2100s
+    done → /results/20261203t063125z-fleet/r24_p2c.csv（取消 0 筆）
+    policy=rr rate=24.0 n=4339 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 2400s
+    done → /results/20261203t063125z-fleet/r24_weighted.csv（取消 0 筆）
+    policy=p2c rate=30.0 n=5437 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 2700s
+    done → /results/20261203t063125z-fleet/r30_p2c.csv（取消 0 筆）
+    policy=rr rate=30.0 n=5437 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 3000s
+    done → /results/20261203t063125z-fleet/r30_weighted.csv（取消 0 筆）
+    policy=lp rate=30.0 n=5437 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 3300s
+    done → /results/20261203t063125z-fleet/r30_lp.csv（取消 0 筆）
+    policy=rr rate=36.0 n=6461 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 3600s
+    done → /results/20261203t063125z-fleet/r36_weighted.csv（取消 0 筆）
+    policy=lp rate=36.0 n=6461 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 3900s
+    done → /results/20261203t063125z-fleet/r36_lp.csv（取消 0 筆）
+    policy=p2c rate=36.0 n=6461 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 4200s
+    policy=weighted rate=42.0 n=7459 backends=['rtx5060', 'rtx5060', 'rtx4090']
+    done → /results/20261203t063125z-fleet/r42_weighted.csv（取消 407 筆）
+-- 4500s
+    done → /results/20261203t063125z-fleet/r42_lp.csv（取消 0 筆）
+    policy=p2c rate=42.0 n=7459 backends=['rtx5060', 'rtx5060', 'rtx4090']
+-- 4800s
+    done → /results/20261203t063125z-fleet/r42_p2c.csv（取消 72 筆）
+    policy=rr rate=42.0 n=7459 backends=['rtx5060', 'rtx5060', 'rtx4090']
+== 結束（4935s）rc=0
+結果在 results/fleet/20261203t063125z-fleet（沒有叢集資訊）
+pod "fleet-loadgen-20261203t063125z-fleet" deleted
+pod "fleet-vllm-0-rtx5060" deleted
+pod "fleet-vllm-1-rtx5060" deleted
+pod "fleet-vllm-2-rtx4090" deleted

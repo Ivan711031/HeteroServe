@@ -1,0 +1,51 @@
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== start 2026-12-03T06:42:40Z
+policy=rr rate=12.0 n=2099 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r12_rr.csv（取消 0 筆）
+policy=weighted rate=12.0 n=2099 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r12_weighted.csv（取消 0 筆）
+policy=lp rate=12.0 n=2099 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r12_lp.csv（取消 0 筆）
+policy=p2c rate=12.0 n=2099 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r12_p2c.csv（取消 0 筆）
+policy=weighted rate=18.0 n=3161 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r18_weighted.csv（取消 0 筆）
+policy=lp rate=18.0 n=3161 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r18_lp.csv（取消 0 筆）
+policy=p2c rate=18.0 n=3161 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r18_p2c.csv（取消 0 筆）
+policy=rr rate=18.0 n=3161 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r18_rr.csv（取消 0 筆）
+policy=lp rate=24.0 n=4339 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r24_lp.csv（取消 0 筆）
+policy=p2c rate=24.0 n=4339 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r24_p2c.csv（取消 0 筆）
+policy=rr rate=24.0 n=4339 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r24_rr.csv（取消 0 筆）
+policy=weighted rate=24.0 n=4339 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r24_weighted.csv（取消 0 筆）
+policy=p2c rate=30.0 n=5437 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r30_p2c.csv（取消 0 筆）
+policy=rr rate=30.0 n=5437 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r30_rr.csv（取消 432 筆）
+policy=weighted rate=30.0 n=5437 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r30_weighted.csv（取消 0 筆）
+policy=lp rate=30.0 n=5437 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r30_lp.csv（取消 0 筆）
+policy=rr rate=36.0 n=6461 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r36_rr.csv（取消 1075 筆）
+policy=weighted rate=36.0 n=6461 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r36_weighted.csv（取消 0 筆）
+policy=lp rate=36.0 n=6461 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r36_lp.csv（取消 0 筆）
+policy=p2c rate=36.0 n=6461 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r36_p2c.csv（取消 0 筆）
+policy=weighted rate=42.0 n=7459 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r42_weighted.csv（取消 407 筆）
+policy=lp rate=42.0 n=7459 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r42_lp.csv（取消 0 筆）
+policy=p2c rate=42.0 n=7459 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r42_p2c.csv（取消 72 筆）
+policy=rr rate=42.0 n=7459 backends=['rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261203t063125z-fleet/r42_rr.csv（取消 1729 筆）
+== end 2026-12-03T08:08:18Z rc=0

@@ -56,3 +56,15 @@
   p50 0.27–0.95 秒，有 5 / 10 / 15 秒的逾時（node-10 960 次中 31 次超過 5 秒）。可能是 conntrack 的 UDP 競爭或 CoreDNS 本身太慢，要請管理者查。
   負載產生器已改成只查一次 DNS（docs/research_log.md 2026-11-25）。
 - 第一次 5060 sweep 的兩次失敗（Service 剛建立就連、DNS 查不到）都發生在量測開始前，沒有產生量測資料。
+
+## 2026-12-03 叢集網路的實際拓撲（多卡分流實驗前）
+
+- **節點位址（INTERNAL-IP，`192.168.10.x`）是 WireGuard（`wg0`），而且是星狀、繞經 AWS 上的正式機**：
+  正式機到任一節點來回約 68 ms，節點之間約 135 ms（= 兩段），連同一個機房的兩台 4090 之間也是 135 ms。
+  所以任何走節點位址的跨節點流量（含 kube-proxy 轉到別台的 NodePort、API server → kubelet）都多 135 ms。
+- **節點的實體網路彼此直通，來回約 0.2 ms**：flannel 的 `public-ip` 註記就是實體 IP。4090 與 5060 在不同網段，
+  但互相連得到（用 kubelet 憑證上的節點名稱確認過連到的是哪一台）。
+- 這也可能是「跨節點連 pod IP 不通」的原因（flannel VXLAN 走實體 IP），沒有再查。
+- 影響：多卡實驗的 vLLM 與負載 pod 都用 hostNetwork、直接連實體 IP（`scripts/fleet_compare.sh`）。
+  若之後用 KubeRay，Ray 節點之間會用 pod IP 或節點位址，要先確認走的是哪一條路。
+- node-29（5060）在 2026-12-03 是 NotReady，改用 node-30、node-31。
