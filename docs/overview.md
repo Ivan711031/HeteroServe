@@ -1,0 +1,73 @@
+# HeteroServe — SLO-aware LLM serving on a heterogeneous GPU cluster
+
+*English overview. The team works in Chinese; the detailed documents are `docs/model.md` (model and predictions),
+`docs/router.md` (routing theory), `docs/status.md` (plan vs. progress) and `docs/research_log.md` (every experiment).*
+
+## Problem
+
+A real cluster with **12 × RTX 5060 (8 GB) + 3 × RTX 4090 (24 GB)** serves one model (Qwen2.5-1.5B-Instruct, vLLM 0.29)
+behind Kubernetes. The goal (team spec, HackMD 12/06): maximize the request rate the cluster sustains while every
+length bucket meets a latency SLO (p95 TTFT and p95 TPOT). Homogeneous load balancers — round-robin, and Ray Serve's
+default power-of-two-choices — do not know which GPU is which or how long a request is.
+
+## Architecture
+
+```
+                 offline (stage 1)                                       online (stage 2)
+ ┌──────────────────────────────┐   C[g][bucket]   ┌──────────────┐   x[g][bucket]   ┌────────────────────────────┐
+ │ profiling/capacity.py        │ ───────────────▶ │ LP planner   │ ───────────────▶ │ serving/policy.py          │
+ │ open-loop Poisson per bucket │                  │ (HiGHS)      │                  │ 1. pick GPU type (LP)      │
+ │ search for max rate meeting  │                  │ - no-reject  │                  │ 2. spill across pools with │
+ │ p95 SLO + stable backlog     │                  │ - admission  │                  │    hysteresis + deadline   │
+ └──────────────────────────────┘                  └──────────────┘                  │ 3. token-aware P2C in pool │
+                                                                                      │ 4. token-budget gate       │
+                                                                                      └─────────┬──────────┬───────┘
+                                                                     load generator as router   │          │ Ray Serve RequestRouter
+                                                                     (profiling/fleet.py)       ▼          ▼ (serving/hetero_router.py)
+                                                                                         vLLM replicas on 5060 / 4090
+```
+
+One policy implementation, two data planes: the load-generator router runs on the cluster today; the Ray Serve
+`RequestRouter` adapter is tested end to end on a local Ray Serve cluster and waits for the cluster's cross-node
+networking fix.
+
+## Findings so far (real hardware unless marked)
+
+| # | Finding | Evidence |
+|---|---|---|
+| 1 | Throughput ratio 4090 / 5060 is **3.4–4.1× and flat across prompt lengths** — a pre-registered prediction that the advantage grows with length failed. | `results/profiling/20261125t12*`, `docs/research_log.md` 2026-11-25 |
+| 2 | Under a strict SLO (p95 TTFT ≤ 0.5 s, p95 TPOT ≤ 50 ms) on 2 × 5060 + 1 × 4090, length-aware LP routing sustained **30 req/s vs 18 for speed-weighted and P2C, 12 for round-robin**; under a relaxed SLO LP, speed-weighted and P2C tie at 36. Speed-weighted first failed on the **TTFT of 3072-token prompts** (p95 0.547 s), not on throughput or TPOT. The LP also kept each 5060 on a single class, so this run cannot separate "no long prompts on the slow GPU" from "no class mixing". *Post-hoc re-analysis, one run per point: a hypothesis, tested by new pre-registered runs.* | `results/fleet/20261203t063125z-fleet`, `analysis/fleet_report.py --hackmd 0.5,0.05` |
+| 3 | Model for (2): if TTFT scaled by the unloaded latency $s$ depends only on utilization $\rho=\lambda/\nu$, the SLO capacity is $C=\nu\,h(D/s-1)$, so the SLO-capacity ratio is the throughput ratio times an amplification $A\ge1$ that grows as the slow GPU's $s$ approaches the deadline $D$ (bounded, ≈12 under M/D/1 for our 3.8× speed ratio). A 3072-token prompt takes 272 ms on a 5060, 54% of a 0.5 s budget; the model predicts the length-dependence of the ratio to be ≈4× under the strict SLO and ≈1.25× under the relaxed one. Predictions S1, S1b, S2, S3 are fixed before any capacity data; an independent audit corrected the first draft (utilization, limits, a false monotonicity conjecture) before data. | `docs/model.md` §10 |
+| 4 | Ray Serve LLM adds up to **~50 ms to TTFT** by batching streamed tokens every 50 ms (TTFT lands on a 50 ms grid, E2E only +4 ms). Knob: `stream_batching_interval_ms` / `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS`. | `results/profiling/20261125t1*-rayserve`, Ray 2.60 source |
+| 5 | Two Ray Serve 2.60 custom-router pitfalls: the default request path never calls `RequestRouter.on_request_routed` (only with strict max-ongoing enabled), so token accounting must happen at choice time and be undone on retry; and returning `[]` from `choose_replicas` without `should_backoff` makes Ray retry in a loop that never yields the event loop, so completion callbacks never run and a waiting gate deadlocks (fixed with an event set on completion). | Ray 2.60 `router.py`, `request_router.py`; `serving/hetero_router.py`, `serving/test_hetero_router.py` |
+| 6 | With several ingress routers, router-local token counters under-count by $(R-1)/R$. Merging replica snapshots with local deltas makes the per-replica estimate accurate (error std within 2% of the pre-registered formula) — but a token-budget gate is still unsafe: routers admit on the same snapshot (herding), 3× over budget and >1.2× budget 63% of the time at 80% load (R = 4). Sharding the budget is safe but waits 11× longer than an oracle; a safe multi-router gate needs coordination (a central capacity queue, which Ray ships as an experimental router). *Simulation that drives the real policy code.* | `analysis/multirouter_sim.py`, `docs/router.md` §11 |
+
+## Systems problems found and fixed on the cluster
+
+- **WireGuard star topology through a cloud hub**: node addresses route every node-to-node packet through AWS
+  (135 ms RTT even between two GPUs in the same room); the physical network is 0.2 ms. Experiments use host networking on
+  physical IPs. Also the likely cause of broken cross-node pod networking.
+- **Load generator artifacts**: 10 s stalls = two 5 s DNS resolver timeouts behind aiohttp's 10 s DNS cache; connection
+  resets = reusing a keep-alive connection the server (uvicorn, 5 s idle) was closing (reproduced locally at 10× time
+  compression: 41 failures in 6,476 requests before the fix, 0 after). After both fixes, 86,016 cluster requests had
+  zero failures.
+- **Config that silently did not apply**: `RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S` in a deployment's `runtime_env` does not
+  reach the router; found because a pre-registered simulator-vs-Ray check failed, verified with `gc` inside the replica.
+
+## Method
+
+- Pre-registration: estimators and pass/fail rules are fixed before data (`analysis/estimate.py` D1–D20,
+  `docs/model.md` §6 and §10.3); failed predictions are reported, not rewritten.
+- Statistics: p95 with bootstrap CIs; a load level only "passes" if the backlog is not growing (slope significance with
+  an AR(1)-corrected standard error), because short windows overstate capacity near saturation.
+- Testing without GPUs: `serving/fake_vllm.py` is an OpenAI-compatible vLLM emulator (continuous batching, chunked
+  prefill, KV blocks, recompute preemption) used to validate the measurement and routing tools before cluster time.
+  Its results are never reported as data.
+- Independent adversarial audits of derivations and code before data (the 12/07 audit found 9 errors, all fixed, with regression tests).
+- Every number in the docs comes from a committed result file and a script.
+
+## Status and next steps
+
+See `docs/status.md`. Next on the cluster: SLO capacities $C_{g,i}$ for both GPU types (tests S1, S2), then the
+fleet matrix (GPU ratios 1/12, 3/12, 3/6, 1/4; load 50–150 % of the LP capacity; 3 seeds) comparing round-robin,
+P2C, speed-weighted, LP, LP with admission control, and the stage-2 policy (tests S3).

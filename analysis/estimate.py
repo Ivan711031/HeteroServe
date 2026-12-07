@@ -37,6 +37,25 @@
   D16 C1 要在負載裡出現的每個類別都有達成率；有類別一筆都沒有時判定不能用。
   D17 一種卡有好幾份掃描（原本的 + 補量的）時，依給的順序，後面的檔案有的類別整個取代前面的（不跨檔合併並發數）；
       飽和與否只看取代後那份。2026-11-25 補量前寫定（docs/router.md 第 10 節）。
+  D18 HackMD 12/06 的 SLO（2026-12-07 寫定，還沒有任何 μ 的資料）：一個類別在某個速率「合格」=
+      (a) 穩態區間（排定時間 sched_s ≥ warmup，預設 30 秒）的請求裡，TTFT 的 p95 ≤ T_TTFT 且 TPOT 的 p95 ≤ T_TPOT，
+          失敗的請求兩者都算無限大（同 D3），只有 1 個 token 的請求不算 TPOT；
+      (b) 而且穩定：積壓一直變大時，跑久一點一定會超過，短時間的 p95 會高估容量。不穩定 = D4 的積壓斜率 > 速率的 1%
+          **而且**顯著：斜率 / 標準誤 > 3，標準誤用殘差的 lag-1 自相關 ρ 放大 √((1+ρ)/(1−ρ))（AR(1) 修正）。
+          只看斜率的話，短的量測會把 Poisson 的起伏判成不穩定（2026-12-07 在模擬器上 20 秒的量測發現，資料出現前修正）。
+          ρ 截在 [0, 0.95]。只因為「不穩定」而不合格（p95 合格）時，換種子重跑一次確認，兩次都不穩定才算不合格：
+          審查用模擬量到這個檢定的誤判率高於名目值（M/M/1 使用率 0.9 時 3.7%、0.95 時 8.7%），一次誤判就會把 C 截短。
+      p95 用 numpy 的線性內插；失敗的請求用 1e9 秒代替無限大（線性內插碰到 ∞ 會得到 nan）。
+      另外報告 bootstrap 95% 信賴區間（1000 次，描述性，不用來判定）。（D18 的補充都在 2026-12-07 審查後、任何 C 的資料前。）
+  D19 容量 C 的搜尋（profiling/capacity.py）：所有 SLO 共用同一批量測。對每個 SLO：已知合格的最高速率 lo、
+      不合格的最低速率 hi；還沒有不合格時從最高合格速率 ×1.5 往上，直到不合格；之後在幾何中點 √(lo·hi) 補量，
+      直到 hi/lo ≤ 1.05。C = lo。要求合格與否對速率單調：lo ≥ hi 的矛盾（較高速率合格、較低不合格）照 D2 處理，
+      取「第一個不合格速率的前一格」，並在結果標記 non_monotone。最小速率就不合格時往下 ÷1.5 補量，
+      但不低於「穩態區間平均有 20 筆請求」的速率 floor = 20 / (duration − warmup)；在 floor 附近也不合格時 C = 0。
+      每個 SLO 最多量 12 個速率；結果標記 converged（找到不合格的上一格且 hi/lo ≤ 1.05，或 C = 0）。
+  D20 HackMD 的長度分桶：B1 = 輸入 ≤ 512（代表值 256）、B2 513–1024（768）、B3 1025–2048（1536）、B4 > 2048（3072）；
+      輸入 < 128 的算 B1、> 4096 的算 B4。每個分桶的輸出照 Azure conv trace 在該分桶內的組成，對應到最近的
+      64 / 256 / 1024（同 D6）。量容量與多卡實驗用同一組類別。
 
 用法：
   python analysis/estimate.py nu  results/profile_rtx5060.csv
@@ -169,6 +188,8 @@ def highest_before_failure(passed: dict[float, bool]) -> tuple[float | None, boo
 
 def validity(rows) -> tuple[bool, str]:
     """D12：open-loop 結果是否有效，以及無效的原因。"""
+    if not rows:
+        return False, "沒有任何請求"
     p99 = float(np.percentile([r["lag_s"] for r in rows], 99))
     bad = sum(1 for r in rows if not r["ok"] and "Timeout" not in (r.get("error") or ""))
     why = ([f"lag_s p99 = {p99:.3f} s > {LAG_P99_MAX} s（client 跟不上）"] if p99 > LAG_P99_MAX else []) + \
@@ -235,6 +256,106 @@ def saturated_rate(rows, t0) -> tuple[float, dict]:
     win = [cls(r) for r in rows if r["ok"] and t0 + a <= done_at(r) < t0 + b]
     n = len(win)
     return n / (b - a), {k: v / n for k, v in sorted(Counter(win).items())} if n else {}
+
+
+# ---------- HackMD 12/06：SLO 容量 C（D18–D20） ----------
+
+BUCKETS = ((512, 256), (1024, 768), (2048, 1536), (10 ** 9, 3072))  # D20：(輸入上限, 代表值)
+OUT_GRID = (64, 256, 1024)
+WARMUP_S = 30.0
+
+
+def bucket_of(in_len: int) -> int:
+    """D20：輸入長度 → 分桶代表值。"""
+    return next(rep for hi, rep in BUCKETS if in_len <= hi)
+
+
+def bucket_classes(trace_path) -> dict[int, list[tuple[int, int, int]]]:
+    """D20：{分桶代表值: [(代表值, 輸出格點, 筆數)]}，筆數 0 的不列。"""
+    with open(trace_path, newline="") as f:
+        mix = Counter((bucket_of(int(r["ContextTokens"])), nearest(int(r["GeneratedTokens"]), OUT_GRID))
+                      for r in csv.DictReader(f))
+    return {b: [(b, o, mix[(b, o)]) for o in OUT_GRID if mix[(b, o)]] for _, b in BUCKETS}
+
+
+FAIL_S = 1e9  # D18：失敗的請求（線性內插碰到 inf 會得到 nan）
+
+
+def _finite(vals) -> np.ndarray:
+    return np.minimum(np.asarray(vals, float), FAIL_S)
+
+
+def _p95_with_inf(vals) -> float:
+    return float(np.percentile(_finite(vals), 95)) if len(vals) else math.inf
+
+
+def bootstrap_p95(vals, n_boot=1000, seed=0) -> tuple[float, float]:
+    """p95 的 bootstrap 95% 信賴區間（描述性）。"""
+    v = _finite(vals)
+    if v.size == 0:
+        return math.inf, math.inf
+    rng = np.random.default_rng(seed)
+    qs = np.percentile(rng.choice(v, (n_boot, v.size)), 95, axis=1)
+    return float(np.percentile(qs, 2.5)), float(np.percentile(qs, 97.5))
+
+
+def backlog_trend(rows, t0, duration) -> tuple[float, float]:
+    """D18(b)：D4 的積壓斜率與 AR(1) 修正後的標準誤（req/s）。"""
+    grid = t0 + np.arange(duration / 2, duration + 1e-9, 1.0)
+    sent = np.sort([r["start_ts"] for r in rows])
+    done = np.sort([d for d in map(done_at, rows) if d is not None])
+    b = (np.searchsorted(sent, grid, "right") - np.searchsorted(done, grid, "right")).astype(float)
+    x = grid - grid[0]
+    if len(x) < 4:
+        return 0.0, math.inf
+    slope, icpt = np.polyfit(x, b, 1)
+    res = b - (slope * x + icpt)
+    se = math.sqrt(res @ res / (len(x) - 2) / ((x - x.mean()) @ (x - x.mean())))
+    rho = float(np.corrcoef(res[:-1], res[1:])[0, 1]) if res.std() > 0 else 0.0
+    rho = min(max(rho, 0.0), 0.95)
+    return float(slope), se * math.sqrt((1 + rho) / (1 - rho))
+
+
+def slo_p95(rows, t_ttft, t_tpot, t0, duration, rate, warmup=WARMUP_S) -> dict:
+    """D18：一次 open-loop 量測在 (T_TTFT, T_TPOT) 下是否合格。rows 是同一個類別（分桶）的請求。"""
+    steady = [r for r in rows if r["sched_s"] >= warmup]
+    ttft = [r["ttft_s"] if r["ok"] else math.inf for r in steady]
+    tpot = [(r["tpot_s"] if r["ok"] else math.inf) for r in steady if not (r["ok"] and r["out_tokens"] <= 1)]
+    p_ttft, p_tpot = _p95_with_inf(ttft), _p95_with_inf(tpot)
+    slope, se = backlog_trend(rows, t0, duration)
+    stable = not (slope > 0.01 * rate and slope > 3 * se)
+    return dict(n=len(steady), p95_ttft=p_ttft, p95_tpot=p_tpot, ci_ttft=bootstrap_p95(ttft), ci_tpot=bootstrap_p95(tpot),
+                backlog_slope=slope, backlog_se=se, stable=stable, passed=bool(p_ttft <= t_ttft and p_tpot <= t_tpot and stable))
+
+
+def next_rate(passed: dict[float, bool], floor: float = 0.0, tol=1.05, up=1.5, max_runs=12) -> float | None:
+    """D19：下一個要量的速率；None = 停（收斂、到了 floor、或量了 max_runs 次）。passed = {速率: 是否合格}。"""
+    rates = sorted(passed)
+    if len(rates) >= max_runs:
+        return None
+    first_fail = next((r for r in rates if not passed[r]), None)
+    if first_fail is None:
+        return rates[-1] * up
+    if first_fail == rates[0]:  # 最小的速率就不合格：往下補，不低於 floor
+        nxt = rates[0] / up
+        return None if nxt < floor else nxt
+    lo = max(r for r in rates if r < first_fail)
+    return None if first_fail / lo <= tol else math.sqrt(lo * first_fail)
+
+
+def capacity_from(passed: dict[float, bool], floor: float = 0.0, tol=1.05, up=1.5) -> dict:
+    """D19：C = 第一個不合格速率的前一個合格速率（D2）；最低（已到 floor）就不合格時 C = 0。
+    non_monotone = 更高的速率又合格了；converged = 找到夾住 C 的兩格且 hi/lo ≤ tol，或 C = 0。"""
+    best, censored = highest_before_failure(passed)
+    rates = sorted(passed)
+    first_fail = next((r for r in rates if not passed[r]), None)
+    non_mono = first_fail is not None and any(passed[r] for r in rates if r > first_fail)
+    zero = best is None and rates and rates[0] / up < floor
+    if zero:
+        best = 0.0
+    converged = bool(zero or (best is not None and not censored and first_fail / best <= tol))
+    return dict(C=best, censored=censored, non_monotone=non_mono, first_fail=first_fail, zero=bool(zero),
+                converged=converged)
 
 
 # ---------- 第 5、7.3 節：預測 ----------

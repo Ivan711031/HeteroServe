@@ -490,3 +490,62 @@ LP 的解：輸入 1024 的 70% 送 5060，其餘全部送 4090；weighted 依�
 - 限制：每點一次、180 秒；格點太粗（36 與 42 之間沒有量）；ν 而非 μ 解的 LP；暫用的 SLO。
 
 下一步（建議）：在 33–42 之間加密格點、每點重複 3 次（不同種子），才能分辨 weighted、lp、p2c 的差別；全部 12 + 3 張卡的版本要 13 個節點。
+
+## 2026-12-07 對齊 HackMD 12/06 計畫書：第一階段的量測工具、第二階段的路由策略
+
+HackMD 12/06「實作與實驗計畫書」是第一、二階段的正式定義；逐項對照在 `docs/status.md`。
+
+**Phase 0（前作）**：Mélange（arXiv 2404.14527，讀了摘要）已經實測發現「請求大小、速率、SLO 會改變哪種 GPU 最划算」，
+所以「SLO 下異質性跟長度有關」不是新發現。這裡主張的是機制（10.2）、量測前寫定的預測（S1–S3）、固定機群的 goodput 與線上路由。
+Ray 2.60 內建 `KVAwareRouter`（Dynamo）與 `PrefixCacheAffinityRouter`，已涵蓋 HackMD 2.2、2.3 情境 A 的同質版本（`docs/status.md`）。
+
+**Phase 1（寫定，還沒有任何 C 的資料）**：
+- `analysis/estimate.py` D18–D20：HackMD 的 p95 SLO、容量搜尋、長度分桶。
+  D18(b) 的穩定性判準在寫定當天改過一次：只看斜率 > 1% 速率時，模擬器上 20 秒的量測把 Poisson 起伏判成不穩定
+  （延遲沒有上升卻被判不合格），改成同時要求斜率顯著（> 3 倍 AR(1) 修正的標準誤）。這是在模擬器上發現的，還沒有叢集資料。
+- `docs/model.md` 10.2 截止時間餘裕的模型、10.3 預測 S1–S3；`docs/router.md` 第 11 節多路由器的 R-P5。
+- 數值檢查：`analysis/test_upper_bound.py` 第 8 項（三向分流 300 例）、第 9 項（10.2 的 A(s)，2000 組參數）。
+
+**描述性（事後）**：用 HackMD 的 SLO 重算 12/03 的多卡結果（`fleet_report.py --hackmd`）：Strict 下 goodput 速率
+LP 30、weighted 18、P2C 18、RR 12；Relaxed 下 LP、weighted、P2C 都 36。weighted 在 24 不合格是 2048、3072 分桶的 TTFT p95。
+門檻是看過資料後才套上去的，只當 10.2 的假說來源。
+
+**程式（都有不用 GPU 的檢查）**：
+- `profiling/capacity.py`（`scripts/profile_incluster.sh MODE=capacity`）；`analysis/fleet_plan.py --capacity`；
+  `profiling/fleet.py` 加 `lp_admit`、`--intra`、`hetero`；`scripts/fleet_compare.sh` 加 `LOADS`、`SEEDS` 與新策略名稱。
+- `serving/policy.py`：第二階段的策略（`serving/test_policy.py`）；`serving/hetero_router.py` 改用它（`serving/test_hetero_router.py`，本機 Ray Serve，44 秒）。
+- Ray 2.60 自訂路由器的兩個坑（都在本機測試時發現）：
+  1. 預設的送出路徑（沒開 strict max_ongoing）不會呼叫 `on_request_routed`，只會呼叫 `on_request_completed`；所以在選定時記帳、重試時撤回。
+  2. `choose_replicas` 回傳 `[]` 又沒有設 `should_backoff` 時，Ray 立刻重試、不讓出事件迴圈，完成的回呼跑不到，閘門卡死；改成等完成事件（最多 50 ms）。
+- `serving/fake_vllm.py`：vLLM 模擬器（continuous batching、chunked prefill、KV block、recompute 搶佔），只用來檢查工具。
+  模擬器上 `capacity.py` 收斂（分桶 3072、--speed 4：Strict C ≈ 10.7、Relaxed ≈ 12.5 req/s）；`fleet.py` 五種策略都能端對端跑完。
+  **模擬器的數字不是數據**，結果不進版控（`results/emulator/`）。
+
+**下一步（叢集）**：`docs/status.md` 最後的指令：先量兩種卡的 C（判 S1、S2），再跑卡數配置 × 負載比例 × 3 個種子（判 S3）。
+
+### 2026-12-07 獨立審查（Phase 2）與修正
+
+一個沒看過推導的 agent 對 10.2–10.3、D18–D20、新程式與 `docs/router.md` 第 11 節做了對抗式審查：9 個 WRONG、7 個 GAP。全部在任何 $C$ 的資料前處理：
+
+| # | 審查發現 | 處理 |
+|---|---|---|
+| W1 | `hetero` 超載時，在閘門等到結束的請求沒寫進 CSV，報表會判合格（重現：608 筆到達只寫了 122 筆，判 PASS） | 請求一到就先登記；`fleet_report` 遇到 `n_unsent > 0` 判無效；回歸測試 `analysis/test_capacity.py` 第 5 項（1154 筆全部寫入） |
+| W2 | 10.2 的使用率寫成 $\lambda s$；batching 下 $\nu\ne1/s$（反例算出 $C>\nu$） | 改成 $\rho=\lambda/\nu$、$C=\nu\,h(D/s-1)$、$r=(\nu$ 比$)\cdot A$ |
+| W3 | Ray 路由器：選定後被取消的請求沒有完成回呼，in-flight 永遠不扣，閘門最後會永久關閉 | 每次選卡時清掉已取消的；單元測試 |
+| W4 | 路由器的分桶用「最近的代表值」，邊界 512/1152/2304，跟 D20 的 512/1024/2048 不同 | `HeteroPolicy(upper=...)`，plan 帶 `bucket_upper` |
+| W5 | `capacity.py` 接著跑時會相信中斷的量測（少了最慢的請求） | 要求 meta 有結束時間、列數 = 請求數 |
+| W6 | 10.2 的極限錯（Poisson 到達時 $s\to D$ 的容量不是 0）；單調性猜想有反例（M/D/1、速度比 1.2） | 改寫；給充分條件（$h$ 的彈性不增）；我們的速度比 3.8 在相關範圍內是遞增的（重跑審查的腳本確認） |
+| W7 | 12/03 的描述：weighted 在 24 只有 3072 不合格；LP 同時讓 5060 只收單一類別，兩個原因分不開 | 改 10.2、`docs/status.md`、`docs/overview.md` |
+| W8 | p95 線性內插碰到 ∞ 得到 nan；沒有請求的量測讓 `validity` 當掉 | 失敗算 1e9 秒；空的判無效；測試 |
+| W9 | 被拒絕的舊嘗試晚到的完成回呼會扣掉重試的記帳 | 只扣記在同一台的；單元測試 |
+| G10 | S3 的工具跟文字不一致（weighted 該用 ν、判定該用 D18、D2、缺種子、四個配置怎麼合併、格點太粗） | `fleet_plan --nu`；`fleet_report --hackmd` 改用 D18 與 D2；S3 改寫成 1.1 倍格點、四個配置都要過 |
+| G11 | `lp_admit` 在 p95 判準下一定不合格；λ = 0 的類別被記成全退回 | 退回的變體改用 Q5（goodput、token goodput，描述性）；λ = 0 不算退回 |
+| G12 | C = 0 時搜尋一路往下到 0.0002 req/s；Relaxed 拿不到量測 | floor = 20 / (duration − warmup)、每個 SLO 最多 12 個速率、`converged` 欄位 |
+| G13 | 穩定性檢定的誤判率高於名目（M/M/1 使用率 0.95 時 8.7%） | 只因不穩定而不合格時換種子重跑確認 |
+| G14 | S1、S2 的門檻太鬆（模型預測 4.1 倍，1.3 倍幾乎一定過） | S1 改 ≥ 2.0、S2 改 ≥ 1.5 倍，加 S1b（是 TTFT 先超標） |
+| G15 | 閘門會讓長請求一直被插隊；主卡型每次重試重抽 | 每個主卡型一條先到先服務的隊伍；每筆只抽一次主卡型 |
+| G16 | 第 11 節的式子與模擬程式不一致、沒有 $E[X^2]$、沒算傳送延遲與時鐘差、R-P5.1 沒有指定統計量 | 補上；R-P5.1 在兩個統計量、兩個負載下結論相同（失敗） |
+
+沒處理的 NIT：溢流的目標池沒有遲滯（可能在 lo 附近來回）；`ttft_est` 也算進正在 decode 的請求的輸入（高估，偏保守）。
+
+**多路由器模擬（`analysis/multirouter_sim.py`，用的就是 `serving/policy.py`）**：R-P5.2 通過、R-P5.1 的「合併估計讓閘門安全」不通過，結果在 `docs/router.md` 11.1。

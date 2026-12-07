@@ -117,3 +117,39 @@ for trial in range(2000):
     worst7 = max(worst7, ratio / bound)
 
 print(f"OK  (定理 1 最大相對誤差 {worst:.1e}，2000 個兩卡型例子；600 個 1–4 卡型例子，一半含 0 容量；引理 R5 2000 個例子，最緊時比值/上界 = {worst7:.3f})")
+
+# 8. 三向分流（solve_admission）：負載 ≤ Λ* 時不退回、收下全部；超載時收下的量 = 各卡型用滿的上限，
+#    而且不會比 fair_admission 少；fair 的每類退回比例相同。
+from upper_bound import fair_admission, solve_admission  # noqa: E402
+
+rng = np.random.default_rng(8)
+for trial in range(300):
+    C = int(rng.integers(2, 6))
+    small = rng.uniform(0.5, 10, C)
+    big = small * rng.uniform(2, 5, C)
+    cap, n, p = np.array([small, big]), [int(rng.integers(1, 13)), int(rng.integers(1, 4))], rng.dirichlet(np.ones(C))
+    best = solve(cap, n, p)[0]
+    lam_under = 0.9 * best * p
+    x, rej = solve_admission(cap, n, lam_under)
+    assert np.allclose(rej, 0, atol=1e-6) and np.allclose(x.sum(axis=0), 1, atol=1e-6), (trial, rej)
+    lam_over = 1.5 * best * p
+    x, rej = solve_admission(cap, n, lam_over)
+    xf, rejf = fair_admission(cap, n, lam_over)
+    admitted, admitted_f = ((1 - rej) * lam_over).sum(), ((1 - rejf) * lam_over).sum()
+    assert admitted >= admitted_f * (1 - TOL) and np.allclose(rejf, rejf[0]), (trial, admitted, admitted_f)
+    for g in range(2):  # 不超過卡型的容量
+        assert (x[g] * lam_over / cap[g]).sum() <= n[g] * (1 + TOL), trial
+    assert np.allclose(x.sum(axis=0) + rej, 1, atol=1e-6)
+print("OK  (三向分流：300 個例子，負載 0.9Λ* 不退回、1.5Λ* 時收下的請求數 ≥ 平均退回，容量不超過)")
+
+# 9. docs/model.md 10.2：q(ρ) = cρ/(1−ρ) 時 q⁻¹(y) = y/(c+y)。速度比 k = s_5060/s_4090 固定，
+#    A(s) = q⁻¹(kD/s − 1) / q⁻¹(D/s − 1) 在 0 < s < D 上 ≥ 1、隨 s 遞增，s → 0 時 → 1。
+rng = np.random.default_rng(9)
+for trial in range(2000):
+    c, D, k = rng.uniform(0.1, 10), rng.uniform(0.05, 5), rng.uniform(1.01, 10)
+    s = np.sort(rng.uniform(1e-4, 1, 50)) * D * 0.999
+    qinv = lambda y: y / (c + y)  # noqa: E731
+    A = qinv(k * D / s - 1) / qinv(D / s - 1)
+    assert (A >= 1 - 1e-12).all() and (np.diff(A) >= -1e-9 * A[1:]).all(), (trial, c, D, k)
+    assert abs(qinv(k * D / (D * 1e-6) - 1) / qinv(D / (D * 1e-6) - 1) - 1) < 1e-3
+print("OK  (10.2 的 A(s)：2000 組 (c, D, k)，A ≥ 1、隨 s 遞增、s→0 時 → 1)")

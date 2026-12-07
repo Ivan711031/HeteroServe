@@ -6,11 +6,18 @@
 - x[g][in] = LP 的解：輸入長度 in 的請求送到卡型 g 的比例（lp 策略用）。
 - 也印出 Λ_RR、Λ_pool、Λ_P2C 上界、Λ*（都是 ν 上的穩定門檻，不是 SLO 下的容量）。
 
-這是 μ 還沒量之前的暫代：用 ν 而不是 SLO 容量 μ，所以 LP 的解只保證「不過載」，不保證 SLO。
+--nu 是 μ 還沒量之前的暫代：用 ν 而不是 SLO 容量 μ，所以 LP 的解只保證「不過載」，不保證 SLO。
+--capacity 用 profiling/capacity.py 量的 SLO 容量 C（HackMD 12/06 第 1.1 節），類別 = HackMD 的長度分桶（D20）：
+  - x = 不退回的 LP 解（HackMD「Static LP - Threshold Only」）；Λ_max = 它的最大總速率；
+  - order = 依比較優勢 r_i = C_4090,i / C_5060,i 由大到小排的分桶。兩種卡時最佳解是在這個順序上切一刀
+    （docs/model.md 附錄 A）；r 隨長度單調遞增時才等於 HackMD 說的「單一長度門檻」，plan 裡的 monotone 欄位記錄是否如此。
+  - 含退回的 LP（Threshold + Admission）跟速率有關，profiling/fleet.py 在跑的時候依 cap、n、p 現解。
 
 用法：
   python analysis/fleet_plan.py --nu results/profiling/<run>/nu_merged_both_gpus.txt --n rtx5060=2,rtx4090=1 \
       --out results/fleet/plan_2x5060_1x4090.json
+  python analysis/fleet_plan.py --capacity results/capacity/<5060>/capacity.json,results/capacity/<4090>/capacity.json \
+      --slo strict --n rtx5060=12,rtx4090=3 [--nu <nu_merged>] --out results/fleet/plan_strict_12x5060_3x4090.json
 """
 from __future__ import annotations
 
@@ -23,6 +30,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
+import estimate as E  # noqa: E402
 import upper_bound as U  # noqa: E402
 
 # Azure conv trace（docs/model.md 5.1）：輸入格點的比例，與各格點內輸出 64 / 256 / 1024 的比例
@@ -68,17 +76,79 @@ def build(nu, n: dict[str, int]) -> dict:
     )
 
 
+def build_from_capacity(files: list[str], slo: str, n: dict[str, int], allow_censored=False,
+                        nu_weights: dict[str, float] | None = None) -> dict:
+    """capacity.json（每種卡一個）→ plan。C 只是下界（censored）或沒收斂時拒絕，除非 allow_censored。
+    nu_weights：weighted 策略改用 ν 的速度比（docs/model.md 10.3 的 S3：不看 SLO 的速度加權當對照組）。"""
+    caps = {}
+    for f in files:
+        d = json.loads(Path(f).read_text())
+        caps[d["gpu"]] = d
+    types = [g for g in TYPES if n.get(g, 0) > 0 and g in caps] + \
+            [g for g in caps if g not in TYPES and n.get(g, 0) > 0]
+    missing = [g for g in n if n[g] > 0 and g not in caps]
+    if missing:
+        raise SystemExit(f"沒有這些卡型的 capacity.json：{missing}")
+    buckets = sorted(int(b) for b in caps[types[0]]["buckets"])
+    classes, p = [], []
+    for b in buckets:
+        cl = caps[types[0]]["buckets"][str(b)]["classes"]
+        tot = sum(w for _, _, w in cl)
+        p.append(tot)
+        classes += [[i, o, w] for i, o, w in cl]
+    total = sum(p)
+    p = np.array(p, float) / total
+    classes = [[i, o, round(w / total, 5)] for i, o, w in classes]
+    cap = np.zeros((len(types), len(buckets)))
+    for k, g in enumerate(types):
+        for j, b in enumerate(buckets):
+            c = caps[g]["buckets"][str(b)]["capacity"][slo]
+            if (c["censored"] or not c.get("converged", True)) and not allow_censored:
+                raise SystemExit(f"{g} 分桶 {b} 的 C 只是下界或沒收斂（{c}），要再補量")
+            cap[k, j] = c["C"] or 0.0
+    nn = [n[g] for g in types]
+    lam, x = U.solve(cap, nn, p)
+    w = 1.0 / U.per_replica_time(cap, p)
+    plan = dict(source=f"capacity:{slo}", n=dict(zip(types, nn)), classes=classes, in_grid=buckets,
+                p=[round(float(v), 5) for v in p],
+                cap={g: {str(b): float(cap[k, j]) for j, b in enumerate(buckets)} for k, g in enumerate(types)},
+                type_weight=nu_weights or {g: round(float(w[k]), 4) for k, g in enumerate(types)},
+                type_weight_source="nu" if nu_weights else f"capacity:{slo}",
+                x={g: {str(b): round(float(x[k, j]), 4) for j, b in enumerate(buckets)} for k, g in enumerate(types)},
+                bucket_upper=[next(hi for hi, rep in E.BUCKETS if rep == b) for b in buckets],
+                bounds=dict(rr=round(U.round_robin(cap, nn, p), 3), pool=round(U.pooled(cap, nn, p), 3),
+                            p2c=round(U.p2c_bound(cap, nn, p), 3), lp=round(float(lam), 3)))
+    if len(types) == 2:  # 比較優勢 r = C_大 / C_小；小卡 C = 0 時 r = ∞（docs/model.md 10.3 S1）
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r = np.where(cap[0] > 0, cap[1] / np.where(cap[0] > 0, cap[0], 1), np.inf)
+        plan["ratio"] = {str(b): (round(float(v), 3) if np.isfinite(v) else "inf") for b, v in zip(buckets, r)}
+        plan["order"] = [buckets[j] for j in np.argsort(-r, kind="stable")]
+        plan["monotone"] = bool(all(r[j + 1] >= 0.95 * r[j] for j in range(len(r) - 1)))  # S1 的容許 5%
+    return plan
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--nu", required=True)
+    ap.add_argument("--nu", help="ν（nu_merged）檔；跟 --capacity 一起給時只用來設定 weighted 的速度比")
+    ap.add_argument("--capacity", help="capacity.json，逗號分隔（每種卡一個）")
+    ap.add_argument("--slo", help="--capacity 時用哪個 SLO（capacity.py 的 --slo 名稱）")
+    ap.add_argument("--allow-censored", action="store_true")
     ap.add_argument("--n", required=True, help="例如 rtx5060=2,rtx4090=1")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     n = {k: int(v) for k, v in (s.split("=") for s in args.n.split(","))}
-    plan = build(read_nu(args.nu), n)
+    if not (args.nu or args.capacity):
+        ap.error("要給 --nu 或 --capacity")
+    if args.capacity:
+        if not args.slo:
+            ap.error("--capacity 需要 --slo")
+        nu_w = build(read_nu(args.nu), n)["type_weight"] if args.nu else None
+        plan = build_from_capacity(args.capacity.split(","), args.slo, n, args.allow_censored, nu_w)
+    else:
+        plan = build(read_nu(args.nu), n)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(plan, indent=2) + "\n")
-    print(json.dumps({k: plan[k] for k in ("type_weight", "x", "bounds")}, indent=1))
+    print(json.dumps({k: plan[k] for k in ("type_weight", "x", "bounds", "ratio", "order", "monotone") if k in plan}, indent=1))
 
 
 if __name__ == "__main__":

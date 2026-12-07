@@ -61,9 +61,10 @@ class MockLLM:
         loop = asyncio.get_running_loop()
         self.rep.advance(loop.time())
         k, w = next(self.ids), self._work(req)
+        at = len(self.rep.jobs) + 1  # 這筆進來時，這個 replica 上同時在跑的請求數（含自己）
         self.futs[k] = fut = loop.create_future()
         heapq.heappush(self.rep.jobs, (self.rep.V + w, k))
         self.rep.sum_finish += self.rep.V + w
         self._schedule(loop)
         await fut
-        return {"gpu": self.gpu, "replica": self.me}
+        return {"gpu": self.gpu, "replica": self.me, "inflight": at}

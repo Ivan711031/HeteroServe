@@ -8,7 +8,15 @@
 #     PLAN=results/fleet/plan_2x5060_1x4090.json scripts/fleet_compare.sh
 # 其他環境變數：
 #   RATES      逗號分隔（預設 12,18,24,30,36,42 req/s）
-#   POLICIES   逗號分隔（預設 rr,weighted,lp,p2c）；每個速率內的順序依速率輪換，避免固定先後
+#   LOADS      改用 LP 容量的比例給速率（HackMD 12/06 的負載掃描），例如 0.5,0.65,0.8,0.9,1,1.1,1.2,1.5：
+#              速率 = 比例 × plan 的 bounds.lp（Λ_max）；有設時蓋過 RATES
+#   SEEDS      每個 (策略, 速率) 跑幾次、各用不同種子（預設 1；docs/model.md 10.3 的 S3 用 3）
+#   POLICIES   逗號分隔（預設 rr,weighted,lp,p2c）；每個速率內的順序依速率輪換，避免固定先後。可用的名稱：
+#                rr、weighted、p2c、lp、lp_rr、lp_p2c（LP 選卡型、同卡型內 random / rr / p2c）、
+#                lp_admit、lp_admit_fair、lp_admit_tok（含退回的 LP，目標 = 請求數 / 每類同比例 / token 數）、
+#                hetero、hetero_nospill、hetero_nogate（第二階段，serving/policy.py；HETERO_ARGS 另外給參數，
+#                例如 "--deadline 0.5 --profile rtx5060=11300:62208,rtx4090=43000:446640"）
+#              lp_admit* 要用 analysis/fleet_plan.py --capacity 產生的 plan
 #   DURATION   每次送請求的秒數（預設 180）；GRACE 之後還沒完成的取消（預設 60）
 #   PAUSE      每次之間的間隔秒數（預設 15，讓上一次的請求清空）
 #   KEEP_VLLM=1  結束後保留 vLLM pod
@@ -75,18 +83,41 @@ done
 echo "== vLLM 都 Ready：${pods[*]}"
 
 # ---- 實驗指令：每個速率內，策略的順序依速率輪換 ----
+if [[ -n "${LOADS:-}" ]]; then
+  RATES=$(python3 -c 'import json,sys; lam=json.load(open(sys.argv[1]))["bounds"]["lp"]; print(",".join(f"{lam*float(x):.2f}" for x in sys.argv[2].split(",")))' "$PLAN" "$LOADS")
+  echo "LOADS=$LOADS → RATES=$RATES"
+fi
+SEEDS="${SEEDS:-1}"
+policy_args() {  # 名稱 → fleet.py 的參數
+  case "$1" in
+    rr|weighted|p2c|lp|lp_admit) echo "--policy $1" ;;
+    lp_rr|lp_p2c) echo "--policy lp --intra ${1#lp_}" ;;
+    lp_admit_fair) echo "--policy lp_admit --admit-weight fair" ;;
+    lp_admit_tok) echo "--policy lp_admit --admit-weight tokens" ;;
+    hetero) echo "--policy hetero ${HETERO_ARGS:-}" ;;
+    hetero_nospill) echo "--policy hetero --no-spill ${HETERO_ARGS:-}" ;;
+    hetero_nogate) echo "--policy hetero --no-gate ${HETERO_ARGS:-}" ;;
+    *) echo "不認得的策略 $1" >&2; return 1 ;;
+  esac
+}
 IFS=, read -ra R <<< "$RATES"
 IFS=, read -ra P <<< "$POLICIES"
+for pol in "${P[@]}"; do policy_args "$pol" >/dev/null || exit 1; done
 cmd=""
 for ri in "${!R[@]}"; do
-  for pj in "${!P[@]}"; do
-    pol=${P[$(( (pj + ri) % ${#P[@]} ))]}
-    r=${R[$ri]}
-    cmd+="python fleet.py ${backends[*]} --plan plan.json --policy $pol --rate $r --duration $DURATION --grace $GRACE --seed $ri --out /results/$RUN_ID/r${r}_${pol}.csv || exit \$?; sleep $PAUSE; "
+  for ((s = 0; s < SEEDS; s++)); do
+    for pj in "${!P[@]}"; do
+      pol=${P[$(( (pj + ri + s) % ${#P[@]} ))]}
+      r=${R[$ri]}
+      suffix=$([[ "$SEEDS" -gt 1 ]] && echo "_s$s" || true)
+      cmd+="python fleet.py ${backends[*]} --plan plan.json $(policy_args "$pol") --rate $r --duration $DURATION --grace $GRACE --seed $((ri * 100 + s)) --out /results/$RUN_ID/r${r}_${pol}${suffix}.csv || exit \$?; sleep $PAUSE; "
+    done
   done
 done
+[[ "$POLICIES" == *lp_admit* ]] && cmd="pip install --no-cache-dir -q --disable-pip-version-check numpy==2.5.5 scipy==1.18.1 || exit 95; $cmd"
 EXPERIMENT_JSON=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$cmd")
 kubectl -n $NS create configmap heteroserve-fleet-code --from-file=profiling/sweep.py --from-file=profiling/fleet.py \
+  --from-file=serving/policy.py --from-file=analysis/upper_bound.py \
   --from-file=plan.json="$PLAN" --dry-run=client -o yaml | kubectl apply -f - || exit 1
 NAME=$LG NODE=$LOADGEN_NODE RUN_ID=$RUN_ID EXPERIMENT_JSON=$EXPERIMENT_JSON \
   envsubst '${NAME} ${NODE} ${RUN_ID} ${EXPERIMENT_JSON}' < k8s/fleet/loadgen-host.yaml.tmpl > "$out/$LG.yaml"

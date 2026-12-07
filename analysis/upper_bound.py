@@ -112,3 +112,38 @@ def merge_classes(cap, p, group) -> tuple[np.ndarray, np.ndarray]:
     with np.errstate(divide="ignore"):
         cap_m = np.where(np.isinf(t), 0.0, p_m / t)
     return cap_m, p_m
+
+
+def solve_admission(cap, n, lam, weight=None) -> tuple[np.ndarray, np.ndarray]:
+    """HackMD 12/06 第 1.2 節（三向分流，含退回）：到達率 lam[c] 固定、可能超過容量時，
+    max Σ_c w_c Σ_g y[g,c]  s.t.  Σ_c y[g,c]/cap[g,c] ≤ N[g]，Σ_g y[g,c] ≤ lam[c]，y ≥ 0。
+    weight=None 是 HackMD 的目標（收下的請求數）；給每類的 token 數就是 token goodput。
+    回傳 (x, reject)：x[g,c] = 類別 c 送到卡 g 的比例，reject[c] = 退回的比例（x 的行和 + reject = 1）。"""
+    cap, n, lam = (np.asarray(a, float) for a in (cap, n, lam))
+    G, C = cap.shape
+    w = np.ones(C) if weight is None else np.asarray(weight, float)
+    obj = -np.tile(w, G)  # 變數 y[g,c]（列優先）
+    a_cap = np.zeros((G, G * C))
+    for g in range(G):
+        for c in range(C):
+            if cap[g, c] > 0:
+                a_cap[g, g * C + c] = 1.0 / cap[g, c]
+    a_dem = np.zeros((C, G * C))
+    for c in range(C):
+        a_dem[c, [g * C + c for g in range(G)]] = 1.0
+    bounds = [(0.0, None if cap[g, c] > 0 else 0.0) for g in range(G) for c in range(C)]
+    res = linprog(obj, A_ub=np.vstack([a_cap, a_dem]), b_ub=np.concatenate([n, lam]), bounds=bounds, method="highs")
+    if res.status != 0:
+        raise RuntimeError(res.message)
+    y = res.x.reshape(G, C)
+    x = np.divide(y, lam, out=np.zeros_like(y), where=lam > 0)
+    return x, np.where(lam > 0, np.clip(1.0 - x.sum(axis=0), 0.0, 1.0), 0.0)  # λ = 0 的類別不算退回
+
+
+def fair_admission(cap, n, lam) -> tuple[np.ndarray, np.ndarray]:
+    """每個類別退回一樣的比例（不犧牲長請求）：φ = min(1, Λ*/λ)，分流用 Λ* 的 LP 解。λ = Σ lam，p = lam/λ。"""
+    lam = np.asarray(lam, float)
+    total = lam.sum()
+    best, x = solve(cap, n, lam / total)
+    phi = min(1.0, best / total)
+    return phi * x, np.full(lam.shape, 1.0 - phi)

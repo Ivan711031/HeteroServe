@@ -15,6 +15,10 @@
 #     TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=loadgen TRACE=data/AzureLLMInferenceTrace_conv.csv \
 #       LOADGEN_ARGS="--trace /data/AzureLLMInferenceTrace_conv.csv --speed 0.5 --duration 600" \
 #       scripts/profile_incluster.sh
+#   SLO 容量 C（profiling/capacity.py，HackMD 12/06 第 1.1 節；trace 一樣放進 ConfigMap）：
+#     TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=capacity TRACE=data/AzureLLMInferenceTrace_conv.csv \
+#       CAPACITY_ARGS="--start 256=4,768=2,1536=1,3072=0.5" scripts/profile_incluster.sh
+#     （預設 --slo strict=0.5,0.05 --slo relaxed=1.5,0.1 --duration 300；負載 pod 另外裝 numpy、scipy）
 #
 # 其他環境變數：
 #   LOADGEN_NODE  放負載 pod 的節點（預設 = 被測 pod 所在的節點）。2026-11-24 實測：同節點 pod 互連正常，
@@ -44,7 +48,9 @@ case "$MODE" in
   sweep)   EXPERIMENT="python sweep.py --url $URL --gpu $GPU $SWEEP_ARGS --out /results/$RUN_ID/profile_$GPU.csv" ;;
   loadgen) : "${LOADGEN_ARGS:?MODE=loadgen 要設定 LOADGEN_ARGS，例如 --trace /data/X.csv --speed 0.5 --duration 600}"
            EXPERIMENT="python loadgen.py --url $URL --gpu $GPU $LOADGEN_ARGS --out /results/$RUN_ID/loadgen_$GPU.csv" ;;
-  *) echo "MODE 要是 sweep 或 loadgen" >&2; exit 1 ;;
+  capacity) : "${TRACE:?MODE=capacity 要設定 TRACE（例如 data/AzureLLMInferenceTrace_conv.csv）}"
+           EXPERIMENT="pip install --no-cache-dir -q --disable-pip-version-check numpy==2.5.5 scipy==1.18.1 && python capacity.py --url $URL --gpu $GPU --trace /data/$(basename "$TRACE") --slo strict=0.5,0.05 --slo relaxed=1.5,0.1 --duration 300 ${CAPACITY_ARGS:-} --out /results/$RUN_ID" ;;
+  *) echo "MODE 要是 sweep、loadgen 或 capacity" >&2; exit 1 ;;
 esac
 
 TRACE_CM=heteroserve-trace-none
@@ -125,7 +131,8 @@ trap cleanup EXIT
 
 echo "== ConfigMap / Service / label"
 kubectl -n $NS create configmap heteroserve-code \
-  --from-file=profiling/sweep.py --from-file=profiling/loadgen.py \
+  --from-file=profiling/sweep.py --from-file=profiling/loadgen.py --from-file=profiling/capacity.py \
+  --from-file=analysis/estimate.py --from-file=analysis/kv_capacity.py --from-file=analysis/upper_bound.py \
   --dry-run=client -o yaml | kubectl apply -f - || exit 1
 if [[ -n "$TRACE" ]]; then
   kubectl -n $NS create configmap "$TRACE_CM" --from-file="$TRACE" --dry-run=client -o yaml | kubectl apply -f - || exit 1

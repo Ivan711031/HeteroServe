@@ -4,6 +4,9 @@
 比較路由策略，並比較 HAMi GPU 切片（把 4090 切成接近 5060 大小的 vGPU）與實體異質卡。
 計畫書見 [docs/proposal.md](docs/proposal.md)。
 
+- **現況（HackMD 12/06 計畫逐項對照）**：[docs/status.md](docs/status.md)
+- **English overview**（architecture, findings, method）：[docs/overview.md](docs/overview.md)
+
 > **以 HackMD 為準**：專題的問題與目標以 [vincentCH 的 HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）為正確定義。
 > 跟它衝突的內容（例如 `docs/model_v2_nu.md`、`docs/router.md` 以飽和吞吐量 ν 為主線）以 HackMD 為準，對照見 [research/notes_1124_response.md](research/notes_1124_response.md)。
 
@@ -28,17 +31,26 @@ scripts/smoke_check.sh        驗證一個 pod：顯存、vLLM 版本、API、me
 scripts/check_no_cluster_info.sh  commit 前檢查結果檔裡有沒有 IP、節點名稱、token
 profiling/sweep.py            第 2 步：TTFT / TPOT 掃描（closed-loop），輸出 CSV
 profiling/loadgen.py          開迴路負載產生器：Azure trace 重播 / Poisson（量 SLO 容量、比較路由器）
+profiling/capacity.py         HackMD 1.1：每種卡、每個長度分桶在 SLO 下的最大到達率 C（scripts/profile_incluster.sh MODE=capacity）
+profiling/fleet.py            多卡分流比較（負載產生器兼路由器）：rr、weighted、p2c、lp、lp_admit、hetero
 profiling/test_*.py           上面兩支的自我檢查（假 vLLM server，不需要 GPU）
 scripts/fetch_azure_trace.sh  下載 Azure LLM inference trace 2023 並檢查 sha256
 analysis/kv_capacity.py       選模型用：估算各候選模型在 5060 / 4090 上剩多少 KV（估算，不是量測）
 analysis/upper_bound.py       三個參考速率 Λ_RR ≤ Λ_pool ≤ Λ_thr、分配 LP、類別合併（docs/model.md 第 5 節；推導在 docs/model_v2_nu.md）
-analysis/estimate.py          由量測估計 ν̂、μ̂、最大穩定速率，以及 P1–P8 的判定（資料出現前寫定）
+analysis/estimate.py          由量測估計 ν̂、μ̂、C（D18–D20）、最大穩定速率，以及 P1–P8 的判定（資料出現前寫定）
+analysis/fleet_plan.py        由 ν 或 C 解 LP，產生分流計畫（plan JSON）
+analysis/fleet_report.py      多卡結果：達成率、goodput、token goodput、每分桶 p95（--hackmd）
+analysis/test_capacity.py     第一階段工具的檢查（D18–D20、退回、plan、超載時 hetero 不漏請求）
+analysis/multirouter_sim.py   多個路由器時 in-flight 估計與閘門的模擬（docs/router.md 第 11 節）
 docs/model.md                 v3：依 HackMD 的問題、SLO 下的 LP 模型、預測 Q1–Q4
 docs/model_v2_nu.md           v2（已取代）：以飽和吞吐量 ν 為主線的推導與事先寫定的預測 P1–P8（第 7 節是 HAMi 切片）
 docs/slo_proposal.md          SLO 門檻提案（T_TTFT、T_TPOT、α），待團隊決定
 docs/router.md                異質感知路由器（SB）與過時狀態：模型、定理、預測
 analysis/routesim.py          路由的離散事件模擬器（docs/router.md 的模型；test_routesim.py 檢查）
-serving/hetero_router.py      SB 路由器：Ray Serve 2.60 自訂 RequestRouter
+serving/policy.py             第二階段的路由策略（HackMD 2.1 / 2.2 / 2.4）：fleet.py 與 hetero_router.py 共用
+serving/hetero_router.py      Ray Serve 2.60 自訂 RequestRouter：SB 路由器，給 profiles 時改用 policy.py
+serving/fake_vllm.py          本機 vLLM 模擬器（continuous batching、KV、搶佔）：送上叢集前檢查工具，結果不是數據
+scripts/emu_fleet.sh          在模擬器上跑 fleet.py（2 × 5060 + 1 × 4090），結果放 results/emulator/
 serving/mock_llm.py           假的 LLM deployment，在本機（不用 GPU）測路由器（跟模擬器同一個 processor sharing）
 serving/stale_exp.py          多個路由器、過時快取：模擬器 vs 真實 Ray Serve（docs/router.md 第 9 節）
 research/directions.md        加深專案的方向（分散式系統的角度）與前作比較
@@ -204,6 +216,10 @@ python scripts/validate_manifests.py       # 不連叢集先檢查 YAML
 uv pip install --python .venv/bin/python "ray[serve]==2.60.0"
 python analysis/test_routesim.py        # 模擬器：各路由器的穩定門檻跟理論一致（約 6 秒）
 python serving/test_hetero_router.py    # 本機 Ray Serve + 假 replica：SB 路由器的端對端檢查（約 25 秒）
+python serving/test_policy.py           # 第二階段的策略：溢流、token 級 P2C、閘門、快照合併、分桶（< 1 秒）
+python serving/test_fake_vllm.py        # vLLM 模擬器：延遲跟參數一致、搶佔後 token 不重複（約 1 秒）
+python analysis/test_capacity.py        # 第一階段工具 + 超載時 hetero 不漏請求（約 10 秒）
+python analysis/multirouter_sim.py      # 多路由器的模擬，docs/router.md 11.1 的表（約 20 秒）
 
 # sweep 的 ν̂ → 分流設定（卡型名要等於 replica 回報的 "gpu"）；同時印出 Λ_thr、Λ_pool、Λ_P2C 與 R-P1 能不能區分
 python analysis/estimate.py fractions --sweep 5060=results/profile_rtx5060.csv 4090=results/profile_rtx4090.csv \
