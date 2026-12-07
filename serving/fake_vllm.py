@@ -10,7 +10,8 @@
   - 預算 max_num_batched_tokens：先給每個在 decode 的請求 1 個 token，剩下的依 FCFS 給 prefill（chunked prefill）。
   - 新請求要等 KV 夠放下這一步的 prefill chunk、而且 running < max_num_seqs 才進場。
   - decode 要新的 KV block 但沒有空位時，搶佔最晚進場的請求（recompute：回到 waiting 最前面、從頭 prefill）。
-  - 一步的時間 = step_base + prefill_token × prefill_tokens + decode_seq × decode_seqs（秒），除以 speed。
+  - 一步的時間 = step_base + prefill_token × prefill_tokens + decode_seq × decode_seqs + kv_read × decode 的 context 總長（秒），
+    除以 speed。analysis/twin.py 用同一個 Engine 在虛擬時間跑，參數由量測校準（docs/twin.md）。
   - prefill 做完的那一步吐出第一個 token，之後每步一個。
 預設參數大致照 5060 的 c=1 量測（TTFT 21 ms@128 → 272 ms@3072、TPOT ≈ 9.5 ms，docs/research_log.md），
 4090 用 --speed 3.7、--kv-tokens 595520。
@@ -53,52 +54,97 @@ class Engine:
         self.wake = asyncio.Event()
         self.next_id = 0
 
+    def blk(self, n: int) -> int:
+        return -(-n // self.a.block_size)
+
     def used_blocks(self, grant: dict | None = None) -> int:
-        bs, g = self.a.block_size, grant or {}
-        return sum(-(-(s.kv + g.get(s.rid, 0)) // bs) for s in self.running)
+        g = grant or {}
+        return sum(self.blk(s.kv + g.get(s.rid, 0)) for s in self.running)
 
     def preempt(self, s: Seq):
-        self.running.remove(s)
+        if self.running[-1] is s:
+            self.running.pop()
+        else:
+            self.running.remove(s)
         s.need, s.done, s.kv = s.prompt + s.out, 0, 0
         self.waiting.appendleft(s)
         self.preemptions += 1
 
     def step_plan(self) -> dict[int, int]:
-        """這一步每個請求拿到幾個 token；會改 waiting/running（進場、搶佔）。"""
-        a, budget, grant = self.a, self.a.max_num_batched_tokens, {}
+        """這一步每個請求拿到幾個 token；會改 waiting/running（進場、搶佔）。
+        KV block 數用增量算（O(running)），跟逐次重算 used_blocks 的結果一樣（serving/test_fake_vllm.py 對照舊版）。"""
+        a, budget, grant, blk = self.a, self.a.max_num_batched_tokens, {}, self.blk
+        used = sum(blk(s.kv) for s in self.running)
+        gone = set()
         for s in list(self.running):  # decode：每個 1 token；KV 不夠就從最晚進場的開始搶佔
-            if s not in self.running or s.done < s.need or budget == 0:
+            if s.rid in gone or s.done < s.need or budget == 0:
                 continue
             grant[s.rid] = 1
-            while self.used_blocks(grant) > self.blocks:
+            used += blk(s.kv + 1) - blk(s.kv)
+            while used > self.blocks:
                 v = self.running[-1]
-                grant.pop(v.rid, None)
+                used -= blk(v.kv + grant.pop(v.rid, 0))
                 self.preempt(v)
+                gone.add(v.rid)
                 if v is s:
                     break
-            if s in self.running:
+            if s.rid not in gone:
                 budget -= 1
         for s in self.running:  # 進行中的 prefill（chunked）
             if s.done < s.need and budget > 0:
-                grant[s.rid] = k = min(budget, s.need - s.done)
-                if self.used_blocks(grant) <= self.blocks:
-                    budget -= k
-                else:
-                    del grant[s.rid]
+                k = min(budget, s.need - s.done)
+                d = blk(s.kv + k) - blk(s.kv)
+                if used + d <= self.blocks:
+                    grant[s.rid], used, budget = k, used + d, budget - k
         while self.waiting and budget > 0 and len(self.running) < a.max_num_seqs:  # 新請求進場（FCFS）
             s = self.waiting[0]
-            self.running.append(s)
-            grant[s.rid] = k = min(budget, s.need - s.done)
-            if self.used_blocks(grant) > self.blocks:
-                self.running.pop()
-                del grant[s.rid]
+            k = min(budget, s.need - s.done)
+            d = blk(s.kv + k) - blk(s.kv)
+            if used + d > self.blocks:
                 break
-            self.waiting.popleft()
-            budget -= k
+            self.running.append(self.waiting.popleft())
+            grant[s.rid], used, budget = k, used + d, budget - k
         return grant
 
-    async def loop(self):
+    def features(self, grant: dict[int, int]) -> tuple[int, int, int, int]:
+        """一步的 (1, prefill token 數 P, decode 請求數 D, decode 請求的 context 總長 K)；docs/twin.md 第 1 節。"""
+        n_pre = n_dec = kv_dec = 0
+        for s in self.running:
+            k = grant.get(s.rid)
+            if k is None:
+                continue
+            if s.done < s.need:
+                n_pre += k
+            else:
+                n_dec += 1
+                kv_dec += s.kv
+        return 1, n_pre, n_dec, kv_dec
+
+    def step_time(self, f) -> float:
         a = self.a
+        return (a.step_base + a.prefill_token * f[1] + a.decode_seq * f[2] + a.kv_read * f[3]) / a.speed
+
+    def apply(self, grant: dict[int, int]) -> list[tuple[Seq, bool]]:
+        """一步做完：更新 KV 與進度；回傳這一步吐出 token 的 (請求, 是否結束)。這一步裡被移除（斷線）的跳過。"""
+        live = {s.rid: s for s in self.running}
+        out = []
+        for rid, k in grant.items():
+            s = live.get(rid)
+            if s is None:
+                continue
+            s.kv += k
+            if s.done < s.need:
+                s.done += k
+                if s.done < s.need:
+                    continue  # prefill 還沒做完，不吐 token
+            s.out += 1  # prefill 做完的那一步、或 decode 的一步，吐一個 token
+            fin = s.out >= s.max_tokens
+            if fin:
+                self.running.remove(s)
+            out.append((s, fin))
+        return out
+
+    async def loop(self):
         while True:
             if not self.running and not self.waiting:
                 self.wake.clear()
@@ -107,23 +153,10 @@ class Engine:
             if not grant:  # 沒有人能動（KV 全被進行中的 prefill 佔住）：讓出一下
                 await asyncio.sleep(0.001)
                 continue
-            by_id = {s.rid: s for s in self.running}
-            n_pre = sum(k for rid, k in grant.items() if by_id[rid].done < by_id[rid].need)
-            n_dec = len(grant) - sum(1 for rid in grant if by_id[rid].done < by_id[rid].need)
-            await asyncio.sleep((a.step_base + a.prefill_token * n_pre + a.decode_seq * n_dec) / a.speed)
-            for rid, k in grant.items():
-                s = by_id[rid]
-                if s not in self.running:  # 這一步裡斷線的
-                    continue
-                s.kv += k
-                if s.done < s.need:
-                    s.done += k
-                    if s.done < s.need:
-                        continue  # prefill 還沒做完，不吐 token
-                s.out += 1  # prefill 做完的那一步、或 decode 的一步，吐一個 token
+            await asyncio.sleep(self.step_time(self.features(grant)))
+            for s, fin in self.apply(grant):
                 s.q.put_nowait(s.out)
-                if s.out >= s.max_tokens:
-                    self.running.remove(s)
+                if fin:
                     s.q.put_nowait(None)
 
     def submit(self, prompt: int, max_tokens: int) -> Seq:
@@ -206,6 +239,7 @@ def parser():
     ap.add_argument("--step-base", type=float, default=0.009, help="一步的固定時間（秒）")
     ap.add_argument("--prefill-token", type=float, default=0.000085, help="每個 prefill token 的時間（秒）")
     ap.add_argument("--decode-seq", type=float, default=0.00003, help="每個 decode 請求的時間（秒）")
+    ap.add_argument("--kv-read", type=float, default=0.0, help="decode 時每個 context token 的時間（秒；讀 KV）")
     return ap
 
 

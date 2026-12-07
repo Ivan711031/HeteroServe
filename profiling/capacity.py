@@ -28,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parents[1] / "analysis"))
 import loadgen  # noqa: E402
-from estimate import (bucket_classes, capacity_from, load_meta, load_rows, next_rate, slo_p95,  # noqa: E402
+from estimate import (bucket_classes, capacity_from, load_meta, load_rows, next_rate_slo, slo_p95,  # noqa: E402
                       validity)
 from sweep import utc_now  # noqa: E402
 
@@ -129,13 +129,8 @@ async def main(argv=None):
             n_new = 0
             while True:
                 passed = {r: x["slo"][name]["passed"] for r, x in runs.items() if x["valid"]}
-                rate = start[b] if not passed else next_rate(passed, floor)
-                if n_new >= 12:  # 每個 SLO 最多再量 12 個速率
-                    rate = None
+                rate = next_rate_slo(passed, start[b], floor, n_new)  # 每個 SLO 最多再量 12 個速率
                 if rate is None:
-                    break
-                rate = round(rate, 4)
-                if rate in runs:  # 四捨五入後撞到量過的速率：已經收斂到格點精度
                     break
                 runs[rate] = x = await measure(args, b, classes, rate)
                 n_new += 1

@@ -549,3 +549,31 @@ LP 30、weighted 18、P2C 18、RR 12；Relaxed 下 LP、weighted、P2C 都 36。
 沒處理的 NIT：溢流的目標池沒有遲滯（可能在 lo 附近來回）；`ttft_est` 也算進正在 decode 的請求的輸入（高估，偏保守）。
 
 **多路由器模擬（`analysis/multirouter_sim.py`，用的就是 `serving/policy.py`）**：R-P5.2 通過、R-P5.1 的「合併估計讓閘門安全」不通過，結果在 `docs/router.md` 11.1。
+
+## 2026-12-08 校準過的 vLLM 步進模型（twin）：量 $C$ 之前先預測（`docs/twin.md`）
+
+**Phase 0**：多路由器租約（demarcation protocol / escrow 那一類）先不做：只有在路由器之間 RTT 很大（WireGuard 135 ms）而且 ingress replica 不只一個時才需要；
+Ray 2.60 的實驗性 `CapacityQueue` 是集中式、計數的版本，hostNetwork 下每次 0.2 ms，夠用。改做「量 $C$ 之前先預測」：
+前作 Vidur（arXiv 2405.05465）要 operator 級的 GPU profiling；我們只有黑盒的 client 端掃描。
+
+**Phase 1**（`docs/twin.md` 第 0–3 節，校準前寫定）：5 個參數的步進時間 + `fake_vllm.Engine` 的排程；固定點線性化 + NNLS 校準；T1–T4 的判準。
+
+**Phase 2（程式）**：`fake_vllm.Engine.step_plan` 改成增量計算 KV block（原本每給一個 token 就重算一次，O(n²)），
+跟舊版在隨機負載下逐步比對（40 × 400 步、搶佔 > 100 次）完全一樣；`twin.py selfcheck`：每筆 TTFT、TPOT 都等於 $\theta\cdot\Delta G+o$，c=1 跟手算一樣。
+
+**結果與審查**（`docs/twin.md` 第 4–5 節）：
+- v1（閉迴路校準）：T2、T3 照原判準通過。
+- 獨立審查：2 個 WRONG、9 個 GAP。
+  - 最重要的是 T2 有一部分不是留出、T3 沒有區分力而且停在門檻邊緣。
+  - 另外抓到 `capacity.py` 的程式錯誤：「每個 SLO 12 次」被算成兩個 SLO 合計，Relaxed 會停在半路。叢集量測前修好，並加了測試。
+- 第一個修訂（照實測送出時間的 open-loop 校準）失敗：飽和點臨界負載，迭代來回。已刪除。
+- 第二個修訂（閉迴路 + 兩條排除規則，寫定後才跑）→ v2。依事先寫定的規則（只看開發資料）選 v2。
+  - v2 T2 通過：外插的 TTFT 比飽和基準好，×1.21 vs ×2.60。
+  - **v2 T3 不通過**：5/8、7/8；錯的是 weighted@12 的 2048 分桶，0.509 vs 0.5。±3% 就翻轉。
+- 結論：twin 的 p95 大致準到 20%，但不能判斷離門檻 10% 內的格子。
+- T4 用 v2 的預測公布（全部收斂），加了 0.7·ν̂ 的對照。
+- twin 預測 S1 的單調性會失敗（5060 的 B1、B2 在 Strict 下 TPOT 先超標）；S1b、S2 成立。
+
+**流程上的教訓**：
+- T3 的判準寫在「判定」層級，大多數格子離門檻很遠，誰都判得對。下次用連續誤差，或只算門檻附近的格子。
+- 「排除規則」第一版沒先對開發資料看選到哪些點，就寫進文件。這次在擬合前發現並修正，沒有影響結果；以後先看再寫定。

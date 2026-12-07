@@ -343,6 +343,19 @@ def next_rate(passed: dict[float, bool], floor: float = 0.0, tol=1.05, up=1.5, m
     return None if first_fail / lo <= tol else math.sqrt(lo * first_fail)
 
 
+def next_rate_slo(passed: dict[float, bool], start: float, floor: float, n_new: int, cap: int = 12) -> float | None:
+    """capacity.py 的一步：這個 SLO 下一個要量的速率（四捨五入到 4 位）；None = 停。
+    passed 含其他 SLO 量過的速率（共用量測）；上限是「這個 SLO 新量的」最多 cap 次（D19），
+    不是全部的量測數（2026-12-08 審查：原本 next_rate 的 max_runs 把兩個 SLO 的量測加在一起算）。"""
+    if n_new >= cap:
+        return None
+    rate = start if not passed else next_rate(passed, floor, max_runs=math.inf)
+    if rate is None:
+        return None
+    rate = round(rate, 4)
+    return None if rate in passed else rate  # 四捨五入後撞到量過的速率：已經收斂到格點精度
+
+
 def capacity_from(passed: dict[float, bool], floor: float = 0.0, tol=1.05, up=1.5) -> dict:
     """D19：C = 第一個不合格速率的前一個合格速率（D2）；最低（已到 floor）就不合格時 C = 0。
     non_monotone = 更高的速率又合格了；converged = 找到夾住 C 的兩格且 hi/lo ≤ tol，或 C = 0。"""

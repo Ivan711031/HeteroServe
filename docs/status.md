@@ -7,7 +7,7 @@
 
 | HackMD | 狀態 | 在哪裡 / 怎麼跑 |
 |---|---|---|
-| 1.1 單卡在 SLO 下的容量 $C_{g,i}$（B1–B4、Strict / Relaxed） | 🟡 | `profiling/capacity.py`：往上找到不合格、再補到 5% 以內；兩個 SLO 共用同一批量測；p95 附信賴區間；積壓變大也算不合格（`analysis/estimate.py` D18–D20）。叢集上：`MODE=capacity scripts/profile_incluster.sh`（指令見下）。本機模擬器上收斂正確。 |
+| 1.1 單卡在 SLO 下的容量 $C_{g,i}$（B1–B4、Strict / Relaxed） | 🟡 | `profiling/capacity.py`：往上找到不合格、再補到 5% 以內；兩個 SLO 共用同一批量測；p95 附信賴區間；積壓變大也算不合格（`analysis/estimate.py` D18–D20）。叢集上：`MODE=capacity scripts/profile_incluster.sh`（指令見下）。本機模擬器上收斂正確。**量之前已公布預測**：用 11/24 掃描校準的 vLLM 步進模型（`docs/twin.md` 第 5 節）；回放 12/03 的真實多卡結果，每個分桶的 p95 誤差中位數約 1.2 倍，但離 SLO 門檻 10% 內的判定不可靠。 |
 | 1.1 的前置：吞吐量 ν | ✅ | 兩種卡、15 類都量到飽和（`results/profiling/20261125t12*`）。4090 / 5060 = 3.4–4.1 倍，**不**隨長度變大。 |
 | 1.2 LP（不退回） | ✅ | `analysis/upper_bound.solve`；`analysis/fleet_plan.py --capacity ... --slo strict` 由 $C$ 產生分流計畫，並記錄比較優勢的順序、是不是單一長度門檻。 |
 | 1.2 LP（含退回，三向分流） | ✅ | `upper_bound.solve_admission`（HackMD 的目標：收下的請求數；或 token 數）與 `fair_admission`（每類退回同樣比例，不犧牲長請求）。HackMD 對退回有疑問，所以兩種都做成選項。 |
@@ -57,11 +57,11 @@ Strict 下 weighted 在 24 req/s 不合格，只因為 3072 分桶的 **TTFT p95
 ## 下一步要在叢集上跑的指令（Ivan）
 
 ```bash
-# 1.1：每種卡一個 vLLM pod（同 smoke），負載 pod 同節點；兩種卡可以同時跑。每個分桶約 8–12 個速率 × 5 分鐘。
+# 1.1：每種卡一個 vLLM pod（同 smoke），負載 pod 同節點；兩種卡可以同時跑。twin 估計 5060 約 43 次、4090 約 39 次量測（每次約 5.5 分鐘），約 4 小時。
 TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=capacity TRACE=data/AzureLLMInferenceTrace_conv.csv \
-  CAPACITY_ARGS="--start 256=4,768=2,1536=1.5,3072=0.5" scripts/profile_incluster.sh
+  CAPACITY_ARGS="--start 256=16,768=5.5,1536=2.2,3072=0.32" scripts/profile_incluster.sh
 TARGET=vllm-smoke-4090 GPU=rtx4090 MODE=capacity TRACE=data/AzureLLMInferenceTrace_conv.csv \
-  CAPACITY_ARGS="--start 256=12,768=6,1536=4,3072=2" scripts/profile_incluster.sh
+  CAPACITY_ARGS="--start 256=78,768=23,1536=11,3072=6.9" scripts/profile_incluster.sh
 # 1.2：由 C 解 LP（每種卡數配置一個 plan）
 #     （--nu：weighted 用 ν 的速度比，S3 的對照組；每種卡數配置一個 plan：12/3、12/1、6/3、4/1）
 python analysis/fleet_plan.py --capacity results/profiling/<5060>/capacity.json,results/profiling/<4090>/capacity.json \
@@ -77,4 +77,5 @@ PLAN=... LOADS=0.5,0.65,0.8,0.9,1,1.1,1.2,1.5 POLICIES=rr,p2c,lp_admit,lp_admit_
 python analysis/fleet_report.py results/fleet/<run> --hackmd 0.5,0.05
 ```
 
-`--start` 是起始速率的猜測（ν 的約三成）；猜低只是多量幾格，猜高時會自動往下補。
+`--start` 是 0.7 × twin（v1）預測的 Strict $C$（`docs/twin.md` 第 5 節）；猜錯只是多量幾格，猜高時會自動往下補。
+量完後跟 twin 的預測比（T4，判準在 `docs/twin.md` 第 3 節）：`results/twin/capacity.json`。

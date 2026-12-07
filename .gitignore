@@ -12,6 +12,9 @@ results/*
 # 本機假 replica 的路由實驗（docs/router.md 第 9 節），結果小，進版控；log 不進
 !results/routing_mock/
 results/routing_mock/*.log
+# twin（docs/twin.md）：參數與公布的 C 預測進版控；回放的 CSV 可以用 analysis/twin.py replay 重產，不進
+!results/twin/
+results/twin/replay_*/
 # 機密
 *.pem
 .env

@@ -50,6 +50,19 @@ for truth, start in ((7.3, 2.0), (7.3, 50.0), (0.03, 2.0), (1e9, 1.0)):
     else:
         assert c["converged"] and c["C"] <= truth < c["first_fail"] and c["first_fail"] / c["C"] <= 1.05, c
 
+# 2b：兩個 SLO 共用量測時，第二個 SLO 一樣有 12 次可以用（審查 G8：原本合計 12 次，Relaxed 會停在半路）
+truth = {"strict": 0.45, "relaxed": 2.0}
+runs = {}
+for name in truth:
+    n_new = 0
+    while (r := E.next_rate_slo({k: v[name] for k, v in runs.items()}, 0.32, floor, n_new)) is not None:
+        runs[r] = {n: r <= t for n, t in truth.items()}
+        n_new += 1
+for name, t in truth.items():
+    c = E.capacity_from({k: v[name] for k, v in runs.items()}, floor)
+    assert c["converged"] and c["C"] <= t < c["first_fail"], (name, c, len(runs))
+assert len(runs) > 12, len(runs)
+
 # 3
 x, rej = U.solve_admission([[1.0, 2.0], [4.0, 8.0]], [1, 1], [10.0, 0.0])
 assert rej[1] == 0.0 and rej[0] > 0, rej

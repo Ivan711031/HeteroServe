@@ -42,6 +42,7 @@ analysis/fleet_plan.py        由 ν 或 C 解 LP，產生分流計畫（plan JS
 analysis/fleet_report.py      多卡結果：達成率、goodput、token goodput、每分桶 p95（--hackmd）
 analysis/test_capacity.py     第一階段工具的檢查（D18–D20、退回、plan、超載時 hetero 不漏請求）
 analysis/multirouter_sim.py   多個路由器時 in-flight 估計與閘門的模擬（docs/router.md 第 11 節）
+analysis/twin.py              校準過的 vLLM 步進模型：在量 C 之前預測 SLO 容量、回放真實多卡結果（docs/twin.md）
 docs/model.md                 v3：依 HackMD 的問題、SLO 下的 LP 模型、預測 Q1–Q4
 docs/model_v2_nu.md           v2（已取代）：以飽和吞吐量 ν 為主線的推導與事先寫定的預測 P1–P8（第 7 節是 HAMi 切片）
 docs/slo_proposal.md          SLO 門檻提案（T_TTFT、T_TPOT、α），待團隊決定
@@ -49,7 +50,7 @@ docs/router.md                異質感知路由器（SB）與過時狀態：模
 analysis/routesim.py          路由的離散事件模擬器（docs/router.md 的模型；test_routesim.py 檢查）
 serving/policy.py             第二階段的路由策略（HackMD 2.1 / 2.2 / 2.4）：fleet.py 與 hetero_router.py 共用
 serving/hetero_router.py      Ray Serve 2.60 自訂 RequestRouter：SB 路由器，給 profiles 時改用 policy.py
-serving/fake_vllm.py          本機 vLLM 模擬器（continuous batching、KV、搶佔）：送上叢集前檢查工具，結果不是數據
+serving/fake_vllm.py          本機 vLLM 模擬器（continuous batching、KV、搶佔）：送上叢集前檢查工具，結果不是數據；twin 用同一個 Engine
 scripts/emu_fleet.sh          在模擬器上跑 fleet.py（2 × 5060 + 1 × 4090），結果放 results/emulator/
 serving/mock_llm.py           假的 LLM deployment，在本機（不用 GPU）測路由器（跟模擬器同一個 processor sharing）
 serving/stale_exp.py          多個路由器、過時快取：模擬器 vs 真實 Ray Serve（docs/router.md 第 9 節）
@@ -217,7 +218,10 @@ uv pip install --python .venv/bin/python "ray[serve]==2.60.0"
 python analysis/test_routesim.py        # 模擬器：各路由器的穩定門檻跟理論一致（約 6 秒）
 python serving/test_hetero_router.py    # 本機 Ray Serve + 假 replica：SB 路由器的端對端檢查（約 25 秒）
 python serving/test_policy.py           # 第二階段的策略：溢流、token 級 P2C、閘門、快照合併、分桶（< 1 秒）
-python serving/test_fake_vllm.py        # vLLM 模擬器：延遲跟參數一致、搶佔後 token 不重複（約 1 秒）
+python serving/test_fake_vllm.py        # vLLM 模擬器：新舊排程逐步一樣、延遲跟參數一致、搶佔後 token 不重複（約 2 秒）
+python analysis/twin.py selfcheck       # twin：每筆 TTFT/TPOT = θ·ΔG + o、c=1 跟手算一樣（約 1 秒）
+python analysis/twin.py calibrate && python analysis/twin.py heldout && python analysis/twin.py replay \
+  && python analysis/twin.py capacity   # docs/twin.md 的 T1–T4（共約 3 分鐘，8 核）
 python analysis/test_capacity.py        # 第一階段工具 + 超載時 hetero 不漏請求（約 10 秒）
 python analysis/multirouter_sim.py      # 多路由器的模擬，docs/router.md 11.1 的表（約 20 秒）
 
