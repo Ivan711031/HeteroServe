@@ -1,117 +1,117 @@
-<!-- 來源：https://hackmd.io/@vincentCH/rkkw56bpfe（2026-11-25 再擷取，內容未修改；新增 11/24 筆記與 FlexLLM。2026-11-22 的版本見 git 歷史）。survey 的評估見 survey_vincentCH_review.md，11/24 筆記的回應見 notes_1124_response.md -->
+<!-- Source: https://hackmd.io/@vincentCH/rkkw56bpfe (re-captured 2026-11-25, content not modified; adds the 11/24 notes and FlexLLM. For the 2026-11-22 version see the git history). For the evaluation of the survey see survey_vincentCH_review.md; for the response to the 11/24 notes see notes_1124_response.md -->
 
-# 虛擬化專題
-
-
-## 11/24 筆記
-### 動機/目標
-* 在「硬體規格高度不對稱（12 張 8GB 小卡 + 3 張 24GB 大卡）」下，直接套用現有的同質調度器會引發什麼具體災難？
-* 考量到兩代顯卡在不同推論階段的結構性落差，這個專題真正要解決的核心痛點是什麼
-    * 主要是關注 TTFT、TOPT、tail latency... 這些指標
-* 希望透過什麼層面的機制設計？
-    * 獲取 GPU 的各項即時參數，然後依照線性規劃 (測試出一套參數) 做分流
-    * 單純做輸入的分流，還是還要有額外設計?
+# Virtualization Project
 
 
-### 要做到什麼
-* 考慮各種因素，分析這些因素具體會怎麼影響
-* 把各類因素建模成一個線性規劃的數學模型
-
-### 優化目標問題
-* SLO 應該是個硬性的門檻值，不是要優化的目標，我們的目標應該是在達到 SLO 門檻值的情形下，去最大或最小化什麼? 
-    * Cauchy、FlexLLM 是達到 SLO 門檻值下，最大化金錢成本的效益，但我們這裡沒有金錢成本問題
-    * Demystifying 則不考慮 SLO，單純去最大化金錢成本的效益
-    * SplitQuant 則是達到品質、精度的門檻下去最大化吞吐量
-* 雖然我們沒有金錢成本的問題，但還是去假設一個值嗎? 還是有其他的最大/最小化目標? 
-
-### 影響分配的關鍵因素
-* 輸入長度（已知）
-* 輸出長度（未知）
-    * 要處理嗎，做初步預測? 
-    * 還是不處理呢
-* 排隊請求數
-* 剩餘 KV Cache
-* Token 級別負載
-* 快取親和性（Prefix Cache）
-* 還有...
+## 11/24 Notes
+### Motivation/Goals
+* Under "highly asymmetric hardware specs (12 small 8GB GPUs + 3 large 24GB GPUs)", what concrete disasters would directly applying an existing homogeneous scheduler cause?
+* Given the structural gap between the two GPU generations in the different inference phases, what is the core pain point this project really needs to solve
+    * Mainly focusing on metrics such as TTFT, TOPT, tail latency...
+* At what level do we hope to design the mechanism?
+    * Obtain the various real-time parameters of the GPUs, then do request routing according to linear programming (testing out a set of parameters)
+    * Just do request routing of the inputs, or is additional design also needed?
 
 
-### 線性規劃數學模型
-* 具體要怎麼建呢? 
-    * 以 Cauchy 為例，他是對於一個組合，去實測他如果要達到特定 SLO 門檻的話，可以生成多少 token/hour，因此把環境參數轉成數學模型
+### What to achieve
+* Consider the various factors, and analyze how exactly these factors affect things
+* Model the various factors as a linear programming mathematical model
+
+### The optimization objective question
+* SLO should be a hard threshold, not the objective to optimize; our objective should be to maximize or minimize what, subject to meeting the SLO threshold? 
+    * Cauchy and FlexLLM maximize monetary cost-efficiency subject to meeting the SLO threshold, but we have no monetary cost issue here
+    * Demystifying does not consider SLO; it simply maximizes monetary cost-efficiency
+    * SplitQuant maximizes throughput subject to quality and precision thresholds
+* Although we have no monetary cost issue, should we still assume a value? Or are there other maximization/minimization objectives? 
+
+### Key factors affecting allocation
+* Input length (known)
+* Output length (unknown)
+    * Should we handle it, with a preliminary prediction? 
+    * Or not handle it
+* Number of queued requests
+* Remaining KV Cache
+* Token-level load
+* Cache affinity (Prefix Cache)
+* And more...
+
+
+### Linear programming mathematical model
+* How exactly should we build it? 
+    * Taking Cauchy as an example, for a combination it measures how many tokens/hour it can generate if it is to meet a specific SLO threshold, and thereby converts the environment parameters into a mathematical model
 ![image](https://hackmd.io/_uploads/HkYpnZm1Xx.png)
-* 所以我們應該也是要用類似的方法去建嗎?
-    * 所以要先決定我們要優化的目標是什麼?
-    * 但我們考慮的參數太多的話有辦法這樣建嗎? 是否有其他參考論文?
+* So should we also build it with a similar method?
+    * So we first need to decide what our optimization objective is?
+    * But if we consider too many parameters, can it be built this way? Are there other reference papers?
 
 
-### 針對現有資訊的問題
-* 目前 AI 生成很多推導 (model.md)，但感覺沒有處理到問題，那些推導我不確定他們具體有什麼用，核心問題應該是上述提到的這些
-* 關於 HAMi 切片的合理性：把 24GB 的 4090 切成三份 8GB 真的合理嗎
-* 在小模型上推論的話，單次推論時間很短，所以延遲可能不只是模型本身，還有 Ray Serve 的分流機制，量測時要注意
+### Questions about the existing information
+* Right now AI has generated a lot of derivations (model.md), but it feels like they do not address the problem; I am not sure what concrete use those derivations have; the core problems should be the ones mentioned above
+* On whether HAMi slicing is reasonable: does it really make sense to slice a 24GB 4090 into three 8GB parts
+* When running inference on a small model, a single inference takes very little time, so the latency may come not only from the model itself but also from Ray Serve's request routing mechanism; pay attention to this when measuring
 
 ---
 
 ## LLM serving survey
 
-### 論文參考
+### Paper references
 #### Demystifying
 > Demystifying Cost-Efficiency in LLM Serving over Heterogeneous GPUs (ICML 2025)
 
-* 核心貢獻是用量化數據證明異質 GPU 的互補優勢，並用 MILP 演算法實現自動化的最佳硬體租用與請求分派
-* 對不同 GPU 進行了大量量化測試，除了 Throughput、Latencies 等，還結合了租金的成本因素
-* 也探討了計算瓶頸型（Prefill-bound / 長輸入短輸出） 與 記憶體頻寬瓶頸型（Decode-bound / 短輸入長輸出）請求的性質差異
-* 提出一個 MILP 演算法，簡單來說就是解一個純數學的最佳化問題，然後實際應用到工程上
+* The core contribution is using quantitative data to demonstrate the complementary advantages of heterogeneous GPUs, and using a MILP algorithm to automate optimal hardware rental and request dispatch
+* It ran extensive quantitative tests on different GPUs; besides Throughput, Latencies, etc., it also incorporated the cost factor of rent
+* It also explores the differing properties of compute-bound requests (Prefill-bound / long input, short output) and memory-bandwidth-bound requests (Decode-bound / short input, long output)
+* It proposes a MILP algorithm; simply put, it solves a purely mathematical optimization problem and then applies it in practice to engineering
 
 :::info
-這個問題的基本版，其實我們要做的事情大概就是復刻一遍這篇? 
+This is the basic version of the problem; is what we want to do basically just replicating this paper? 
 :::
 
 #### Cauchy
 > Cauchy: A Cost-Efficient LLM Serving System through Adaptive Heterogeneous Deployment
 
-* 首個結合階段解耦與異質 GPU 匹配的作法，白話來說，就是 Prefill 階段（首字生成）在一種 GPU 上做，然後把資料搬到另一個 GPU，Decode 階段（逐字生成）在另一個 GPU 上做
-* 其餘都是實務工程上的設計
-* 這篇有 Goodput、E2E Request Latency、Time-to-First-Token、Time-Between-Tokens 等指標可以參考使用方式 (前一篇沒有)
+* The first approach to combine phase disaggregation with heterogeneous GPU matching; in plain terms, the Prefill phase (first-token generation) is done on one type of GPU, then the data is moved to another GPU, and the Decode phase (token-by-token generation) is done on that other GPU
+* Everything else is practical engineering design
+* This paper has metrics such as Goodput, E2E Request Latency, Time-to-First-Token, Time-Between-Tokens whose usage we can refer to (the previous paper does not)
 
 :::info
-感覺可以是建立在前一篇之上的進階延伸
+It feels like this could be an advanced extension built on top of the previous paper
 :::
 
 
 #### SplitQuant
 > SplitQuant: Resource-Efficient LLM Offline Serving on Heterogeneous GPUs via Phase-Aware Model Partition and Adaptive Quantization
-* 首創將以下三大關鍵維度納入同一個數學模型進行聯合優化（Co-optimization）
-    * 「自適應混合精度量化（Adaptive Mixed-Precision Quantization）」
-    * 「階段感知模型切分（Phase-Aware Model Partitioning）」
-    * 「微批次大小（Micro-Batch Sizing）
-* 把上述參數化成一個整數線性規劃(ILP)問題來解
-* 但這篇是離線服務，不是線上服務。以極大化系統吞吞量為目標，而不是 SLO 相關
+* The first to bring the following three key dimensions into the same mathematical model for joint optimization (Co-optimization)
+    * "Adaptive Mixed-Precision Quantization"
+    * "Phase-Aware Model Partitioning"
+    * "Micro-Batch Sizing"
+* These are parameterized into an integer linear programming (ILP) problem and solved
+* But this paper is about offline serving, not online serving. Its objective is to maximize system throughput, not anything SLO-related
 
 :::info
-如果我們要做多一點，應該也是類似用這種方向，將多個維度的因素同時考慮進來做優化
+If we want to do more, we should probably also go in a similar direction, taking factors from multiple dimensions into account at the same time for optimization
 :::
 
 #### FlexLLM
 > FlexLLM: Flexible and Cost-Efficient LLM Serving with Heterogeneous GPUs
-* Demystifying 的進一步版本，引入了 SLO-Aware 選擇優化器
+* A further version of Demystifying, introducing an SLO-Aware selection optimizer
 
 ### datasets
 #### [Azure](https://github.com/Azure/AzurePublicDataset)
-* 包含豐富的長短輸入/輸出分佈，還帶有真實的時間動態到達波形
-* 用於測試在流量波動或動態請求的首選
-* 用於 Cauchy、Demystifying
+* Contains rich distributions of long/short inputs/outputs, and also carries real temporal arrival waveforms
+* The first choice for testing under traffic fluctuations or dynamic requests
+* Used in Cauchy, Demystifying
 
 #### [cnn_dailymail](https://huggingface.co/datasets/abisee/cnn_dailymail)
-* 長輸入、短輸出
-* 用於 SplitQuant
+* Long input, short output
+* Used in SplitQuant
 
 #### [LongWriter](https://huggingface.co/datasets/zai-org/LongWriter-6k)
-* 短輸入、長輸出
-* 用於 Cauchy
+* Short input, long output
+* Used in Cauchy
 
 #### [shareGPT](https://huggingface.co/datasets/anon8231489123/ShareGPT_Vicuna_unfiltered/tree/main)
-* 經典的 Balanced Input-Output 對話
-* 版本有點太多我不確定具體是哪個，可能先不用
-* 用於 Cauchy、Demystifying、SplitQuant
+* Classic Balanced Input-Output conversations
+* There are a bit too many versions and I am not sure which one exactly; maybe don't use it for now
+* Used in Cauchy, Demystifying, SplitQuant
 

@@ -1,71 +1,71 @@
-# 回應 11/24 筆記（2026-11-25）
+# Response to the 11/24 notes (2026-11-25)
 
-筆記原文：[survey_vincentCH.md](survey_vincentCH.md)（HackMD 2026-11-25 擷取）。
-**HackMD 是專題的正確定義**；repo 裡跟它衝突的內容（舊版 `docs/model.md`，現為 `docs/model_v2_nu.md`；`docs/router.md`、`research/directions.md`）以 HackMD 為準，要改的是 repo。
-以下數字都來自 Ivan 的 sweep 與冒煙測試，沒有新量測。
+Original notes: [survey_vincentCH.md](survey_vincentCH.md) (HackMD captured 2026-11-25).
+**The HackMD is the authoritative definition of the project**; where content in the repo conflicts with it (the old `docs/model.md`, now `docs/model_v2_nu.md`; `docs/router.md`, `research/directions.md`), the HackMD takes precedence, and it is the repo that has to change.
+All numbers below come from Ivan's sweep and smoke tests; there are no new measurements.
 
-## repo 跟 HackMD 不一致的地方
+## Where the repo disagrees with the HackMD
 
-- HackMD 要的是：**SLO 是硬限制**，在達到 SLO 的前提下最大化某個量；LP 的係數像 Cauchy 一樣，實測「每種卡、每類請求在 SLO 下能撐多少」。
-- repo 的舊版 `docs/model.md`（現為 `docs/model_v2_nu.md`）理解錯、反過來：主線是**不看 SLO 的最大吞吐量**（ν̂，closed-loop 打到飽和），用 SLO 的版本（Λ_static，係數是 μ）只當參考值。
-  飽和時的延遲遠超過任何 SLO（例：5060、in=3072/out=1024、c=128 的 TTFT 中位數 120 秒），所以 ν̂ 回答不了筆記的問題。
-- `research/directions.md` 又把重點移到分散式（過時狀態、容錯），離筆記的核心更遠。這部分改當附屬題。
+- What the HackMD wants: **SLO is a hard constraint**, and some quantity is maximized subject to meeting the SLO; the LP coefficients are measured as in Cauchy, as "how much each GPU type can sustain for each request class under the SLO".
+- The repo's old `docs/model.md` (now `docs/model_v2_nu.md`) misunderstood this and had it backwards: its main line was **the maximum throughput ignoring SLO** (ν̂, closed-loop, driven to saturation), and the SLO version (Λ_static, with coefficients μ) served only as a reference value.
+  At saturation the latency far exceeds any SLO (e.g. 5060, in=3072/out=1024, c=128 has a median TTFT of 120 seconds), so ν̂ cannot answer the question in the notes.
+- `research/directions.md` then moved the focus to distributed systems (stale state, fault tolerance), even farther from the core of the notes. That part is now treated as a side topic.
 
-## 逐題回答
+## Answers, question by question
 
-**1. 同質調度器在 12 張小卡 + 3 張大卡上會怎樣**
+**1. What happens with a homogeneous scheduler on 12 small GPUs + 3 large GPUs**
 
-兩邊都量到飽和的 8 類請求裡，4090 比 5060 快 3.4–3.9 倍。下面只看吞吐量，還沒加 SLO：
-- 平均分配（round-robin）：每張卡拿 1/15 的流量，5060 先滿，整體只用到 63–68% 的容量。
-- Ray Serve 預設（從 15 個 replica 隨機挑 2 個，選佇列短的）：兩個都挑到 5060 的機率是 63%，這些請求到不了 4090。上限約 80–86% 的容量。
-- 8 GB 卡的 KV 用滿後延遲暴增：上面那個 120 秒的例子。
-- 在 SLO 下損失多少，要等 μ̂ 量完。
+Across the 8 request classes that were measured to saturation on both sides, the 4090 is 3.4–3.9 times faster than the 5060. The following looks only at throughput, with no SLO yet:
+- Even allocation (round-robin): each GPU gets 1/15 of the traffic, the 5060s fill up first, and overall only 63–68% of the capacity is used.
+- Ray Serve default (randomly pick 2 of the 15 replicas and choose the one with the shorter queue): the probability that both picks are 5060s is 63%, and these requests cannot reach a 4090. The upper limit is about 80–86% of the capacity.
+- Once the KV on the 8 GB GPUs is full, latency explodes: the 120-second example above.
+- How much is lost under SLO has to wait until μ̂ is measured.
 
-**2. 沒有金錢成本時，在 SLO 下最大化什麼**
+**2. Without monetary cost, what to maximize under SLO**
 
-- 建議主目標：**SLO 下的最大請求速率**（goodput），也就是每類請求都達到 SLO 時，叢集能撐的最大到達率。硬體固定、沒有租金時，這就是「這批卡能做多少事」。
-- 如果要有「成本」：用實測功耗（W）當價格，問「撐住某個流量並達到 SLO，最少要開哪些卡、用多少瓦」。不用自己假設價格。
-- 兩個是同一個 LP，只換目標式。
+- Suggested primary objective: **the maximum request rate under SLO** (goodput), i.e. the maximum arrival rate the cluster can sustain while every request class meets its SLO. With fixed hardware and no rent, this is "how much work this set of GPUs can do".
+- If a "cost" is wanted: use measured power (W) as the price, and ask "to sustain a given traffic level while meeting the SLO, which GPUs at minimum need to be turned on, and how many watts are used". There is no need to assume a price ourselves.
+- Both are the same LP, with only the objective function changed.
 
-**3. LP 怎麼建（Cauchy 的作法）**
+**3. How to build the LP (Cauchy's approach)**
 
-- 先量 μ_{g,c}：一張 g 卡、只送類別 c 的 Poisson 請求，逐步加速率，找「達成率 ≥ α」的最大速率。程式已寫好（`analysis/estimate.py` 的 `mu_hat`），但要先定 SLO 門檻（`docs/slo_proposal.md`）。
-- LP（x_{g,c} = 類別 c 送到卡型 g 的比例，p_c = 負載裡類別 c 的比例，N_g = 卡數）：
+- First measure μ_{g,c}: on one GPU of type g, send Poisson requests of class c only, increase the rate step by step, and find the maximum rate at which "attainment ≥ α". The code is already written (`mu_hat` in `analysis/estimate.py`), but the SLO thresholds must be set first (`docs/slo_proposal.md`).
+- LP (x_{g,c} = fraction of class c sent to GPU type g, p_c = fraction of class c in the workload, N_g = number of GPUs):
 
-  max λ，使得：每種卡 g，Σ_c λ·p_c·x_{g,c} / μ_{g,c} ≤ N_g；每個類別 c，Σ_g x_{g,c} = 1；x ≥ 0。
+  max λ, subject to: for each GPU type g, Σ_c λ·p_c·x_{g,c} / μ_{g,c} ≤ N_g; for each class c, Σ_g x_{g,c} = 1; x ≥ 0.
 
-  程式已有（`analysis/upper_bound.py` 的 `solve`），之前只是把 ν 放進去，改放 μ 即可。
-- 參數太多的問題：靜態的因素（輸入、輸出長度）放進類別 c；即時的因素（排隊、KV 剩餘、token 負載、prefix）不放進 LP，留給「同一種卡裡選哪一張」的即時規則。LP 決定比例，即時規則處理波動。
-- 要先驗證：混合不同類別時，SLO 容量是否還能線性相加（`docs/model.md` 第 6 節 Q1）。不能的話，LP 只是近似。
+  The code already exists (`solve` in `analysis/upper_bound.py`); previously ν was simply plugged into it, and plugging in μ instead is enough.
+- The problem of too many parameters: static factors (input and output length) go into the class c; real-time factors (queueing, remaining KV, token load, prefix) do not go into the LP and are left to the real-time rule for "which GPU to pick within the same GPU type". The LP decides the proportions; the real-time rule handles fluctuations.
+- To verify first: when different classes are mixed, whether SLO capacities still add up linearly (`docs/model.md` Section 6 Q1). If they do not, the LP is only an approximation.
 
-**4. 影響分配的因素**
+**4. Factors affecting allocation**
 
-| 因素 | 放在哪一層 | 現況 |
+| Factor | Which layer it goes in | Status |
 |---|---|---|
-| 輸入長度 | LP 的類別 | sweep 有 5 個格點 |
-| 輸出長度 | LP 的類別（要能預測） | 可以在實驗前算出「完全知道輸出長度」最多多撐多少（`docs/router.md` 命題 R3），再決定值不值得做預測 |
-| 排隊請求數 | 即時規則 | Ray 預設就用；多個路由器時看到的是過時的值，本機實驗 P99 變 1.8 倍（`docs/router.md` 第 9 節） |
-| 剩餘 KV | 即時規則 | vLLM 的 /metrics 有 KV 使用率；還沒做 |
-| token 級負載 | 即時規則 | 還沒做 |
-| prefix cache | 即時規則 | Azure trace 只有 token 數、沒有文字，量不到 prefix 的效果；要做的話要換資料集 |
+| Input length | LP class | The sweep has 5 grid points |
+| Output length | LP class (must be predictable) | Before experiments we can compute how much more load could at most be sustained with "perfect knowledge of the output length" (`docs/router.md` Proposition R3), and then decide whether prediction is worth doing |
+| Number of queued requests | Real-time rule | Ray uses it by default; with multiple routers the value each one sees is stale, and in the local experiment P99 became 1.8 times higher (`docs/router.md` Section 9) |
+| Remaining KV | Real-time rule | vLLM's /metrics has KV usage; not done yet |
+| Token-level load | Real-time rule | Not done yet |
+| prefix cache | Real-time rule | The Azure trace only has token counts and no text, so the effect of prefixes cannot be measured; doing it would require switching to another dataset |
 
-**5. HAMi 把 4090 切成 3 份合不合理**
+**5. Is it reasonable for HAMi to slice the 4090 into 3 parts**
 
-- 冒煙測試（P5）：4090 整張的 KV 是 595,520 token；切 3 片合計 285,456，**少 52%**，因為每個 vLLM pod 有固定 4.26 GiB 的開銷。算力則是 3 片共用同一張卡。
-- 切片的好處只在「不改調度器」時：讓平均分配與 Ray 預設的 P2C 用得到大卡（`docs/model.md` 第 7 節）。代價是上面的 KV。要不要繼續量（P6、P7），請團隊決定。
+- Smoke test (P5): the KV of a whole 4090 is 595,520 tokens; the 3 slices total 285,456, **52% less**, because each vLLM pod has a fixed overhead of 4.26 GiB. Compute, meanwhile, is shared by the 3 slices on the same GPU.
+- Slicing helps only when "the scheduler is not changed": it lets even allocation and Ray's default P2C make use of the large GPU (`docs/model.md` Section 7). The cost is the KV loss above. Whether to continue measuring (P6, P7) is for the team to decide.
 
-**6. Ray Serve 本身的延遲**
+**6. Ray Serve's own latency**
 
-- 同意要量。5060 單筆 TTFT 最短約 21 ms（in=128），Ray 多轉一手如果是幾毫秒，就佔 1 成以上。
-- 建議：同一個 vLLM pod，直接打與經過 Ray Serve 各跑一次，每個類別 c=1 各 200 筆，比 TTFT 的差。
+- Agreed that it needs to be measured. The shortest single-request TTFT on the 5060 is about 21 ms (in=128); if Ray's extra hop takes a few milliseconds, that is more than 1/10 of it.
+- Suggestion: on the same vLLM pod, run once by hitting it directly and once through Ray Serve, 200 requests per class at c=1, and compare the difference in TTFT.
 
-## 之後怎麼改
+## How to change things from here
 
-- 已完成（2026-11-25）：`docs/model.md` 依 HackMD 改寫成 v3（μ 的 LP、預測 Q1–Q4）；舊版保存為 `docs/model_v2_nu.md`，ν 的部分（P1、P2 等）當「容量為什麼是這樣」的解釋。
-- 之後的文件先回答上面這些問題，推導放附錄。
+- Done (2026-11-25): `docs/model.md` was rewritten as v3 following the HackMD (the μ LP, predictions Q1–Q4); the old version is kept as `docs/model_v2_nu.md`, and its ν part (P1, P2, etc.) serves as the explanation of "why the capacity is what it is".
+- Future documents should answer the questions above first, and put derivations in an appendix.
 
-## 要團隊決定
+## For the team to decide
 
-1. 目標：SLO 下的最大請求速率（建議），或功耗版本。
-2. SLO 門檻（`docs/slo_proposal.md`）。μ̂ 要等這個決定。
-3. HAMi 切片要不要繼續。
+1. Objective: the maximum request rate under SLO (recommended), or the power version.
+2. SLO thresholds (`docs/slo_proposal.md`). μ̂ has to wait for this decision.
+3. Whether to continue with HAMi slicing.

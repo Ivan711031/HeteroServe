@@ -1,334 +1,334 @@
-# 異質感知路由器與過時狀態（Phase 1：模型、推導、預測）
+# Heterogeneity-aware router and stale state (Phase 1: model, derivations, predictions)
 
-> **以 HackMD 為準**：專題的問題與目標以 [vincentCH 的 HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）為正確定義。本文件的分流比例用 ν 算，跟 HackMD 不符；改用 SLO 下的容量 μ 之前，第 5 節的預測不執行（2026-11-25，見 `research/notes_1124_response.md`）。
+> **HackMD is authoritative**: the project's problem and goals are correctly defined by [vincentCH's HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe) (mirrored in the repo at `research/survey_vincentCH.md`). This document computes the routing fractions with ν, which does not match HackMD; until it switches to the capacity μ under the SLO, the predictions in Section 5 are not executed (2026-11-25, see `research/notes_1124_response.md`).
 
-2026-11-24 起草，同日依獨立審查修正（見 `docs/research_log.md`）。方向見 `research/directions.md` 的方向 1、2。記號沿用 `docs/model_v2_nu.md`。**沒有任何量測資料。**
+Drafted 2026-11-24, revised the same day after an independent review (see `docs/research_log.md`). For the directions see directions 1 and 2 in `research/directions.md`. Notation follows `docs/model_v2_nu.md`. **No measurement data at all.**
 
-## 1. Ray Serve 2.60 實際怎麼路由（讀原始碼，`ray-2.60.0`）
+## 1. How Ray Serve 2.60 actually routes (from reading the source, `ray-2.60.0`)
 
-- **預設路由器**是 power-of-two-choices（`request_router/pow_2_router.py`）：隨機挑兩個 replica，選「佇列長度」較短且願意接受的。佇列長度 = replica 上進行中的**請求數**，不看 token。
-- **誰在路由**：每個 proxy、每個 DeploymentHandle 各有一個路由器。
-  - Ray Serve LLM 的預設 app（`build_openai_app`）：proxy 先把請求交給 OpenAiIngress 的 replica，再由 ingress replica 裡的 handle 路由到 LLMServer。direct streaming 預設關閉（`RAY_SERVE_LLM_ENABLE_DIRECT_STREAMING`，`ray/llm/_internal/serve/constants.py`）。
-  - 所以**擋在 LLMServer 前面的路由器數 = ingress 的 replica 數**，不是 proxy 數。
-- **佇列長度的快取**：在 Ray Client 之外預設開啟（`default_impl.py:214`，`enable_strict_max_ongoing_requests`）。路由器 $r$ 對 replica $i$ 記一個值與時間戳（`request_router/common.py` 的 `ReplicaQueueLengthCache`）：
-  - **送出時**：先把值 +1（`on_send_request`，`router.py:1055`）。replica 接著回傳自己目前真實的進行中請求數（含這一筆），$r$ 用它覆蓋（`on_new_queue_len_info`，`router.py:1068`）。
-  - **自己的請求完成時**：值有效才減一，而且 `update()` 會**同時刷新時間戳**（`decrement_queue_len_cache`）。
-  - 值超過 10 秒沒被更新就失效（`RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S = 10.0`，`constants.py:552`）。
-  - **P2C 怎麼用快取**（`request_router.py` 的 `_select_from_candidate_replicas`）：
-    - 兩個候選只要有一個的值有效（而且未滿），就只在有效的候選裡選；
-    - 失效的那個在背景探測，結果只寫進快取，不參與這次決定；
-    - 兩個都失效時才當場探測。
-    - 已滿（值 ≥ `max_ongoing_requests`）也會探測，但 LLM 的預設 $10^9$ 不會遇到。
-  - 所以 $r$ 對 $i$ 的認知停在「$r$ 上次送請求給 $i$ 的那一刻」。之後**別的路由器**送去或完成的請求都看不到；$r$ 持續有自己的請求在 $i$ 上完成時，舊值會一直被刷新而不過期。這就是第 4 節的模型。
-- **就近路由**：
-  - proxy 的路由器預設先試同一個節點上的 replica，只試一次（`RAY_SERVE_PROXY_PREFER_LOCAL_NODE_ROUTING` 預設 1，`constants.py:463`）。
-  - DeploymentHandle 預設不做（`_prefer_local_routing = False`，`_private/handle_options.py:21`）。
-  - 所以 Ray Serve LLM 的預設 app 在 ingress → LLMServer 這一段**沒有就近路由**。
-  - 只有開啟 direct streaming、或 LLM deployment 本身就是 ingress 時，proxy 的就近路由才會作用在 LLM replica 上。這時因為 `max_ongoing_requests` = $10^9$ 不會拒絕，從有 replica 的節點進來的請求一定交給本機的 replica。這只是讀程式碼的推論，**沒有測過**。
-  - 同一個 AZ 優先（預設 1）在每個路由器都有，但節點沒有 AZ 標籤時不起作用。
-- **自訂路由器**：`RequestRouter.choose_replicas(candidate_replicas, pending_request)` 回傳分層的候選 replica（alpha API）。
-  - `RunningReplica.replica_metadata` 是 replica 啟動時用 `record_replica_metadata()` 回報一次的 dict，可以放卡型與 `num_gpu_blocks`。
-  - 請求參數在 `pending_request.args` / `kwargs` 裡。
-  - **不能加 `FIFOMixin`**：它會把為請求 X 選好的 replica 交給最早在等的請求（實作時踩到，見 `serving/hetero_router.py`）。
+- The **default router** is power-of-two-choices (`request_router/pow_2_router.py`): it picks two replicas at random and chooses the one with the shorter "queue length" that is willing to accept. Queue length = the number of in-progress **requests** on the replica; tokens are not considered.
+- **Who routes**: every proxy and every DeploymentHandle has its own router.
+  - Ray Serve LLM's default app (`build_openai_app`): the proxy first hands the request to an OpenAiIngress replica, and the handle inside the ingress replica then routes it to an LLMServer. Direct streaming is off by default (`RAY_SERVE_LLM_ENABLE_DIRECT_STREAMING`, `ray/llm/_internal/serve/constants.py`).
+  - So **the number of routers in front of LLMServer = the number of ingress replicas**, not the number of proxies.
+- **Queue-length cache**: enabled by default outside Ray Client (`default_impl.py:214`, `enable_strict_max_ongoing_requests`). Router $r$ keeps a value and a timestamp for replica $i$ (`ReplicaQueueLengthCache` in `request_router/common.py`):
+  - **On send**: first increments the value by +1 (`on_send_request`, `router.py:1055`). The replica then returns its current true number of in-progress requests (including this one), and $r$ overwrites the value with it (`on_new_queue_len_info`, `router.py:1068`).
+  - **When its own request completes**: decrements by one only if the value is valid, and `update()` **also refreshes the timestamp** (`decrement_queue_len_cache`).
+  - A value that has not been updated for more than 10 seconds becomes invalid (`RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S = 10.0`, `constants.py:552`).
+  - **How P2C uses the cache** (`_select_from_candidate_replicas` in `request_router.py`):
+    - if at least one of the two candidates has a valid value (and is not full), it chooses only among the valid candidates;
+    - the invalid one is probed in the background, and the result is only written into the cache and does not take part in this decision;
+    - only when both are invalid does it probe on the spot.
+    - A full replica (value ≥ `max_ongoing_requests`) is also probed, but this never happens with the LLM default of $10^9$.
+  - So $r$'s view of $i$ is frozen at "the moment $r$ last sent a request to $i$". Requests sent or completed by **other routers** after that are all invisible; while $r$'s own requests keep completing on $i$, the old value keeps being refreshed and never expires. This is the model in Section 4.
+- **Locality-aware routing**:
+  - The proxy's router by default first tries replicas on the same node, and only tries once (`RAY_SERVE_PROXY_PREFER_LOCAL_NODE_ROUTING` defaults to 1, `constants.py:463`).
+  - DeploymentHandle does not do this by default (`_prefer_local_routing = False`, `_private/handle_options.py:21`).
+  - So Ray Serve LLM's default app has **no locality-aware routing** on the ingress → LLMServer hop.
+  - Only when direct streaming is enabled, or the LLM deployment is itself the ingress, does the proxy's locality-aware routing act on the LLM replicas. In that case, since `max_ongoing_requests` = $10^9$ never rejects, a request entering on a node that has a replica is always handed to the local replica. This is only an inference from reading the code, **not tested**.
+  - Same-AZ preference (default 1) exists in every router, but has no effect when the nodes have no AZ label.
+- **Custom router**: `RequestRouter.choose_replicas(candidate_replicas, pending_request)` returns tiered candidate replicas (alpha API).
+  - `RunningReplica.replica_metadata` is a dict the replica reports once at startup with `record_replica_metadata()`; it can hold the GPU type and `num_gpu_blocks`.
+  - The request parameters are in `pending_request.args` / `kwargs`.
+  - **Do not add `FIFOMixin`**: it hands the replica chosen for request X to the earliest waiting request (hit during implementation, see `serving/hetero_router.py`).
 
-## 2. 模型
+## 2. Model
 
-- 卡型 $g$ 有 $N_g$ 個 replica（共 $N=\sum_gN_g$）；類別 $c$ 占到達的比例 $p_c$；Poisson 到達率 $\lambda$；飽和 throughput $\nu_{g,c}$。
-- **類別**：路由器只看得到輸入長度，不知道輸出長度，所以類別 = 輸入長度格點，同一格點內的輸出依推論 1 合併（`merge_classes`）。下面的 $\nu$ 與 $\Lambda$ 都是合併後的值。
-- **工作量**：類別 $c$ 的請求在卡型 $g$ 上的工作量 $w_{g,c}=1/\nu_{g,c}$（replica·秒）。A1a、A1b、A5 照 `docs/model_v2_nu.md`。
-- **A6（積壓時全速）**：replica 上請求夠多時，每秒處理 1 單位工作量；請求少時可能較慢，因為 batch 不滿。
-  - 模擬器用「每個請求的速率 = min(1/n, $\kappa_g$)」表示：$\kappa_g$ 是單一請求能跑多快，$\kappa_g=1$ 就是只有一個請求也全速。
+- GPU type $g$ has $N_g$ replicas (in total $N=\sum_gN_g$); class $c$ makes up a fraction $p_c$ of arrivals; Poisson arrival rate $\lambda$; saturated throughput $\nu_{g,c}$.
+- **Classes**: the router sees only the input length and does not know the output length, so class = input-length grid point, and the outputs within the same grid point are merged per Corollary 1 (`merge_classes`). $\nu$ and $\Lambda$ below are all merged values.
+- **Work**: the work of a class-$c$ request on GPU type $g$ is $w_{g,c}=1/\nu_{g,c}$ (replica·seconds). A1a, A1b, A5 follow `docs/model_v2_nu.md`.
+- **A6 (full speed under backlog)**: when a replica has enough requests, it processes 1 unit of work per second; with few requests it may be slower, because the batch is not full.
+  - The simulator represents this as "per-request rate = min(1/n, $\kappa_g$)": $\kappa_g$ is how fast a single request can run, and $\kappa_g=1$ means full speed even with only one request.
 
-**路由器**
+**Routers**
 
-| 名稱 | 規則 | 看不看類別 | 穩定門檻 |
+| Name | Rule | Uses class? | Stability threshold |
 |---|---|---|---|
-| RR | 所有 replica 輪流 | 不看 | $\Lambda_{\text{RR}}$（引理 3） |
-| WRR | 類型 $g$ 的每個 replica 拿到比例 $\propto 1/L_g$ | 不看 | $\Lambda_{\text{pool}}$（引理 R0） |
-| P2C | Ray 預設：隨機兩個、選請求數少的 | 不看 | $\le\Lambda_{\text{P2C}}\le\Lambda_{\text{pool}}$（引理 R4） |
-| **SB**（我們的） | 類別 $c$ 以機率 $x_{g,c}$ 選卡型 $g$（$x$ 是 LP 的解），再在同型的 replica 間選 | 看 | $\Lambda_{\text{thr}}$（定理 R1：同型內用 JSW；猜想 R1'：同型內用 P2C） |
+| RR | Round-robin over all replicas | No | $\Lambda_{\text{RR}}$ (Lemma 3) |
+| WRR | Each replica of type $g$ gets a fraction $\propto 1/L_g$ | No | $\Lambda_{\text{pool}}$ (Lemma R0) |
+| P2C | Ray default: two at random, pick the one with fewer requests | No | $\le\Lambda_{\text{P2C}}\le\Lambda_{\text{pool}}$ (Lemma R4) |
+| **SB** (ours) | Class $c$ picks GPU type $g$ with probability $x_{g,c}$ ($x$ is the LP solution), then chooses among the replicas of that type | Yes | $\Lambda_{\text{thr}}$ (Theorem R1: JSW within a type; Conjecture R1': P2C within a type) |
 
-SB 的同型內選擇有兩種：
-- **JSW**：剩餘工作量最少。需要準確的剩餘工作量，路由器實際上看不到（輸出長度未知、請求已部分完成），所以只是**理論上的對照**（oracle）。
-- **P2C**：兩個隨機的同型 replica 中請求數較少的。這是實作的版本（`serving/hetero_router.py`）。
+SB has two options for the within-type choice:
+- **JSW**: least remaining work. It needs the exact remaining work, which the router cannot actually see (output length unknown, requests partially completed), so it is only a **theoretical baseline** (oracle).
+- **P2C**: the one with fewer requests among two random replicas of the same type. This is the implemented version (`serving/hetero_router.py`).
 
-## 3. 結果
+## 3. Results
 
-**引理 R0（加權 round-robin 達到 Λ_pool）**
+**Lemma R0 (weighted round-robin achieves Λ_pool)**
 
-- 不看類別的靜態分配，類型 $g$ 的每個 replica 拿到比例 $y_g$，$\sum_gN_gy_g=1$。穩定的條件是對所有 $y_g>0$ 的 $g$：$\lambda y_gL_g<1$。
-- 取 $y_g\propto1/L_g$（$L_g=\infty$ 的類型 $y_g=0$），穩定門檻就是 $\sum_gN_g/L_g=\Lambda_{\text{pool}}$。所有類型都是 $L_g=\infty$ 時 $\Lambda_{\text{pool}}=0$。
-- 這就是 `docs/model_v2_nu.md` 引理 1b 中「可以達到」那一半，這裡寫成一個具體的路由器。
+- A static class-oblivious split in which each replica of type $g$ gets a fraction $y_g$, $\sum_gN_gy_g=1$. The stability condition is, for every $g$ with $y_g>0$: $\lambda y_gL_g<1$.
+- Taking $y_g\propto1/L_g$ ($y_g=0$ for types with $L_g=\infty$), the stability threshold is exactly $\sum_gN_g/L_g=\Lambda_{\text{pool}}$. When all types have $L_g=\infty$, $\Lambda_{\text{pool}}=0$.
+- This is the "achievable" half of Lemma 1b in `docs/model_v2_nu.md`, written here as a concrete router.
 
-*證明*：在 $\sum_gN_gy_g=1$ 下最大化 $\min_g1/(y_gL_g)$，要讓所有 $y_gL_g$ 相等。∎
+*Proof*: maximizing $\min_g1/(y_gL_g)$ subject to $\sum_gN_gy_g=1$ requires all $y_gL_g$ to be equal. ∎
 
-*含意*：WRR 不用切片就能達到任何不看類別的路由器的上界，所以「切片幫 RR」（引理 5）在實務上要跟 WRR 比。
+*Implication*: WRR reaches the upper bound of any class-oblivious router without slicing, so "slicing helps RR" (Lemma 5) should in practice be compared against WRR.
 
-**引理 R4（power-of-d 的上界）**
+**Lemma R4 (upper bound for power-of-d)**
 
-每筆請求隨機挑 $d$ 個不同的 replica、只從這 $d$ 個裡選的路由器（不看類別），穩定門檻滿足：
+For a router that, for each request, picks $d$ distinct replicas at random and chooses only among these $d$ (class-oblivious), the stability threshold satisfies:
 
 $$\Lambda_{\text{P}d}\le\min_{B}\frac{\text{pool}(B)}{q_B},\qquad q_B=\binom{|B|}{d}\Big/\binom{N}{d}$$
 
-$B$ 是任意一組卡型的 replica 聯集，$\text{pool}(B)=\sum_{g\in B}N_g/L_g$。
+$B$ is the union of the replicas of any set of GPU types, $\text{pool}(B)=\sum_{g\in B}N_g/L_g$.
 
-*證明*：
-1. $d$ 個候選都在 $B$ 裡的請求只能送進 $B$。抽候選跟類別無關，所以這些請求是 Poisson 的獨立分流，速率 $\lambda q_B$，類別比例仍是 $p$。
-2. 其他請求也可能進入 $B$，只會更多。路由器不看類別，所以進入 $B$ 的請求類別比例都是 $p$。
-3. 對 $B$ 套引理 1b：進入 $B$ 的速率必須 $\le\text{pool}(B)$，所以 $\lambda q_B\le\text{pool}(B)$。
-4. $B$ = 全部時 $q_B=1$，就是 $\Lambda_{\text{pool}}$。∎
+*Proof*:
+1. Requests whose $d$ candidates are all in $B$ can only be sent into $B$. Drawing the candidates is independent of the class, so these requests are an independent Poisson split with rate $\lambda q_B$, and their class proportions are still $p$.
+2. Other requests may also enter $B$, which only adds more. The router is class-oblivious, so the class proportions of all requests entering $B$ are $p$.
+3. Applying Lemma 1b to $B$: the rate into $B$ must be $\le\text{pool}(B)$, so $\lambda q_B\le\text{pool}(B)$.
+4. When $B$ = everything, $q_B=1$, which gives $\Lambda_{\text{pool}}$. ∎
 
-*在我們的叢集*（$d=2$，$B$ = 12 張 5060，$q_B=132/210$）：
+*On our cluster* ($d=2$, $B$ = the 12 5060 GPUs, $q_B=132/210$):
 
 $$\Lambda_{\text{P2C}}/\Lambda_{\text{pool}}\le\frac{1.591}{1+0.25\,L_{5060}/L_{4090}}$$
 
-4090 比 5060 快超過 3.49 倍（$L_{5060}/L_{4090}>3.49$）時，這個比值 $<0.85$，`docs/model_v2_nu.md` 的 P4b 原本的區間 $[0.85,1.05]\times\Lambda_{\text{pool}}$ 就不可能通過。P4b 已改成以 $\Lambda_{\text{P2C}}$ 為準（見該節的更正）。
+When the 4090 is more than 3.49x faster than the 5060 ($L_{5060}/L_{4090}>3.49$), this ratio is $<0.85$, and the original interval $[0.85,1.05]\times\Lambda_{\text{pool}}$ of P4b in `docs/model_v2_nu.md` cannot possibly pass. P4b has been changed to use $\Lambda_{\text{P2C}}$ as the reference (see the correction in that section).
 
-**定理 R1（SB + JSW 的穩定門檻）**
+**Theorem R1 (stability threshold of SB + JSW)**
 
-在 A1a、A1b、A5、A6 下，令 $x$ 為 LP 在 $\nu$ 上的最佳解，每個類別對每個卡型的工作量有上限 $w_{\max}$。SB 同型內用 JSW（準確的剩餘工作量）時，對所有 $\lambda<\Lambda_{\text{thr}}$ 都穩定。
+Under A1a, A1b, A5, A6, let $x$ be the optimal solution of the LP on $\nu$, and let the work of every class on every GPU type be bounded by $w_{\max}$. When SB uses JSW (exact remaining work) within a type, it is stable for all $\lambda<\Lambda_{\text{thr}}$.
 
-*證明*：
-1. 對 Poisson 到達做獨立的機率分流，卡型 $g$ 收到的仍是 Poisson，工作量的到達速率是 $\lambda\sum_cp_cx_{g,c}/\nu_{g,c}$。LP 的限制給出 $\Lambda_{\text{thr}}\sum_cp_cx_{g,c}/\nu_{g,c}\le N_g$，所以這個速率 $\le(\lambda/\Lambda_{\text{thr}})N_g<N_g$。
-2. **replica 只要有請求就全速**（$\kappa_g=1$，模擬器預設）時：每台的剩餘工作量變化跟 FCFS server 完全相同。JSW 就是中央佇列的 M/G/$N_g$ FCFS，工作量到達速率 $<N_g$ 時穩定。
-3. **一般的 A6**（請求少時較慢）：JSW 讓各台的剩餘工作量相差不超過 $w_{\max}$。所以總工作量很大時，每台的工作量都很大，每台都有很多請求，因此全速；第 2 點的論證照樣成立。∎
+*Proof*:
+1. Splitting Poisson arrivals by independent probabilities, what GPU type $g$ receives is still Poisson, and its work arrival rate is $\lambda\sum_cp_cx_{g,c}/\nu_{g,c}$. The LP constraints give $\Lambda_{\text{thr}}\sum_cp_cx_{g,c}/\nu_{g,c}\le N_g$, so this rate is $\le(\lambda/\Lambda_{\text{thr}})N_g<N_g$.
+2. When **a replica runs at full speed as long as it has any request** ($\kappa_g=1$, the simulator default): each replica's remaining work evolves exactly like that of an FCFS server. JSW is then a central-queue M/G/$N_g$ FCFS, which is stable when the work arrival rate is $<N_g$.
+3. **General A6** (slower with few requests): JSW keeps the remaining work of the replicas within $w_{\max}$ of each other. So when the total work is large, every replica has a lot of work and many requests, and therefore runs at full speed; the argument of point 2 still holds. ∎
 
-**猜想 R1'（SB + 同型 P2C）**：同型內改用 P2C（看請求數）時，穩定門檻仍是 $\Lambda_{\text{thr}}$。
-- 理由：同型的 replica 相同，power-of-d 對相同的 server 是 throughput optimal（Hurtado-Lange & Maguluri 2020，arXiv 2004.00538）。
-- 但該結果的模型（離散時間、單一類別）跟我們不同，所以列為猜想。模擬中成立（第 6 節）。
+**Conjecture R1' (SB + within-type P2C)**: when P2C (by request count) is used within a type instead, the stability threshold is still $\Lambda_{\text{thr}}$.
+- Reason: replicas of the same type are identical, and power-of-d is throughput optimal for identical servers (Hurtado-Lange & Maguluri 2020, arXiv 2004.00538).
+- But that result's model (discrete time, single class) differs from ours, so it is listed as a conjecture. It holds in simulation (Section 6).
 
-**引理 R2（容量估計誤差）**
+**Lemma R2 (capacity estimation error)**
 
-若對所有 $g,c$ 都有 $(1-\varepsilon)\nu_{g,c}\le\hat\nu_{g,c}\le(1+\varepsilon)\nu_{g,c}$（$\varepsilon<1$），用 $\hat\nu$ 解 LP 得到 $\hat x$，則 SB + JSW（用真實的剩餘工作量）對所有 $\lambda<\Lambda_{\text{thr}}(\nu)\,(1-\varepsilon)/(1+\varepsilon)$ 都穩定。
+If $(1-\varepsilon)\nu_{g,c}\le\hat\nu_{g,c}\le(1+\varepsilon)\nu_{g,c}$ for all $g,c$ ($\varepsilon<1$), and solving the LP with $\hat\nu$ gives $\hat x$, then SB + JSW (with the true remaining work) is stable for all $\lambda<\Lambda_{\text{thr}}(\nu)\,(1-\varepsilon)/(1+\varepsilon)$.
 
-*證明*：
-1. LP 的值對容量單調而且一次齊次，$\hat\nu\ge(1-\varepsilon)\nu$，所以 $\Lambda(\hat\nu)\ge(1-\varepsilon)\Lambda(\nu)$。
-2. 實際的工作量到達速率是 $\lambda\sum_cp_c\hat x_{g,c}/\nu_{g,c}\le(1+\varepsilon)\lambda N_g/\Lambda(\hat\nu)$。
-3. 當 $(1+\varepsilon)\lambda<\Lambda(\hat\nu)$ 時它 $<N_g$，再套 R1 的第 2、3 點。∎
+*Proof*:
+1. The LP value is monotone and homogeneous of degree one in the capacities, and $\hat\nu\ge(1-\varepsilon)\nu$, so $\Lambda(\hat\nu)\ge(1-\varepsilon)\Lambda(\nu)$.
+2. The actual work arrival rate is $\lambda\sum_cp_c\hat x_{g,c}/\nu_{g,c}\le(1+\varepsilon)\lambda N_g/\Lambda(\hat\nu)$.
+3. When $(1+\varepsilon)\lambda<\Lambda(\hat\nu)$ it is $<N_g$; then apply points 2 and 3 of R1. ∎
 
-（審查用 3000 個隨機 LP 例子檢查，沒有違反，而且下界是緊的。）
+(The review checked this with 3000 random LP instances: no violations, and the lower bound is tight.)
 
-**準確值**：給定 $\hat x$ 與真實的 $\nu$，SB + JSW 的門檻是
+**Exact value**: given $\hat x$ and the true $\nu$, the threshold of SB + JSW is
 
 $$\lambda_{\max}(\hat x)=\min_g\frac{N_g}{\sum_cp_c\hat x_{g,c}/\nu_{g,c}}$$
 
-R-P2 用這個值，不用 R2 的下界。
+R-P2 uses this value, not the lower bound of R2.
 
-**命題 R3（知道輸出長度的價值）**
+**Proposition R3 (value of knowing the output length)**
 
-- 只看輸入長度時，SB 的門檻是合併後問題的 $\Lambda_{\text{thr}}$；知道輸出長度時是原問題的 $\Lambda_{\text{thr}}$。
-- 由推論 1，合併後的分配是原問題的可行解，所以前者 $\le$ 後者。
-- 兩者的差就是「預測輸出長度」最多能帶來的容量增益，可以在跑實驗前從 $\hat\nu$ 算出（描述性結果）。
+- When only the input length is seen, SB's threshold is the $\Lambda_{\text{thr}}$ of the merged problem; when the output length is known, it is the $\Lambda_{\text{thr}}$ of the original problem.
+- By Corollary 1, the merged allocation is a feasible solution of the original problem, so the former $\le$ the latter.
+- The difference between the two is the maximum capacity gain that "predicting the output length" can bring, and it can be computed from $\hat\nu$ before running experiments (a descriptive result).
 
-## 4. 過時狀態下的多個路由器
+## 4. Multiple routers under stale state
 
-**模型**：
-- $R$ 個路由器（在 Ray Serve LLM 的預設 app 裡 = ingress 的 replica 數），各自收到 $\lambda/R$ 的 Poisson 到達。
-- 路由器 $r$ 看到 replica $i$ 的負載是 $v_{r,i}=q_i(\tau_{r,i})-d_{r,i}$：
-  - $\tau_{r,i}$ 是 $r$ 最後一次送請求給 $i$（或探測 $i$）的時間，$q_i(\tau_{r,i})$ 是那時的真實請求數；
-  - $d_{r,i}$ 是之後 $r$ 自己的請求在 $i$ 上完成的數量（下限 0）。
-- 值在最後一次更新（送出、探測、自己的請求完成）後 $T$ 秒失效。Ray 是 $T=10$ 秒；$T=0$ 代表每次都重新探測。
-- P2C 用快取的規則照第 1 節：有有效值的候選優先，失效的在背景探測。
-- 過時的程度大約是「$r$ 多久送一次請求給 $i$」，約 $RN/\lambda$ 秒，$R$ 越大越舊。只有一個路由器時，所有流量都是自己的，有效的值永遠準確（`test_routesim.py` 檢查）。
+**Model**:
+- $R$ routers (in Ray Serve LLM's default app = the number of ingress replicas), each receiving Poisson arrivals at rate $\lambda/R$.
+- The load router $r$ sees for replica $i$ is $v_{r,i}=q_i(\tau_{r,i})-d_{r,i}$:
+  - $\tau_{r,i}$ is the time $r$ last sent a request to $i$ (or probed $i$), and $q_i(\tau_{r,i})$ is the true number of requests at that time;
+  - $d_{r,i}$ is the number of $r$'s own requests completed on $i$ since then (lower bound 0).
+- The value becomes invalid $T$ seconds after its last update (send, probe, completion of an own request). Ray has $T=10$ seconds; $T=0$ means re-probing every time.
+- P2C uses the cache according to the rules in Section 1: candidates with a valid value take priority, and invalid ones are probed in the background.
+- The staleness is roughly "how often $r$ sends a request to $i$", about $RN/\lambda$ seconds, so the larger $R$, the staler. With only one router, all traffic is its own, so a valid value is always exact (checked by `test_routesim.py`).
 
-**機制**：
-- 其他路由器在 $r$ 上次送給 $i$ 之後送出的量，$r$ 都看不到，所以一個剛被別人塞滿的 replica 在 $r$ 眼中還是閒的。
-- 經典的分析（Mitzenmacher, TPDS 2000，用分析與模擬）顯示：過時資訊下送給「看起來最閒」的會 herding，只比較兩個隨機的則穩健得多。但它的模型是定期更新的公告欄，跟 Ray 這種每個路由器各自的快取不同。
+**Mechanism**:
+- $r$ cannot see anything other routers sent after $r$ last sent to $i$, so a replica that was just filled up by others still looks idle to $r$.
+- The classic analysis (Mitzenmacher, TPDS 2000, by analysis and simulation) shows: with stale information, sending to the "least loaded-looking" one causes herding, whereas comparing only two random ones is much more robust. But its model is a periodically updated bulletin board, which differs from Ray's per-router caches.
 
-**要回答的問題**：
-1. 在 $R\in\{1,2,4,8\}$、$T\in\{0,10\}$ 秒下，P2C 的尾延遲與負載不均有多嚴重？
-2. 異質卡會不會讓情況更糟？
-3. 推送式更新（replica 每 $\Delta$ 秒把負載推給所有路由器）能消掉多少？
-   - 依工作量的 P2C 只在 $T=0$ 或推送時比較：模擬器的快取值不會隨服務進度遞減，會冤枉它。
+**Questions to answer**:
+1. For $R\in\{1,2,4,8\}$ and $T\in\{0,10\}$ seconds, how severe are P2C's tail latency and load imbalance?
+2. Do heterogeneous GPUs make it worse?
+3. How much can push-based updates (each replica pushes its load to all routers every $\Delta$ seconds) remove?
+   - Work-based P2C is compared only at $T=0$ or with push: the simulator's cached values do not decrease as service progresses, which would be unfair to it.
 
-## 5. 預測（數值在模擬器用量到的 ν̂ 與 κ 算出並 commit 後、任何路由實驗前填入，之後不改）
+## 5. Predictions (values are filled in after the simulator computes them from the measured ν̂ and κ and they are committed, before any routing experiment, and are not changed afterwards)
 
-**前置**：
-- 用 sweep 在 c=1 時的延遲校正 $\kappa_g$：$\kappa_g$ = 中位數$_c$ [ $(1/\hat\nu_{g,c})$ / 單筆延遲 ]。
-- 審查發現 R-P3 的效果對 $\kappa$ 非常敏感：toy 例子裡，$T=10$ 對 $T=0$ 的 P99 比值在 $\kappa=1$ 時約 2.1，$\kappa=1/8$ 時約 1.3（`test_routesim.py` 的描述性輸出）。
+**Prerequisites**:
+- Calibrate $\kappa_g$ with the sweep's latency at c=1: $\kappa_g$ = median$_c$ [ $(1/\hat\nu_{g,c})$ / single-request latency ].
+- The review found that the R-P3 effect is very sensitive to $\kappa$: in the toy example, the P99 ratio of $T=10$ to $T=0$ is about 2.1 at $\kappa=1$ and about 1.3 at $\kappa=1/8$ (descriptive output of `test_routesim.py`).
 
-**預測**：
-- **R-P1（R1'）**：在叢集上，SB（同型用 P2C）的最大穩定到達率（`docs/model_v2_nu.md` 第 4 節的定義）落在 $[0.85,1.05]\times\Lambda_{\text{thr}}(\hat\nu)$。
-  - **對照組**：Ray 預設的 P2C，上界 $\Lambda_{\text{P2C}}(\hat\nu)$（引理 R4）；以及 WRR，$\Lambda_{\text{pool}}(\hat\nu)$。
-  - **非平凡性**：$\Lambda_{\text{thr}}/\Lambda_{\text{pool}}\ge1.05/0.85=1.235$ 時才能跟 WRR 區分；跟 P2C 比要求 $\Lambda_{\text{thr}}/\Lambda_{\text{P2C}}\ge1.235$。跑之前先算出來，不到就判定無法區分。
-- **R-P2（估計誤差）**：
-  - 把 $\hat\nu$ 刻意乘上 $(1\pm0.2)$（每個 (卡型, 類別) 獨立抽正負號，抽法事先固定）再算 $\hat x$。
-  - 預測最大穩定到達率落在 $[0.85,1.05]\times\lambda_{\max}(\hat x)$，其中 $\lambda_{\max}$ 以 $\hat\nu$ 當真實容量計算（第 3 節的準確值）。
-  - 這同時依賴 R1'。
-- **R-P3（herding）**：
-  - 條件：$R=8$、負載 = 0.8 × 模擬器算出的 $T=0$ 時 P2C 的最大穩定到達率。量之前先在叢集上確認 $T=0$ 與 $T=10$ 在這個負載下都穩定。
-  - 預測：$T=10$ 對 $T=0$ 的 P99 延遲比值落在模擬器給的區間（至少 5 個 seed 的範圍，再放寬 ±15%）。
-  - **對照組**：「過時資訊沒有影響」，比值 ≈ 1。若模擬器的區間包含 1，判定 R-P3 無法區分。
-- **R-P4（推送式更新）**：同上條件，推送（$\Delta=0.5$ 秒）後的增幅（相對 $T=0$）落在模擬器給的區間。只有在 R-P3 可區分時才檢驗。
+**Predictions**:
+- **R-P1 (R1')**: on the cluster, the maximum stable arrival rate (as defined in `docs/model_v2_nu.md` Section 4) of SB (P2C within a type) falls in $[0.85,1.05]\times\Lambda_{\text{thr}}(\hat\nu)$.
+  - **Baselines**: Ray's default P2C, with upper bound $\Lambda_{\text{P2C}}(\hat\nu)$ (Lemma R4); and WRR, $\Lambda_{\text{pool}}(\hat\nu)$.
+  - **Non-triviality**: it can be distinguished from WRR only if $\Lambda_{\text{thr}}/\Lambda_{\text{pool}}\ge1.05/0.85=1.235$; against P2C it requires $\Lambda_{\text{thr}}/\Lambda_{\text{P2C}}\ge1.235$. Compute these before running; if not met, declare it indistinguishable.
+- **R-P2 (estimation error)**:
+  - Deliberately multiply $\hat\nu$ by $(1\pm0.2)$ (with the sign drawn independently for each (GPU type, class), using a draw fixed in advance) and then compute $\hat x$.
+  - Prediction: the maximum stable arrival rate falls in $[0.85,1.05]\times\lambda_{\max}(\hat x)$, where $\lambda_{\max}$ is computed with $\hat\nu$ as the true capacity (the exact value in Section 3).
+  - This also depends on R1'.
+- **R-P3 (herding)**:
+  - Conditions: $R=8$, load = 0.8 × the maximum stable arrival rate of P2C at $T=0$ as computed by the simulator. Before measuring, confirm on the cluster that both $T=0$ and $T=10$ are stable at this load.
+  - Prediction: the P99 latency ratio of $T=10$ to $T=0$ falls in the interval given by the simulator (the range over at least 5 seeds, widened by ±15%).
+  - **Baseline**: "stale information has no effect", ratio ≈ 1. If the simulator's interval contains 1, R-P3 is declared indistinguishable.
+- **R-P4 (push-based updates)**: under the same conditions, the increase (relative to $T=0$) with push ($\Delta=0.5$ seconds) falls in the interval given by the simulator. Tested only if R-P3 is distinguishable.
 
-## 6. Phase 2：模擬器檢查與審查（2026-11-24）
+## 6. Phase 2: simulator checks and review (2026-11-24)
 
-`analysis/test_routesim.py`（約 10 秒）：
-- processor sharing：單一 replica 的平均延遲符合 M/D/1-PS 的 $w/(1-\rho)$（誤差 < 8%）。
-- toy 例子（5060 型 ν = (4, 1)、4090 型 ν = (8, 6)，12 + 3 個 replica，兩類各半）的四個門檻依序是：$\Lambda_{\text{RR}}=24$、$\Lambda_{\text{P2C}}\approx30.5$、$\Lambda_{\text{pool}}\approx39.8$、$\Lambda_{\text{thr}}=48$。
-  - RR、WRR、SB+JSW、SB+P2C、P2C 都在各自門檻的 0.9 倍穩定、1.1 倍不穩定，分別對應引理 3、R0、定理 R1、猜想 R1'、引理 R4。
-  - 引理 R4 的上界在這個例子裡是緊的。
-- 一個路由器時，快取裡有效的值永遠等於真實的請求數。
-- 200 個隨機例子中，$\Lambda_{\text{P2C}}$ 上界都 $\le\Lambda_{\text{pool}}$。
+`analysis/test_routesim.py` (about 10 seconds):
+- processor sharing: the mean latency of a single replica matches M/D/1-PS's $w/(1-\rho)$ (error < 8%).
+- The four thresholds of the toy example (5060-type ν = (4, 1), 4090-type ν = (8, 6), 12 + 3 replicas, the two classes half each) are, in order: $\Lambda_{\text{RR}}=24$, $\Lambda_{\text{P2C}}\approx30.5$, $\Lambda_{\text{pool}}\approx39.8$, $\Lambda_{\text{thr}}=48$.
+  - RR, WRR, SB+JSW, SB+P2C, P2C are all stable at 0.9x and unstable at 1.1x their respective thresholds, corresponding to Lemma 3, R0, Theorem R1, Conjecture R1', Lemma R4 respectively.
+  - The upper bound of Lemma R4 is tight in this example.
+- With one router, a valid value in the cache always equals the true number of requests.
+- In 200 random instances, the $\Lambda_{\text{P2C}}$ upper bound is always $\le\Lambda_{\text{pool}}$.
 
-獨立審查（另一個 agent）找到 4 個 WRONG，都已修正，細節在研究紀錄。
+The independent review (another agent) found 4 WRONGs, all fixed; details are in the research log.
 
-## 7. 模擬中看到的（描述性，還不是預測）
+## 7. What the simulation shows (descriptive, not yet predictions)
 
-**Ray 預設的 P2C 在異質卡上撐不到 $\Lambda_{\text{pool}}$**：toy 例子裡門檻約 0.77 $\Lambda_{\text{pool}}$，正好是引理 R4 的上界。
-- 原因是**只從 15 個裡隨機挑 2 個**：兩個都是 5060 的機率是 63%，這些請求只能給 5060。
-- 不是因為它看請求數而不看工作量。審查用「看工作量、每次都探測」的 P2C 模擬，門檻一樣。
-- 同一個例子裡，SB 撐到 $\Lambda_{\text{thr}}$ = 48，約是 P2C 的 1.57 倍。
-- 這要用量到的 ν̂ 重算才算預測（R-P1 的對照組）。真實系統的 batch 行為不是 processor sharing，差距可能不同。
+**Ray's default P2C cannot hold up to $\Lambda_{\text{pool}}$ on heterogeneous GPUs**: in the toy example its threshold is about 0.77 $\Lambda_{\text{pool}}$, exactly the upper bound of Lemma R4.
+- The cause is **picking only 2 at random out of 15**: the probability that both are 5060s is 63%, and those requests can only go to a 5060.
+- It is not because it looks at the request count instead of the work. The review simulated a P2C that "looks at work and probes every time", and the threshold was the same.
+- In the same example, SB holds up to $\Lambda_{\text{thr}}$ = 48, about 1.57x that of P2C.
+- This only counts as a prediction once recomputed with the measured ν̂ (the baseline of R-P1). The batching behavior of the real system is not processor sharing, so the gap may differ.
 
-## 8. 跟前作的關係
+## 8. Relation to prior work
 
-- **llm-d `context-length-aware` / `accelerator-capability-aware`**：依 label 上手動填的 token 範圍分流。SB 的分流比例由 LP 從量到的容量算出，並有定理 R1、引理 R2 的保證。
-- **Hurtado-Lange & Maguluri（2004.00538）**：異質 server 上 power-of-d 一般不是 throughput optimal。
-  - 引理 R4 給出 power-of-d 在我們模型裡的具體上界，可以在跑之前算出。
-  - SB 先依卡型分，再在同型內用 P2C，避開這個問題（R1'）。
-- **Mitzenmacher（TPDS 2000）、LED（2002.08908）、DLB（2609.21079）**：過時資訊、多個 dispatcher 的理論。
-  - 我們的部分是 Ray Serve 實際的快取機制（送出時更新、自己的完成會刷新時間戳、10 秒失效、有效值優先）在 KV 受限的異質 replica 上的效果與改法。
-  - 理論結果直接引用，不重新證明。DLB 的理論部分還要讀，確認重疊多少。
+- **llm-d `context-length-aware` / `accelerator-capability-aware`**: route by token ranges filled in manually on labels. SB's routing fractions are computed by the LP from measured capacities, with the guarantees of Theorem R1 and Lemma R2.
+- **Hurtado-Lange & Maguluri (2004.00538)**: on heterogeneous servers, power-of-d is in general not throughput optimal.
+  - Lemma R4 gives a concrete upper bound for power-of-d in our model, which can be computed before running.
+  - SB first splits by GPU type and then uses P2C within a type, avoiding this problem (R1').
+- **Mitzenmacher (TPDS 2000), LED (2002.08908), DLB (2609.21079)**: theory of stale information and multiple dispatchers.
+  - Our part is the effect of Ray Serve's actual caching mechanism (update on send, own completions refresh the timestamp, 10-second invalidation, valid values first) on KV-limited heterogeneous replicas, and how to fix it.
+  - Theoretical results are cited directly, not re-proven. DLB's theoretical part still has to be read, to determine how much overlaps.
 
-## 9. Phase 3：模擬器的快取模型對真實的 Ray Serve（2026-11-24 事先登記，跑之前寫定）
+## 9. Phase 3: the simulator's cache model vs the real Ray Serve (pre-registered 2026-11-24, fixed before running)
 
-**目的**：R-P3、R-P4 的數值要由 `analysis/routesim.py` 算出，而它對 Ray 快取的模型（第 1、4 節）是讀原始碼得到的。在拿它做預測之前，先用真實的 Ray Serve 2.60 路由器檢查這個模型（研究流程 Phase 3：重新實作的定義要跟參考實作一致）。
+**Purpose**: the values for R-P3 and R-P4 are to be computed by `analysis/routesim.py`, whose model of Ray's cache (Sections 1 and 4) was obtained by reading the source. Before using it for predictions, first check this model against the real Ray Serve 2.60 router (research protocol Phase 3: a reimplemented definition must agree with the reference implementation).
 
-**設計**（`serving/stale_exp.py`）：
-- 拓樸跟 Ray Serve LLM 的預設 app 相同：driver → Ingress（$R$ 個 replica，各有一個路由器）→ MockLLM（15 個 replica，Ray 預設的 P2C）。
-- MockLLM 用 routesim 同一個 processor sharing（$\kappa=1$），完成時間用計時器準確排定。所以兩邊只差在路由器：一邊是 routesim 的模型，一邊是 Ray 本身。
-- toy 例子同第 6 節；$\lambda=0.8\,\Lambda_{\text{P2C}}\approx24.4$；模型時間 1200 秒，前 200 秒不計（同 `test_routesim.py`）。
-- 設定 $(R,T)\in\{(1,10),(8,0),(8,10)\}$。$T$ 用 Ingress 的環境變數 `RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S` 設定。
-- **時間縮放 4 倍**：真實執行時 $\nu$、$\lambda$ 乘 4，$T$、時間長度除以 4，結果換回模型時間。模型裡這是準確的換算；只有 Ray 本身的延遲（約毫秒，相對於約 1 秒的 P99）沒有縮放。
-- 真實執行的到達用 seed 7；模擬用 seed 100–104。
-- **有效**的條件（不符合就重跑，不判定）：送出延遲的 p99 ≤ 0.1 秒（模型時間）、沒有失敗的請求、卡型正好 12 + 3 個、$R$ 個路由器都有收到請求。
+**Design** (`serving/stale_exp.py`):
+- Same topology as Ray Serve LLM's default app: driver → Ingress ($R$ replicas, each with one router) → MockLLM (15 replicas, Ray's default P2C).
+- MockLLM uses the same processor sharing as routesim ($\kappa=1$), with completion times scheduled exactly by timers. So the two sides differ only in the router: one is routesim's model, the other is Ray itself.
+- Toy example as in Section 6; $\lambda=0.8\,\Lambda_{\text{P2C}}\approx24.4$; 1200 seconds of model time, the first 200 seconds not counted (same as `test_routesim.py`).
+- Settings $(R,T)\in\{(1,10),(8,0),(8,10)\}$. $T$ is set with the Ingress environment variable `RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S`.
+- **Time scaled by 4x**: in the real run $\nu$ and $\lambda$ are multiplied by 4, $T$ and durations are divided by 4, and the results are converted back to model time. In the model this conversion is exact; only Ray's own latency (about milliseconds, against a P99 of about 1 second) is not scaled.
+- The real run's arrivals use seed 7; the simulation uses seeds 100–104.
+- **Validity** conditions (if not met, rerun instead of judging): p99 of the send latency ≤ 0.1 seconds (model time), no failed requests, exactly 12 + 3 replicas by GPU type, and all $R$ routers received requests.
 
-**通過條件**（形式同 R-P3；模擬的區間在這段寫定後才算）：
-- **V1**：每個設定的真實 P99 落在模擬 5 個 seed 的 [0.85 × 最小, 1.15 × 最大]。
-- **V2**：真實的 P99$(R{=}8,T{=}10)$ / P99$(R{=}8,T{=}0)$ 落在模擬成對比值的 [0.85 × 最小, 1.15 × 最大]。
-- **非平凡性**：V2 的區間下限要 > 1，「過時資訊沒有影響」的對照（比值 ≈ 1）才會失敗。另一個對照是「Ray 的快取比模型更常更新」，那會讓 $T=10$ 接近 $T=0$，同樣使 V2 失敗。
-- **判讀**：
-  - $(1,10)$ 的 V1 不通過：問題在 mock、driver 或 Ray 的額外延遲，不在快取模型；先查清楚再判讀其他設定。
-  - V2 不通過：快取模型錯，回到 Phase 1 修第 1、4 節，修好前不用 routesim 算 R-P3、R-P4。
+**Pass conditions** (same form as R-P3; the simulated intervals were computed only after this paragraph was fixed):
+- **V1**: the real P99 of each setting falls in [0.85 × min, 1.15 × max] over the 5 simulated seeds.
+- **V2**: the real P99$(R{=}8,T{=}10)$ / P99$(R{=}8,T{=}0)$ falls in [0.85 × min, 1.15 × max] of the simulated paired ratios.
+- **Non-triviality**: the lower end of V2's interval must be > 1, so that the baseline "stale information has no effect" (ratio ≈ 1) fails. Another baseline is "Ray's cache is updated more often than the model", which would bring $T=10$ close to $T=0$ and likewise make V2 fail.
+- **Interpretation**:
+  - V1 fails for $(1,10)$: the problem is in the mock, the driver or Ray's extra latency, not in the cache model; investigate that first before interpreting the other settings.
+  - V2 fails: the cache model is wrong; go back to Phase 1 and fix Sections 1 and 4, and do not use routesim to compute R-P3 and R-P4 until it is fixed.
 
-**已知的差異**（事先揭露）：
-- 模擬把到達均勻隨機分給路由器；真實系統是 driver 的 P2C 分給 ingress replica，比隨機更平均。
-- Ray 的探測是非同步 RPC（約毫秒），模擬是瞬間的。
+**Known differences** (disclosed in advance):
+- The simulation distributes arrivals to the routers uniformly at random; in the real system the driver's P2C distributes them to the ingress replicas, which is more even than random.
+- Ray's probes are asynchronous RPCs (about milliseconds); in the simulation they are instantaneous.
 
-**結果**（2026-11-24，`results/routing_mock/`，Ray 2.60.0，本機 M2）：
+**Results** (2026-11-24, `results/routing_mock/`, Ray 2.60.0, local M2):
 
-| 設定 | 真實 P99（模型秒） | 模擬區間 | V1 |
+| Setting | Real P99 (model seconds) | Simulated interval | V1 |
 |---|---|---|---|
-| $R=1,T=10$ | 4.62 | [3.28, 5.08] | 通過 |
-| $R=8,T=0$ | 4.68 | [3.31, 5.17] | 通過 |
-| $R=8,T=10$ | 8.57 | [6.61, 9.94] | 通過 |
+| $R=1,T=10$ | 4.62 | [3.28, 5.08] | pass |
+| $R=8,T=0$ | 4.68 | [3.31, 5.17] | pass |
+| $R=8,T=10$ | 8.57 | [6.61, 9.94] | pass |
 
-- **V2**：比值 1.83，區間 [1.62, 2.36]，下限 > 1（非平凡）→ **通過**。
-- 三次都有效：送出延遲 p99 ≤ 0.009 秒（模型時間）、沒有失敗、每個 Ingress 的路由器快取期限都等於設定值。
-- **結論**：routesim 對 Ray 快取的模型在這個例子裡跟真實的 Ray Serve 一致，可以拿來算 R-P3、R-P4（仍要先用實測校正 $\kappa$）。
-  多個路由器時的過時快取讓 P99 變成約 1.8 倍，這在真實的 Ray Serve 上也看得到，不只是模擬。
+- **V2**: ratio 1.83, interval [1.62, 2.36], lower end > 1 (non-trivial) → **pass**.
+- All three runs are valid: send-latency p99 ≤ 0.009 seconds (model time), no failures, and every Ingress router's cache timeout equals the configured value.
+- **Conclusion**: routesim's model of Ray's cache agrees with the real Ray Serve in this example and can be used to compute R-P3 and R-P4 (still after first calibrating $\kappa$ with measurements).
+  With multiple routers the stale cache makes P99 about 1.8x larger, and this is visible on the real Ray Serve as well, not only in simulation.
 
-**第一次執行無效**（揭露）：
-- 第一次用 Ingress 的 `runtime_env.env_vars` 設快取期限。$R=8,T=0$ 的 P99 = 8.74，V1 不通過，往下查才發現設定沒生效：
-  - replica 裡的常數讀到了設定值，但路由器實際用的 `ReplicaQueueLengthCache` 是另一份模組副本，期限仍是 10 秒（用 gc 在 Ingress 裡檢查）。為什麼有兩份副本沒有查。
-  - 2 個 replica 的小測試：設定沒生效時，$R=8,T=0$ 有 35% 的決定選到請求較多的 replica；在 `ray.init` 之前設環境變數後是 1%（$T=10$ 是 44%）。
-- 修正：在 `ray.init` 之前設環境變數（raylet 與所有 worker 都會繼承），並把「路由器實際的快取期限等於設定值」加進有效條件。**通過條件與模擬區間都沒有改**，三個設定全部重跑。
-- 無效的結果留在 `results/routing_mock/invalid_ttl_not_applied/`，不用來判定。
-- **對叢集實驗的影響**：R-P3 要在 KubeRay 上改快取期限時，要設在 Ray pod 的容器環境變數裡（整個叢集），不能只設在 deployment 的 `runtime_env`；而且要像這裡一樣檢查實際的值。
+**First run invalid** (disclosure):
+- The first run set the cache timeout through the Ingress's `runtime_env.env_vars`. P99 for $R=8,T=0$ = 8.74, V1 failed, and investigating revealed that the setting had not taken effect:
+  - the constant in the replica read the configured value, but the `ReplicaQueueLengthCache` the router actually used was another copy of the module, whose timeout was still 10 seconds (checked with gc inside the Ingress). Why there were two copies was not investigated.
+  - A small test with 2 replicas: with the setting not in effect, 35% of decisions at $R=8,T=0$ picked the replica with more requests; after setting the environment variable before `ray.init` it was 1% ($T=10$: 44%).
+- Fix: set the environment variable before `ray.init` (inherited by the raylet and all workers), and add "the router's actual cache timeout equals the configured value" to the validity conditions. **Neither the pass conditions nor the simulated intervals were changed**; all three settings were rerun.
+- The invalid results are kept in `results/routing_mock/invalid_ttl_not_applied/` and are not used for judgment.
+- **Implication for the cluster experiments**: when R-P3 changes the cache timeout on KubeRay, it must be set in the Ray pod's container environment variables (cluster-wide), not only in the deployment's `runtime_env`; and the actual value must be checked as done here.
 
-## 10. 第一次 sweep 之後（2026-11-25）
+## 10. After the first sweep (2026-11-25)
 
-資料：`results/profiling/20261124t130112z-sweep-rtx5060/`、`results/profiling/20261124t175624z-sweep-rtx4090/`（研究紀錄 2026-11-24、11-25）。
+Data: `results/profiling/20261124t130112z-sweep-rtx5060/`, `results/profiling/20261124t175624z-sweep-rtx4090/` (research log 2026-11-24, 11-25).
 
-**還不能算**：第 5 節的前置（ν̂、κ）、`docs/model_v2_nu.md` 的 P2、R-P1 的分流比例都要負載裡每個類別的 ν̂ 已飽和（D1）。
-- 未飽和：5060 是 in=128 的 3 類；4090 是 in ≤ 512 的 6 類與 (1024, 1024)。
-- Azure conv trace 對應到格點後（D6），41% 的請求落在 4090 未飽和的類別、14% 落在 5060 未飽和的類別，不能拿掉。
+**Cannot compute yet**: the prerequisites of Section 5 (ν̂, κ), P2 of `docs/model_v2_nu.md`, and the routing fractions of R-P1 all require ν̂ to be saturated for every class in the workload (D1).
+- Not saturated: for the 5060, the 3 classes with in=128; for the 4090, the 6 classes with in ≤ 512 and (1024, 1024).
+- After mapping the Azure conv trace onto the grid (D6), 41% of requests fall in classes unsaturated on the 4090 and 14% in classes unsaturated on the 5060, so they cannot be dropped.
 
-**補量**（`estimate.py` 的 D17 在補量前寫定：後面的檔案有的類別整個取代前面的，不跨檔合併並發數）：
+**Supplementary measurements** (D17 in `estimate.py` was fixed before the supplementary measurements: classes present in a later file entirely replace those from earlier files; concurrency levels are not merged across files):
 
 ```bash
 TARGET=vllm-smoke-4090 GPU=rtx4090 MODE=sweep \
   SWEEP_ARGS="--in-lens 128,512,1024 --out-lens 64,256,1024 --concurrency 128,256,512 --rounds 8" scripts/profile_incluster.sh
 TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=sweep \
   SWEEP_ARGS="--in-lens 128 --out-lens 64,256,1024 --concurrency 128,256,512 --rounds 8" scripts/profile_incluster.sh
-# 之後：estimate.py p2 / fractions 的 4090 參數寫成 <原本的 CSV>,<補量的 CSV>
+# afterwards: write the 4090 argument of estimate.py p2 / fractions as <original CSV>,<supplementary CSV>
 ```
 
-- 並發數到 512：`max_num_seqs` = 256，超過的請求在 waiting 排隊，所以 X(512) 應該跟 X(256) 差不多（D1 判定飽和）。c=128 重量一次，讓判定用的兩個並發數來自同一次掃描。
-- 時間（用已量到的 X 粗估）：4090 約 50 分鐘、5060 約 35 分鐘，另加每點的 drain。
-- c=512 時負載 pod 自己可能跟不上：檢查 `_points.csv` 的 `running_max` 在 c ≥ 256 時有沒有到 256，以及負載 pod 的 CPU。
+- Concurrency up to 512: `max_num_seqs` = 256, and requests beyond that queue in waiting, so X(512) should be about the same as X(256) (D1 judges saturation). c=128 is measured again so that the two concurrency levels used for the judgment come from the same sweep.
+- Time (rough estimate from the X already measured): about 50 minutes for the 4090 and about 35 minutes for the 5060, plus the drain for each point.
+- At c=512 the load pod itself may not keep up: check whether `running_max` in `_points.csv` reaches 256 at c ≥ 256, and check the load pod's CPU.
 
-**引理 R5（速度比的範圍限制看類別的增益）**
+**Lemma R5 (the range of speed ratios bounds the gain from using classes)**
 
-兩種卡 $s,b$。若每個類別都有 $r_{\text{lo}}\le\nu_{b,c}/\nu_{s,c}\le r_{\text{hi}}$，則
+Two GPU types $s,b$. If every class has $r_{\text{lo}}\le\nu_{b,c}/\nu_{s,c}\le r_{\text{hi}}$, then
 
 $$\frac{\Lambda_{\text{thr}}}{\Lambda_{\text{pool}}}\le\frac{N_s+r_{\text{hi}}N_b}{N_s+r_{\text{lo}}N_b}\le\frac{r_{\text{hi}}}{r_{\text{lo}}}$$
 
-*證明*：
-1. 速度比全為常數 $r$ 時（$\nu_b=r\nu_s$），把 $b$ 的限制式除以 $r$ 再跟 $s$ 的相加，得 $\lambda\sum_cp_c/\nu_{s,c}\le N_s+rN_b$，所以 $\Lambda_{\text{thr}}\le(N_s+rN_b)/L_s=\Lambda_{\text{pool}}$；又 $\Lambda_{\text{pool}}\le\Lambda_{\text{thr}}$，兩者相等。
-2. $\Lambda_{\text{thr}}$ 與 $\Lambda_{\text{pool}}=\sum_gN_g/L_g$ 都對 $\nu$ 單調。把 $\nu_b$ 換成 $r_{\text{hi}}\nu_s$ 只會讓 $\Lambda_{\text{thr}}$ 變大，換成 $r_{\text{lo}}\nu_s$ 只會讓 $\Lambda_{\text{pool}}$ 變小；兩者都套第 1 點。∎
+*Proof*:
+1. When all speed ratios equal a constant $r$ ($\nu_b=r\nu_s$), dividing $b$'s constraint by $r$ and adding it to $s$'s gives $\lambda\sum_cp_c/\nu_{s,c}\le N_s+rN_b$, so $\Lambda_{\text{thr}}\le(N_s+rN_b)/L_s=\Lambda_{\text{pool}}$; and since $\Lambda_{\text{pool}}\le\Lambda_{\text{thr}}$, the two are equal.
+2. Both $\Lambda_{\text{thr}}$ and $\Lambda_{\text{pool}}=\sum_gN_g/L_g$ are monotone in $\nu$. Replacing $\nu_b$ by $r_{\text{hi}}\nu_s$ can only increase $\Lambda_{\text{thr}}$, and replacing it by $r_{\text{lo}}\nu_s$ can only decrease $\Lambda_{\text{pool}}$; apply point 1 to both. ∎
 
-- 路由器只看輸入長度時用合併後的容量；合併後的速度比是各輸出類別速度比的加權調和平均，仍在 $[r_{\text{lo}},r_{\text{hi}}]$ 裡，所以引理照樣成立。
-- `test_upper_bound.py` 第 7 項：2000 個隨機例子沒有違反，上界可以達到（比值/上界最大 1.000）。
+- When the router sees only the input length, the merged capacities are used; the merged speed ratio is a weighted harmonic mean of the speed ratios of the output classes, still within $[r_{\text{lo}},r_{\text{hi}}]$, so the lemma still holds.
+- `test_upper_bound.py` item 7: no violations in 2000 random instances, and the upper bound is attainable (max ratio/upper bound 1.000).
 
-**描述性（不是預測）：兩邊都飽和的 8 個類別**
-- 4090 對 5060 的速度比（`estimate.py nu` 的 ν̂ 相除）在 3.375–3.941 之間，$r_{\text{hi}}/r_{\text{lo}}=1.168$。
-- 若補量後所有類別仍在這個範圍，由 R5，$\Lambda_{\text{thr}}/\Lambda_{\text{pool}}\le1.168<1.235$，**R-P1 跟 WRR 在跑之前就判定無法區分**（第 5 節的非平凡性）。
-- 這 8 類的速度比沒有隨輸入長度變大（in=1024：3.94、3.49；in=3072：3.80、3.38、3.75）。不判定 P2：in ≤ 512 還沒有資料。
-- 意思：在 Qwen2.5-1.5B、這兩種卡上，4090 對每一類都快約 3.4–3.9 倍，比較優勢小。跟 Ray 預設的 P2C 仍可能區分：P2C 的損失來自只從全部裡隨機挑 2 個（第 7 節），跟比較優勢無關。
-- 對貢獻聲明的影響（要團隊決定）：若 R-P1 對 WRR 無法區分，路由器這部分的重點是「Ray 預設 P2C 在異質卡上的損失與補救」和過時狀態（第 4、9 節），不是門檻本身。
+**Descriptive (not predictions): the 8 classes saturated on both sides**
+- The 4090-to-5060 speed ratio (dividing the ν̂ from `estimate.py nu`) lies in 3.375–3.941, $r_{\text{hi}}/r_{\text{lo}}=1.168$.
+- If all classes are still in this range after the supplementary measurements, then by R5, $\Lambda_{\text{thr}}/\Lambda_{\text{pool}}\le1.168<1.235$, and **R-P1 is declared indistinguishable from WRR before running** (the non-triviality in Section 5).
+- The speed ratios of these 8 classes do not grow with input length (in=1024: 3.94, 3.49; in=3072: 3.80, 3.38, 3.75). P2 is not judged: there is no data yet for in ≤ 512.
+- Meaning: for Qwen2.5-1.5B on these two GPU types, the 4090 is about 3.4–3.9x faster for every class, so comparative advantage is small. It may still be distinguishable from Ray's default P2C: P2C's loss comes from picking only 2 at random out of all replicas (Section 7), and is unrelated to comparative advantage.
+- Implication for the contribution claims (for the team to decide): if R-P1 is indistinguishable from WRR, the focus of the router part is "the loss of Ray's default P2C on heterogeneous GPUs and its remedy" and stale state (Sections 4 and 9), not the threshold itself.
 
-**κ（粗估，描述性）**：用 X(c=1)/ν̂（Little 定律：c=1 時 X = 1/平均延遲；第 5 節用中位數，正式值補量後再用程式算）。
-- 5060 中位數 0.098（12 類，0.036–0.373），4090 中位數 0.084（8 類，0.043–0.243）。
-- 跟 `test_routesim.py` 的 κ = 1/8 接近；那個情況下 T=10 對 T=0 的 P99 比值約 1.3，所以叢集上的 R-P3 效果可能比第 9 節 toy 例子的 1.83 小。
+**κ (rough estimate, descriptive)**: using X(c=1)/ν̂ (Little's law: at c=1, X = 1/mean latency; Section 5 uses the median, and the official values will be computed by the program after the supplementary measurements).
+- 5060 median 0.098 (12 classes, 0.036–0.373), 4090 median 0.084 (8 classes, 0.043–0.243).
+- Close to κ = 1/8 in `test_routesim.py`; in that case the P99 ratio of T=10 to T=0 is about 1.3, so the R-P3 effect on the cluster may be smaller than the 1.83 of the toy example in Section 9.
 
-**叢集網路（`research/env_check.md` 2026-11-24）**：
-- 跨節點連 pod IP 不通。5060 與 4090 在不同節點，所以 R-P1 到 R-P4 的叢集實驗（一個 deployment 的 replica 跨兩種卡）與 KubeRay 本身（head 與 worker 跨節點）都要等這個修好。原因未查明，要請管理者查（例如節點之間 flannel 的 VXLAN 封包有沒有被擋；這只是常見原因，沒有驗證）。
-- node-29、node-10 的 kubelet `clusterDNS` 設錯：KubeRay 的 worker 預設用 head Service 的 DNS 名稱連 head（KubeRay v1.7.3 `pod.go`：worker 的 init container 等 GCS、`ray start --address` 都用 head 的 FQDN；沒在叢集上試），排到這兩台的 worker 會連不上。修好之前，Ray pod 要像負載 pod 一樣指定 kube-dns，或避開這兩台。
+**Cluster network (`research/env_check.md` 2026-11-24)**:
+- Pod IPs are unreachable across nodes. The 5060 and the 4090 are on different nodes, so the cluster experiments R-P1 to R-P4 (one deployment's replicas span both GPU types) and KubeRay itself (head and workers across nodes) all have to wait until this is fixed. The cause has not been determined and the administrator needs to look into it (e.g., whether flannel's VXLAN packets between nodes are blocked; this is only a common cause, not verified).
+- The kubelet `clusterDNS` on node-29 and node-10 is misconfigured: KubeRay workers by default connect to the head via the head Service's DNS name (KubeRay v1.7.3 `pod.go`: the worker's init container waiting for GCS and `ray start --address` both use the head's FQDN; not tried on the cluster), so workers scheduled onto these two nodes cannot connect. Until this is fixed, Ray pods must specify kube-dns like the load pods do, or avoid these two nodes.
 
-## 11. 多個路由器時的 token 負載（HackMD 12/06 2.2 / 2.4 的延伸，2026-12-07，還沒有實驗）
+## 11. Token load with multiple routers (extension of HackMD 12/06 2.2 / 2.4, 2026-12-07, no experiments yet)
 
-**問題**：HackMD 2.2 / 2.4 的 `inflight_tokens` 由路由器自己在送出、完成時加減，不用查 replica，所以「零額外延遲」。
-但 Ray Serve 的每個 ingress replica（與每個 proxy）各有一個路由器。$R$ 個路由器平分流量時，每個只看得到自己送的那 $1/R$：
+**Problem**: the `inflight_tokens` of HackMD 2.2 / 2.4 is incremented and decremented by the router itself on send and on completion, without querying the replicas, hence "zero extra latency".
+But in Ray Serve every ingress replica (and every proxy) has its own router. When $R$ routers split the traffic evenly, each sees only the $1/R$ it sent itself:
 
-- 只看自己（local）：對 replica $j$ 的估計少了別人送的部分，期望誤差 $\frac{R-1}{R}L_j$（$L_j$ = 真正的 in-flight token）。
-  如果每個路由器的分法相同，這是對所有 replica 同比例的低估，P2C 的比較不受影響；但閘門（2.4）用的是絕對值，
-  $R$ 個路由器會一起放行，最多放進預算的 $R$ 倍——**閘門在多路由器下會失效**。
-- 只看快照（replica 每 $T$ 秒回報一次，Ray 的 `record_routing_stats`，預設 $T=10$ s）：包含所有路由器，但過時（第 9 節的 κ 效應）。
-- 合併（`serving/policy.py` 的 `observe`）：快照 + 快照之後自己的變動。誤差只剩「別的路由器在快照之後的淨變動」。
-  在穩態、Poisson 近似下，平均年齡 $T/2$ 時誤差的標準差約 $\sqrt{2\lambda_j\frac{R-1}{R}\cdot\frac{T}{2}}$（$\lambda_j$ 用 token/s 計時要乘上每筆的 token 數）。
-  （下面的 R-P5 說的「上式」就是這一條，跑之前寫的。）這只在 $T$ 遠小於停留時間時準：M/G/∞ 的精確式是
-  $\mathrm{Var}(a)=2\lambda'\int_0^a P(S>u)\,du$（$\lambda'=\lambda_j\frac{R-1}{R}$，$a$ = 快照的年齡），$T$ 很大時誤差的變異數上限是 $2\lambda' E[S]$；
-  每筆 token 數不同時要用 $E[X^2]$，不是平均 token 數的平方。（文件原本只寫近似式；模擬程式 `predicted_std` 用的是精確式，2026-12-07 審查指出兩者不一致後補上。）
-- 只看自己的估計也會讓 2.1 的池負載（`pool_util`）低估，溢流的判斷一樣受影響；P2C 的比較只有在期望值上不受影響，變異數會變大。
-- 沒有算進去的：路由器到 replica 的傳送時間與完成回呼的延遲（快照時間之前送出、還沒到 replica 的請求會被少算），以及節點之間的時鐘差。
+- Own view only (local): the estimate for replica $j$ misses the part sent by others, with expected error $\frac{R-1}{R}L_j$ ($L_j$ = the true in-flight tokens).
+  If every router splits traffic the same way, this is an underestimate by the same proportion for all replicas, and P2C's comparison is unaffected; but the gate (2.4) uses absolute values,
+  so the $R$ routers admit together, letting in up to $R$ times the budget -- **the gate breaks down with multiple routers**.
+- Snapshot only (each replica reports once every $T$ seconds, Ray's `record_routing_stats`, default $T=10$ s): includes all routers, but stale (the κ effect of Section 9).
+- Merged (`observe` in `serving/policy.py`): snapshot + own changes since the snapshot. The only remaining error is "the net change by other routers since the snapshot".
+  In steady state, under a Poisson approximation, with mean age $T/2$ the standard deviation of the error is about $\sqrt{2\lambda_j\frac{R-1}{R}\cdot\frac{T}{2}}$ (when measuring in token/s, $\lambda_j$ must be multiplied by the number of tokens per request).
+  (The "formula above" referred to in R-P5 below is this one, written before running.) This is accurate only when $T$ is much smaller than the residence time: the exact M/G/∞ formula is
+  $\mathrm{Var}(a)=2\lambda'\int_0^a P(S>u)\,du$ ($\lambda'=\lambda_j\frac{R-1}{R}$, $a$ = the age of the snapshot), and for large $T$ the variance of the error is bounded by $2\lambda' E[S]$;
+  when the number of tokens differs per request, $E[X^2]$ must be used, not the square of the mean number of tokens. (The document originally gave only the approximation; the simulation code `predicted_std` uses the exact formula, and this was added after the 2026-12-07 review pointed out the inconsistency.)
+- The own-view-only estimate also makes 2.1's pool load (`pool_util`) underestimated, so the spillover decision is affected as well; P2C's comparison is unaffected only in expectation, and its variance grows.
+- Not accounted for: the transfer time from router to replica and the delay of completion callbacks (requests sent before the snapshot time that have not yet reached the replica are undercounted), and clock skew between nodes.
 
-**要檢查的預測（R-P5，跑之前寫定；用 `analysis/routesim.py` 加上 token 負載與三種估計，再用本機 Ray Serve 的 MockLLM 確認）**：
-1. 閘門只用 local 估計、$R=4$ 時，實際的 in-flight token 會超過預算（最高可到約 $R$ 倍）；用合併估計時不會超過預算的 1.2 倍。
-2. 合併估計的誤差的標準差落在上式的 ±30% 內（$T$ = 0.5、1、2 秒）。
+**Predictions to check (R-P5, fixed before running; using `analysis/routesim.py` extended with token load and the three estimates, then confirmed with MockLLM on local Ray Serve)**:
+1. With the gate using only the local estimate and $R=4$, the actual in-flight tokens exceed the budget (up to about $R$ times); with the merged estimate they do not exceed 1.2 times the budget.
+2. The standard deviation of the merged estimate's error is within ±30% of the formula above ($T$ = 0.5, 1, 2 seconds).
 
-### 11.1 結果（模擬，`analysis/multirouter_sim.py`，2026-12-07；用的就是 `serving/policy.py`）
+### 11.1 Results (simulation, `analysis/multirouter_sim.py`, 2026-12-07; it uses `serving/policy.py` itself)
 
-設定：8 台同型 replica、服務時間指數分佈平均 2 秒（跟負載無關）、每筆 320 token、$R=4$、replica 每 $T$ 秒回報。
+Setup: 8 same-type replicas, exponentially distributed service time with mean 2 seconds (independent of load), 320 tokens per request, $R=4$, replicas report every $T$ seconds.
 
-**R-P5.2（誤差）通過**：不開閘門、每台 2 req/s。合併估計的誤差標準差 275 / 385 / 543 token（$T$ = 0.5 / 1 / 2 秒），
-上面的近似式是 277 / 392 / 554，比值 0.98–0.99（容許 ±30%）。只看自己的平均低估 969 token（$\frac{R-1}{R}\times$ 平均 4 筆 × 320 = 960）；
-只看快照的標準差 337 / 498 / 749，比合併大。
-精確式（M/G/∞：$\mathrm{Var}(a)=2\lambda'\int_0^a P(S>u)\,du$，模擬程式印的）是 266 / 362 / 475，實測偏大 3–14%（可能因為路由用 P2C、不是隨機分，到達不是 Poisson 拆分；未查）。
+**R-P5.2 (error) passes**: gate off, 2 req/s per replica. The standard deviation of the merged estimate's error is 275 / 385 / 543 tokens ($T$ = 0.5 / 1 / 2 seconds),
+while the approximation above gives 277 / 392 / 554, ratio 0.98–0.99 (±30% allowed). Own view only underestimates by 969 tokens on average ($\frac{R-1}{R}\times$ on average 4 requests × 320 = 960);
+snapshot only has standard deviation 337 / 498 / 749, larger than merged.
+The exact formula (M/G/∞: $\mathrm{Var}(a)=2\lambda'\int_0^a P(S>u)\,du$, printed by the simulation code) gives 266 / 362 / 475, and the measured values are 3–14% larger (possibly because routing uses P2C rather than a random split, so arrivals are not a Poisson split; not investigated).
 
-**R-P5.1（閘門）只對一半**：預算 = 4 筆，負載 0.8（R-P5.1 寫的時候沒有指定統計量與負載；下面兩個統計量、兩個負載下結論都一樣）：
+**R-P5.1 (gate) is only half right**: budget = 4 requests, load 0.8 (R-P5.1 did not specify the statistic or the load when it was written; the conclusion is the same for both statistics below and under two loads):
 
-| 估計 | 實際 in-flight 最多 | 超過 1.2 倍預算的時間 | 在路由器等（平均 / p99） |
+| Estimate | Max actual in-flight | Time above 1.2x the budget | Wait at the router (mean / p99) |
 |---|---|---|---|
-| 只看自己 | 預算 × 2.5 | 73% | 0 / 0 s |
-| 快照 + 自己的變動 | × 3.0 | 63% | 0.003 / 0.08 s |
-| 預算分片（每個路由器 1/R，只看自己） | × 1.0 | 0% | 0.61 / 5.0 s |
-| 全知（對照） | × 1.0 | 0% | 0.05 / 1.0 s |
+| Own view only | budget × 2.5 | 73% | 0 / 0 s |
+| Snapshot + own changes | × 3.0 | 63% | 0.003 / 0.08 s |
+| Budget sharding (1/R per router, own view only) | × 1.0 | 0% | 0.61 / 5.0 s |
+| Omniscient (baseline) | × 1.0 | 0% | 0.05 / 1.0 s |
 
-- 「只看自己會超過預算」對（最高約 $R$ 倍）；「合併估計不會超過 1.2 倍」**錯**：快照顯示有空位時，每個路由器都在同一個快照上放行，
-  在下一次回報前一起塞進去（羊群效應）。合併估計讓**選哪一台**準了，卻不能讓**放不放行**安全。
-- 預算分片不用溝通就保證不超過，但每個路由器只能用自己那份，空間不能互借：平均等待是全知的 11 倍。
-- **對 HackMD 2.4 的意義**：只有一個路由器時（`fleet.py`，或 Ray Serve 只有一個 ingress replica）閘門可以照做；
-  多個路由器時要有協調：集中式的容量佇列（Ray 2.60 實驗中的 `CapacityQueueRouter` 就是這個設計）或租約式的預算。
-- 限制：服務時間跟負載無關（沒有 continuous batching 的拖慢）、同型卡、回報立刻送達。
+- "Own view only exceeds the budget" is right (up to about $R$ times); "the merged estimate does not exceed 1.2 times" is **wrong**: when the snapshot shows free room, every router admits based on the same snapshot,
+  and they all pile in before the next report (herding). The merged estimate makes **which replica to pick** accurate, but cannot make **whether to admit** safe.
+- Budget sharding guarantees not exceeding the budget without any communication, but each router can use only its own share and room cannot be borrowed between routers: the mean wait is 11 times that of the omniscient router.
+- **Meaning for HackMD 2.4**: with only one router (`fleet.py`, or Ray Serve with only one ingress replica) the gate can be implemented as specified;
+  with multiple routers coordination is needed: a centralized capacity queue (the experimental `CapacityQueueRouter` in Ray 2.60 is this design) or lease-based budgets.
+- Limitations: service time independent of load (no continuous-batching slowdown), same-type GPUs, reports delivered instantly.

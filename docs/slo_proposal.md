@@ -1,81 +1,81 @@
-# SLO 門檻提案（待團隊決定）
+# SLO threshold proposal (pending team decision)
 
-2026-11-24 提出。**請在任何人看 sweep 的延遲數字之前決定**，決定後記進 `docs/research_log.md` 與 `docs/model.md` 第 5.4 節，之後不改。
+Proposed 2026-11-24. **Please decide before anyone looks at the sweep latency numbers**; once decided, record it in `docs/research_log.md` and in Section 5.4 of `docs/model.md`, and do not change it afterwards.
 
-## 要決定什麼
+## What needs to be decided
 
-`docs/model.md` 第 5 節的 SLO 容量 μ（每種卡、每個類別在 SLO 下能承受的最大 Poisson 到達率）需要三個數：
+The SLO capacity μ in Section 5 of `docs/model.md` (the maximum Poisson arrival rate that each GPU type can sustain under the SLO, for each class) needs three numbers:
 
-- $T_{\text{TTFT}}$：第一個 token 的延遲上限；
-- $T_{\text{TPOT}}$：之後每個 token 的平均間隔上限，(最後一個 token − 第一個 token) / (輸出 token 數 − 1)，跟 NVIDIA AIPerf 的定義相同；
-- $\alpha$：一個類別裡要有多少比例的請求**同時**滿足兩個門檻。失敗的請求算不滿足（`analysis/estimate.py` D3）。
+- $T_{\text{TTFT}}$: the upper limit on first-token latency;
+- $T_{\text{TPOT}}$: the upper limit on the mean interval between subsequent tokens, (last token − first token) / (number of output tokens − 1), the same as the NVIDIA AIPerf definition;
+- $\alpha$: the fraction of requests in a class that must satisfy both thresholds **simultaneously**. Failed requests count as not satisfying them (`analysis/estimate.py` D3).
 
-這三個數只影響 μ̂ 與檢查 C1。P1–P8 用的是飽和 throughput ν，不受影響，所以冒煙測試與 sweep 可以先跑；但最好在看 sweep 的延遲數字前決定，免得事後挑門檻。
+These three numbers affect only μ̂ and check C1. P1–P8 use the saturated throughput ν and are not affected, so the smoke test and the sweep can run first; but it is best to decide before looking at the sweep latency numbers, to avoid picking thresholds after the fact.
 
-## 建議
+## Recommendation
 
-**主要（確認性，用來算 μ̂ 與 C1）：「聊天」等級**
+**Primary (confirmatory, used to compute μ̂ and C1): "chat" tier**
 
-| 項目 | 值 | 依據 |
+| Item | Value | Basis |
 |---|---|---|
-| $T_{\text{TPOT}}$ | **100 ms**（所有類別相同） | MLPerf Llama3.1-8B conversational 的 TPOT 上限；DynamoLLM 的 TBT。人的閱讀速度約 238 字/分 ≈ 190 ms/token，100 ms 留約 2 倍餘裕 |
-| $T_{\text{TTFT}}(L)$ | **max(1 s, L / 1536 token/s)**，L = 輸入長度 | 1 s 是 Nielsen 的「不打斷思緒」上限；3072 token 時 = 2 s，等於 MLPerf Llama3.1-8B conversational 的 TTFT |
-| $\alpha$ | **0.9**（每個類別分開算） | DistServe、SLOs-Serve、Vidur（TTFT）都用 90%。0.99 要很多樣本才準，見下方 |
+| $T_{\text{TPOT}}$ | **100 ms** (same for all classes) | The TPOT limit of MLPerf Llama3.1-8B conversational; DynamoLLM's TBT. Human reading speed is about 238 words/min ≈ 190 ms/token, so 100 ms leaves about 2x margin |
+| $T_{\text{TTFT}}(L)$ | **max(1 s, L / 1536 token/s)**, L = input length | 1 s is Nielsen's "does not interrupt the flow of thought" limit; at 3072 tokens it = 2 s, equal to the TTFT of MLPerf Llama3.1-8B conversational |
+| $\alpha$ | **0.9** (computed separately for each class) | DistServe, SLOs-Serve, and Vidur (TTFT) all use 90%. 0.99 needs many samples to be accurate; see below |
 
-$T_{\text{TTFT}}$ 隨輸入長度變長，原因是同一個門檻套在 128 與 3072 token 的請求上，不是對短的太鬆就是對長的太嚴。DynamoLLM（同樣用 Azure conversation trace）依輸入大小分三級 250 / 400 / 2000 ms；Andes 用「依 prefill 速度給預算、至少 1 s」。這裡用後者的形式，因為 trace 重播時輸入長度是連續的，公式比分級簡單。
+$T_{\text{TTFT}}$ grows with input length because a single threshold applied to both 128-token and 3072-token requests is either too loose for the short ones or too strict for the long ones. DynamoLLM (which also uses the Azure conversation trace) uses three tiers by input size, 250 / 400 / 2000 ms; Andes uses "a budget based on prefill speed, at least 1 s". Here we use the latter form, because input lengths are continuous when the trace is replayed, and a formula is simpler than tiers.
 
-各輸入長度的 $T_{\text{TTFT}}$：
+$T_{\text{TTFT}}$ for each input length:
 
-| 輸入 L | 128 | 512 | 1024 | 1536 | 2048 | 3072 | 4096 |
+| Input L | 128 | 512 | 1024 | 1536 | 2048 | 3072 | 4096 |
 |---|---|---|---|---|---|---|---|
 | $T_{\text{TTFT}}$ | 1.0 s | 1.0 s | 1.0 s | 1.0 s | 1.33 s | 2.0 s | 2.67 s |
 
-**附帶報告（描述性，不用來判定，用同一批資料算）**
+**Also reported (descriptive, not used for judging, computed from the same data)**
 
-- **互動等級**：$T_{\text{TPOT}}$ = 30 ms、$T_{\text{TTFT}}(L)$ = max(0.5 s, L / 6144 token/s)，即 3072 token 以內 0.5 s。對應 MLPerf Llama3.1-8B interactive（500 ms / 30 ms）。
-- **$\alpha$ = 0.99**。
+- **Interactive tier**: $T_{\text{TPOT}}$ = 30 ms, $T_{\text{TTFT}}(L)$ = max(0.5 s, L / 6144 token/s), i.e. 0.5 s up to 3072 tokens. Corresponds to MLPerf Llama3.1-8B interactive (500 ms / 30 ms).
+- **$\alpha$ = 0.99**.
 
-這兩個都比主要設定嚴，所以會在同一次速率掃描裡先不合格，不用另外跑實驗；若最低的速率就不合格，報告「低於最低速率」。
+Both are stricter than the primary setting, so they fail the SLO earlier within the same rate sweep, and no separate experiment is needed; if they already fail at the lowest rate, report "below the lowest rate".
 
-## 為什麼這樣選
+## Why these choices
 
-1. **兩種卡用同一組門檻**。SLO 是給使用者的承諾，不能因為卡比較慢就放寬。若依各卡的空載延遲訂比例門檻（Splitwise、SLOs-Serve 的作法），慢的卡會拿到比較鬆的門檻，μ 反而好看。Splitwise 與 ThunderServe 用比例時，也是對同一張參考卡（A100）算。
-2. **用絕對門檻**，可以直接跟 MLPerf 比。MLPerf 的 Server 情境同樣是 Poisson 到達、回報「能承受的最大 Poisson 速率」，跟我們的 μ 是同一種量。差別是 MLPerf 看的是 TTFT 的 P99 與 TPOT 的 P99 **分開**檢查，我們是每筆請求**同時**滿足（同 Scorpio），比較嚴，引用時要註明。
-3. **8B 的門檻對 1.5B 是寬的一側**。同一級的卡上，1.5B 至少跟 8B 一樣快，所以空載時多半遠低於門檻；違反主要來自排隊，以及 prefill 與 decode 互相干擾。這正是我們要量的。
-4. **若某種卡在空載時就超過門檻**（例如 5060 跑 (3072, 64)），那個 (卡, 類別) 的 μ 就是 0。這是合法的結果，`analysis/upper_bound.py` 的 LP 可以處理容量為 0 的情況，不需要因此改門檻。
-5. **樣本數**：每個速率跑 300 秒，速率 λ 時約 300λ 筆。λ = 1 req/s 時 300 筆，達成率的標準誤約 $\sqrt{0.9\times0.1/300}\approx0.017$；α = 0.99 時同樣樣本只有約 3 筆會落在尾端，所以只當描述性結果。每個速率點的請求數會跟結果一起報告。
+1. **Both GPU types use the same set of thresholds**. The SLO is a promise to users and cannot be relaxed because a GPU is slower. If thresholds were set as multiples of each GPU's unloaded latency (the approach of Splitwise and SLOs-Serve), the slower GPU would get looser thresholds, and its μ would look better instead. When Splitwise and ThunderServe use multiples, they also compute them against the same reference GPU (A100).
+2. **Use absolute thresholds**, so the results can be compared directly with MLPerf. MLPerf's Server scenario also uses Poisson arrivals and reports "the maximum Poisson rate that can be sustained", the same kind of quantity as our μ. The difference is that MLPerf checks the P99 of TTFT and the P99 of TPOT **separately**, while we require each request to satisfy both **simultaneously** (as in Scorpio), which is stricter; this must be noted when citing.
+3. **The 8B thresholds are on the loose side for 1.5B**. On GPUs of the same class, 1.5B is at least as fast as 8B, so when unloaded it is mostly far below the thresholds; violations come mainly from queueing and from interference between prefill and decode. This is exactly what we want to measure.
+4. **If a GPU type already exceeds the thresholds when unloaded** (for example, the 5060 running (3072, 64)), then μ for that (GPU, class) is 0. This is a valid result; the LP in `analysis/upper_bound.py` can handle the case where capacity is 0, so there is no need to change the thresholds because of it.
+5. **Sample size**: each rate runs for 300 seconds, giving about 300λ requests at rate λ. At λ = 1 req/s that is 300 requests, and the standard error of the attainment rate is about $\sqrt{0.9\times0.1/300}\approx0.017$; with α = 0.99, only about 3 requests of the same sample fall in the tail, so it is treated only as a descriptive result. The number of requests at each rate point is reported together with the results.
 
-## 其他選項
+## Other options
 
-| 選項 | $T_{\text{TTFT}}$ | $T_{\text{TPOT}}$ | $\alpha$ | 什麼時候選 |
+| Option | $T_{\text{TTFT}}$ | $T_{\text{TPOT}}$ | $\alpha$ | When to choose |
 |---|---|---|---|---|
-| **A. 聊天（建議）** | max(1 s, L/1536) | 100 ms | 0.9 | 一般聊天服務，可跟 MLPerf 8B conversational 對照 |
-| B. 互動 | max(0.5 s, L/6144) | 30 ms | 0.9 | 想強調低延遲；1.5B 在 5060 上可能大多數負載都達不到 |
-| C. 閱讀速度 | max(2 s, L/1024) | 200 ms | 0.9 | 只求跟上閱讀速度（約 190 ms/token）；門檻鬆，μ 會接近 ν，SLO 的影響變小 |
-| D. 照 MLPerf 原樣 | 2 s（不分長度） | 100 ms | P99，兩個門檻分開檢查 | 要跟 MLPerf 的數字直接比；但短輸入的 TTFT 幾乎不會違反 |
+| **A. Chat (recommended)** | max(1 s, L/1536) | 100 ms | 0.9 | General chat service; can be compared with MLPerf 8B conversational |
+| B. Interactive | max(0.5 s, L/6144) | 30 ms | 0.9 | To emphasize low latency; 1.5B on the 5060 may fail to meet it under most loads |
+| C. Reading speed | max(2 s, L/1024) | 200 ms | 0.9 | Only aims to keep up with reading speed (about 190 ms/token); the thresholds are loose, μ will be close to ν, and the SLO has less effect |
+| D. MLPerf as is | 2 s (independent of length) | 100 ms | P99, the two thresholds checked separately | To compare directly with MLPerf's numbers; but the TTFT of short inputs is almost never violated |
 
-## 要團隊回覆的
+## What the team needs to reply
 
-1. 選 A / B / C / D，或提出其他值；
-2. 同不同意 $T_{\text{TTFT}}$ 隨輸入長度變長（A、B、C 都是）；
-3. 同不同意互動等級與 α = 0.99 只當描述性結果。
+1. Choose A / B / C / D, or propose other values;
+2. Whether you agree that $T_{\text{TTFT}}$ grows with input length (A, B, and C all do);
+3. Whether you agree that the interactive tier and α = 0.99 are only descriptive results.
 
-決定後：
-- 記錄在研究紀錄與 `docs/model.md` 第 5.4 節；
-- `analysis/estimate.py` 的達成率改成接受 $T_{\text{TTFT}}(L)$（目前是單一數值），並補測試。
+After the decision:
+- Record it in the research log and in Section 5.4 of `docs/model.md`;
+- Change the attainment rate in `analysis/estimate.py` to accept $T_{\text{TTFT}}(L)$ (currently a single value), and add tests.
 
-## 來源（都已打開確認）
+## Sources (all opened and checked)
 
-- MLPerf Inference：`mlcommons/inference` 的 `loadgen/mlperf.conf`（`llama3_1-8b.Server.ttft_latency = 2000`、`tpot_latency = 100`；interactive 500 / 30；`*.Server.target_latency_percentile = 99`）與 `mlcommons/inference_policies` 的 `inference_rules.adoc`。
-- DistServe，arXiv 2401.09670（聊天：OPT-13B 0.25 s / 0.1 s，90% 達成率）。
-- Splitwise，arXiv 2311.18677（以空載 DGX-A100 的倍數定義，P50 / P90 / P99）。
-- Sarathi-Serve，arXiv 2403.02310（P99 TBT，空載的 5 倍與 25 倍）。
-- DynamoLLM，arXiv 2408.00741（Azure conversation trace，依輸入大小 250 / 400 / 2000 ms，TBT 100 ms）。
-- Mélange，arXiv 2404.14527（平均 TPOT 40 / 120 ms）。
-- Scorpio，arXiv 2505.23022（每筆請求同時滿足 TTFT 與 TPOT）。
-- SLOs-Serve，arXiv 2504.08784（TTFT 為空載的 3 / 5 倍，TPOT 50 / 100 ms，90%）。
-- ThunderServe，arXiv 2502.09334（異質雲端 GPU，以 A100 延遲的倍數定義）。
-- Vidur，arXiv 2405.05465（P90 TTFT 2 s、P99 TBT 200 ms）。
-- Andes，arXiv 2404.16283（TTFT 依輸入長度給預算，至少 1 s）。
-- J. Nielsen, *Usability Engineering*, 1993：0.1 s / 1 s / 10 s 的反應時間上限（nngroup.com/articles/response-times-3-important-limits/）。
-- M. Brysbaert, "How many words do we read per minute?", *J. Memory and Language* 109:104047, 2019（默讀約 238 字/分）。換算成 token 用 OpenAI 的經驗值「1 token ≈ 3/4 個英文字」，Qwen2.5 的比例沒有實測。
+- MLPerf Inference: `loadgen/mlperf.conf` in `mlcommons/inference` (`llama3_1-8b.Server.ttft_latency = 2000`, `tpot_latency = 100`; interactive 500 / 30; `*.Server.target_latency_percentile = 99`) and `inference_rules.adoc` in `mlcommons/inference_policies`.
+- DistServe, arXiv 2401.09670 (chat: OPT-13B 0.25 s / 0.1 s, 90% attainment rate).
+- Splitwise, arXiv 2311.18677 (defined as multiples of an unloaded DGX-A100, P50 / P90 / P99).
+- Sarathi-Serve, arXiv 2403.02310 (P99 TBT, 5x and 25x the unloaded value).
+- DynamoLLM, arXiv 2408.00741 (Azure conversation trace, 250 / 400 / 2000 ms by input size, TBT 100 ms).
+- Mélange, arXiv 2404.14527 (mean TPOT 40 / 120 ms).
+- Scorpio, arXiv 2505.23022 (each request satisfies TTFT and TPOT simultaneously).
+- SLOs-Serve, arXiv 2504.08784 (TTFT at 3 / 5 times the unloaded value, TPOT 50 / 100 ms, 90%).
+- ThunderServe, arXiv 2502.09334 (heterogeneous cloud GPUs, defined as multiples of A100 latency).
+- Vidur, arXiv 2405.05465 (P90 TTFT 2 s, P99 TBT 200 ms).
+- Andes, arXiv 2404.16283 (TTFT budget based on input length, at least 1 s).
+- J. Nielsen, *Usability Engineering*, 1993: the 0.1 s / 1 s / 10 s response-time limits (nngroup.com/articles/response-times-3-important-limits/).
+- M. Brysbaert, "How many words do we read per minute?", *J. Memory and Language* 109:104047, 2019 (silent reading about 238 words/min). The conversion to tokens uses OpenAI's rule of thumb "1 token ≈ 3/4 of an English word"; the ratio for Qwen2.5 was not measured.

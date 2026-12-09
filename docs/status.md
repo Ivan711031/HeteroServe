@@ -1,93 +1,93 @@
-# 現況：HackMD 12/06 計畫對照 repo（2026-12-10）
+# Status: HackMD 12/06 plan mapped to the repo (2026-12-10)
 
-照 HackMD「12/06 筆記：實作與實驗計畫書」的順序。✅ 做完、🟡 程式好了、要在叢集上跑、⬜ 還沒做。
-HackMD 最後修改 2026-12-06 22:36（+08，2026-12-10 核對，之後沒有改）；12-10 逐條對照程式，補齊 2.3、2.4 的 /metrics、
-2.1 的反向填補條件與 `ray.nodes()` 卡型、1.3 的 PrefixCacheAffinityRouter 對照組，實驗指令改成 HackMD 指定的組合（見下）。
-數字只來自叢集上的實測；本機模擬器（`serving/fake_vllm.py`）的結果只用來檢查程式，不當數據。
+Follows the order of the HackMD "12/06 notes: implementation and experiment plan". ✅ done, 🟡 code ready, needs to run on the cluster, ⬜ not done yet.
+HackMD last modified 2026-12-06 22:36 (+08, checked 2026-12-10, not changed since); on 12-10 the code was checked against it item by item, filling in 2.3, the /metrics polling for 2.4,
+the reverse backfill condition and the `ray.nodes()` GPU type for 2.1, and the PrefixCacheAffinityRouter baseline for 1.3; the experiment commands were changed to the combinations HackMD specifies (see below).
+Numbers come only from measurements on the cluster; results from the local emulator (`serving/fake_vllm.py`) are used only to check the code, not as data.
 
-## 第一階段：靜態線性規劃分流
+## Stage 1: static linear-programming traffic split
 
-| HackMD | 狀態 | 在哪裡 / 怎麼跑 |
+| HackMD | Status | Where / how to run |
 |---|---|---|
-| 1.1 單卡在 SLO 下的容量 $C_{g,i}$（B1–B4、Strict / Relaxed） | 🟡 | `profiling/capacity.py`：往上找到不合格、再補到 5% 以內；兩個 SLO 共用同一批量測；p95 附信賴區間；積壓變大也算不合格（`analysis/estimate.py` D18–D20）。叢集上：`MODE=capacity scripts/profile_incluster.sh`（指令見下）。本機模擬器上收斂正確。**量之前已公布預測**：用 11/24 掃描校準的 vLLM 步進模型（`docs/twin.md` 第 5 節）；回放 12/03 的真實多卡結果，每個分桶的 p95 誤差中位數約 1.2 倍，但離 SLO 門檻 10% 內的判定不可靠。 |
-| 1.1 的前置：吞吐量 ν | ✅ | 兩種卡、15 類都量到飽和（`results/profiling/20261125t12*`）。4090 / 5060 = 3.4–4.1 倍，**不**隨長度變大。 |
-| 1.2 LP（不退回） | ✅ | `analysis/upper_bound.solve`；`analysis/fleet_plan.py --capacity ... --slo strict` 由 $C$ 產生分流計畫，並記錄比較優勢的順序、是不是單一長度門檻。 |
-| 1.2 LP（含退回，三向分流） | ✅ | `upper_bound.solve_admission`（HackMD 的目標：收下的請求數；或 token 數）與 `fair_admission`（每類退回同樣比例，不犧牲長請求）。HackMD 對退回有疑問，所以兩種都做成選項。 |
-| 1.3 對照組：RR、Ray Serve Default（P2C、PrefixCacheAffinityRouter）、LP 門檻、LP 門檻 + 退回；LP 兩種都「同卡型內遍歷 RR 與 Ray 內建」 | 🟡 | `profiling/fleet.py`：`rr`、`p2c`、`prefix`（照 Ray 2.60 `PrefixCacheAffinityRouter` 的預設：命中率 ≥ 10% 送命中最長的、否則送記錄最少的，再選佇列最短的）、`lp` 與 `lp_admit`，同卡型內 `--intra random / rr / p2c / prefix`。`fleet_compare.sh` 的名稱：`lp_rr`、`lp_p2c`、`lp_prefix`、`lp_admit_rr`、`lp_admit_p2c`、`lp_admit_prefix`。Ray 內建的其他路由器見第二階段 2.0。 |
-| 1.3 卡數配置 1/12、3/12、3/6、1/4 | ⬜ | 要 13–15 個節點；`scripts/fleet_compare.sh` 的 `NODES_5060`、`NODES_4090` 給節點即可。 |
-| 1.3 負載 50 / 80 / 100 / 120 / 150 % | 🟡 | `LOADS=0.5,0.8,1,1.2,1.5 scripts/fleet_compare.sh`（速率 = 比例 × LP 的 $\Lambda_{\max}$）。 |
-| 1.3 指標：goodput、token goodput、SLO 達成率、p50/p95/p99 | ✅ | `analysis/fleet_report.py --hackmd 0.5,0.05`（整體 p50/p95/p99、每個分桶的 p95 與判定；`rate_real` = 實際送出的速率）。 |
+| 1.1 Single-GPU capacity under the SLO $C_{g,i}$ (B1–B4, Strict / Relaxed) | 🟡 | `profiling/capacity.py`: searches upward until it fails, then refines to within 5%; the two SLOs share the same set of measurements; p95 comes with a confidence interval; a growing backlog also counts as failing (`analysis/estimate.py` D18–D20). On the cluster: `MODE=capacity scripts/profile_incluster.sh` (commands below). Converges correctly on the local emulator. **Predictions published before measuring**: the vLLM step model calibrated on the 11/24 sweep (`docs/twin.md` Section 5); replaying the real 12/03 multi-GPU results, the median p95 error per bucket is about 1.2x, but verdicts within 10% of the SLO threshold are unreliable. |
+| Prerequisite for 1.1: throughput ν | ✅ | Both GPU types, all 15 classes measured to saturation (`results/profiling/20261125t12*`). 4090 / 5060 = 3.4–4.1x, and it does **not** grow with length. |
+| 1.2 LP (no rejection) | ✅ | `analysis/upper_bound.solve`; `analysis/fleet_plan.py --capacity ... --slo strict` produces the routing plan from $C$, and records the order of comparative advantage and whether it is a single length threshold. |
+| 1.2 LP (with rejection, three-way split) | ✅ | `upper_bound.solve_admission` (HackMD's objective: the number of accepted requests; or the number of tokens) and `fair_admission` (rejects the same fraction of every class, without sacrificing long requests). HackMD has doubts about rejection, so both are implemented as options. |
+| 1.3 Baselines: RR, Ray Serve Default (P2C, PrefixCacheAffinityRouter), LP threshold, LP threshold + rejection; both LP variants "sweep RR and the Ray built-ins within a GPU type" | 🟡 | `profiling/fleet.py`: `rr`, `p2c`, `prefix` (following the defaults of Ray 2.60 `PrefixCacheAffinityRouter`: if the hit rate is ≥ 10%, send to the one with the longest match, otherwise send to the one with the fewest records, then pick the shortest queue), `lp` and `lp_admit`, with `--intra random / rr / p2c / prefix` within a GPU type. Names in `fleet_compare.sh`: `lp_rr`, `lp_p2c`, `lp_prefix`, `lp_admit_rr`, `lp_admit_p2c`, `lp_admit_prefix`. For the other Ray built-in routers see stage 2, 2.0. |
+| 1.3 GPU-count configurations 1/12, 3/12, 3/6, 1/4 | ⬜ | Needs 13–15 nodes; just give the nodes in `NODES_5060` and `NODES_4090` of `scripts/fleet_compare.sh`. |
+| 1.3 Load 50 / 80 / 100 / 120 / 150 % | 🟡 | `LOADS=0.5,0.8,1,1.2,1.5 scripts/fleet_compare.sh` (rate = fraction × the LP's $\Lambda_{\max}$). |
+| 1.3 Metrics: goodput, token goodput, SLO attainment, p50/p95/p99 | ✅ | `analysis/fleet_report.py --hackmd 0.5,0.05` (overall p50/p95/p99, per-bucket p95 and verdict; `rate_real` = the rate actually sent). |
 
-**已經有的多卡結果（12/03，2 × 5060 + 1 × 4090，LP 用 ν 解、只跑一次）用 HackMD 的 SLO 重算**：
+**Existing multi-GPU results (12/03, 2 × 5060 + 1 × 4090, LP solved with ν, run only once) recomputed with HackMD's SLOs**:
 
-| 策略 | goodput 速率，Strict（0.5 s / 50 ms） | Relaxed（1.5 s / 100 ms） |
+| Policy | goodput rate, Strict (0.5 s / 50 ms) | Relaxed (1.5 s / 100 ms) |
 |---|---|---|
 | RR | 12 | 12 |
-| weighted（依速度加權） | 18 | 36 |
-| P2C（即時請求數） | 18 | 36 |
+| weighted (weighted by speed) | 18 | 36 |
+| P2C (live request count) | 18 | 36 |
 | LP | **30** | 36 |
 
-（判定照 `estimate.py` D18：去掉前 30 秒、p95、積壓不能一直變大。）
-Strict 下 weighted 在 24 req/s 不合格，只因為 3072 分桶的 **TTFT p95**（0.547 s > 0.5 s；不是 TPOT）。
-ν 解的 LP 把 128、512、2048、3072 全部送 4090，5060 只收 70% 的 1024，所以它同時做了「長請求不進慢卡」與「每張 5060 只收一類、不混合」兩件事，這次的資料分不開。
-吞吐量上兩種卡的比值跟長度無關，SLO 下卻有關：`docs/model.md` 10.2 用「慢卡的無負載延遲逼近截止時間」解釋，10.3 寫了量 $C$ 之前的預測 S1、S1b、S2、S3。
-**這是看過資料後的重算，只是假說的來源；S3 要用新的實驗確認。**
+(Verdict per `estimate.py` D18: drop the first 30 seconds, p95, the backlog must not keep growing.)
+Under Strict, weighted fails at 24 req/s only because of the **TTFT p95** of the 3072 bucket (0.547 s > 0.5 s; not TPOT).
+The LP solved with ν sends all of 128, 512, 2048, 3072 to the 4090, and the 5060s take only 70% of 1024, so it simultaneously does two things, "long requests do not go to the slow GPU" and "each 5060 takes only one class, no mixing", which this data cannot separate.
+In throughput the ratio between the two GPU types does not depend on length, but under the SLO it does: `docs/model.md` 10.2 explains it by "the slow GPU's unloaded latency approaches the deadline", and 10.3 states the predictions S1, S1b, S2, S3 made before measuring $C$.
+**This is a recomputation after seeing the data, only a source of hypotheses; S3 has to be confirmed with a new experiment.**
 
-## 第二階段：Ray Serve 路由器的延伸
+## Stage 2: extending the Ray Serve router
 
-| HackMD | 狀態 | 在哪裡 |
+| HackMD | Status | Where |
 |---|---|---|
-| 2.0 內建 P2C 與其他內建路由器 | ✅ 調查 | Ray 2.60 內建：`PowerOfTwoChoicesRequestRouter`（預設）、`PrefixCacheAffinityRouter`、`KVAwareRouter`（ray.llm，NVIDIA Dynamo：KV 重疊 + token 負載，還會把選擇廣播給其他 ingress）、`CapacityQueueRouter`（experimental，集中式容量佇列）、`ConsistentHashRouter`、`RoundRobinRouter`。**2.2 與 2.3 情境 A 在同質卡上已經內建**，所以我們只做異質卡才有的部分，內建的當對照組。 |
-| 2.1 分池隔離 + 條件式跨池溢流 | ✅ 程式、🟡 實驗 | `serving/policy.py`：正向溢流 = 5060 池 > 80% 且 4090 池 < 40%；反向填補 = 4090 池積壓（> 80% 或 vLLM 有 waiting）且 5060 池 < 40%，**而且目標 5060 的即時剩餘 KV（/metrics）放得下這筆**；條件每筆重判，不成立立刻恢復隔離（12-10 拿掉了遲滯）。卡型：replica metadata，或 `type_resource` 由 `ray.nodes()` 的自訂 resource 對 `node_id`（HackMD 的作法）。可選的截止時間檢查（`--deadline`，HackMD 沒有，預設關）。 |
-| 2.2 同卡型池內的 token 級 P2C | ✅ 程式、🟡 實驗 | `serving/policy.py`，HackMD 的 Load = prefill token + α × 請求數。 |
-| 2.3 情境 A（同池：快取 vs 負載） | ✅ 程式、🟡 實驗 | `serving/policy.py`：每台一個前綴 LRU（16 token 一塊、鏈式雜湊、容量 = 該卡 KV token 數，4090 大 5060 小），`on_routed` 時寫入；P2C 的兩個候選 = 快取最長的那台 + 隨機另一台，比 EffectiveLoad = prefill − $L_{\text{cached}}$ + α × 請求數。 |
-| 2.3 情境 B（5060 留守 vs 搬到 4090） | ✅ 程式、🟡 實驗 | `serving/policy.py`：HackMD 的 $\text{Cost}_{\text{stay}}$ / $\text{Cost}_{\text{migrate}}$，kv_usage < 75% 且剩餘 KV ≥ ΔL + 預估輸出才留守；遷移過一次後 4090 有了快取，後續輪次留在 4090（HackMD「後續輪次切換至 4090 池接手」）。負載：ShareGPT（HackMD 列的 `ShareGPT_Vicuna_unfiltered`，`scripts/fetch_sharegpt.sh` 驗 sha256）→ `profiling/sharegpt_sessions.json`（3000 個對話、平均 4.6 輪，`analysis/sharegpt_sessions.py`）；`fleet.py --sessions`：下一輪帶 vLLM 真的生成的回答，前綴快取跟真的聊天一樣命中；閉迴路（等到回答才問下一句），所以實際速率低於名目、越慢的策略收到越少（報表的 `rate_real`），量測前先暖身 60 秒。 |
-| 2.4 token 預算閘門（不退回、在路由器排隊） | ✅ 程式、🟡 實驗 | `serving/policy.py`；`fleet.py` 用 asyncio 等完成；Ray Serve 版等完成事件（最多 50 ms）再回傳空清單讓 Ray 重試。**背景輪詢 /metrics**（`fleet.py --poll 0.5`）：閘門也看 `kv_cache_usage_perc`（≥ 75% 或剩餘 KV 放不下就不收）；`num_preemptions_total` 增加 → 該卡型預算 × 0.9。**跟 HackMD 不同的地方**：(1) 預算預設 = KV 的 75%，HackMD 要用第一階段的「甜蜜點」，1.1 量完後用 `--profile` 換；(2) Ray 版要 replica 在 `record_routing_stats` 回報 kv_usage 等值，Ray Serve LLM 的 `LLMServer` 不回報（它回傳 KV events 端點），所以 Ray 版目前沒有 /metrics 回饋，只用路由器自己的 in-flight 估（Ray 版本來就卡在跨節點網路，見下）。 |
-| 多個路由器（多個 ingress replica）時的狀態 | ✅ 程式、✅ 模擬、⬜ 叢集 | HackMD 2.2 / 2.4 的計數是每個路由器自己的，多個路由器時每個只看得到自己送的。`policy.observe` 把 replica 回報的快照加上快照之後自己的變動：**選哪一台**的估計準了，但模擬顯示**閘門**仍會超收（羊群效應），多路由器的閘門要集中協調（`docs/router.md` 11.1）。 |
+| 2.0 Built-in P2C and the other built-in routers | ✅ surveyed | Ray 2.60 built-ins: `PowerOfTwoChoicesRequestRouter` (default), `PrefixCacheAffinityRouter`, `KVAwareRouter` (ray.llm, NVIDIA Dynamo: KV overlap + token load, and it also broadcasts its choices to the other ingresses), `CapacityQueueRouter` (experimental, a centralized capacity queue), `ConsistentHashRouter`, `RoundRobinRouter`. **2.2 and 2.3 scenario A are already built in for homogeneous GPUs**, so we only build the parts that exist only with heterogeneous GPUs, and use the built-ins as baselines. |
+| 2.1 Pool isolation + conditional cross-pool spillover | ✅ code, 🟡 experiment | `serving/policy.py`: forward spillover = 5060 pool > 80% and 4090 pool < 40%; reverse backfill = 4090 pool has a backlog (> 80% or vLLM has waiting requests) and 5060 pool < 40%, **and the target 5060's live free KV (/metrics) can fit this request**; the condition is re-evaluated for every request, and isolation is restored immediately when it no longer holds (hysteresis removed on 12-10). GPU type: replica metadata, or `type_resource` mapping the custom resources from `ray.nodes()` to `node_id` (HackMD's approach). Optional deadline check (`--deadline`, not in HackMD, off by default). |
+| 2.2 Token-level P2C within a same-GPU-type pool | ✅ code, 🟡 experiment | `serving/policy.py`, HackMD's Load = prefill tokens + α × number of requests. |
+| 2.3 Scenario A (same pool: cache vs load) | ✅ code, 🟡 experiment | `serving/policy.py`: one prefix LRU per replica (blocks of 16 tokens, chained hashes, capacity = that GPU's number of KV tokens, large for the 4090 and small for the 5060), written on `on_routed`; the two P2C candidates = the replica with the longest cached prefix + one other at random, compared by EffectiveLoad = prefill − $L_{\text{cached}}$ + α × number of requests. |
+| 2.3 Scenario B (stay on the 5060 vs move to the 4090) | ✅ code, 🟡 experiment | `serving/policy.py`: HackMD's $\text{Cost}_{\text{stay}}$ / $\text{Cost}_{\text{migrate}}$; it stays only if kv_usage < 75% and free KV ≥ ΔL + estimated output; after migrating once the 4090 has the cache, so later turns stay on the 4090 (HackMD: "later turns switch over to the 4090 pool"). Workload: ShareGPT (`ShareGPT_Vicuna_unfiltered` as listed in HackMD, `scripts/fetch_sharegpt.sh` verifies the sha256) → `profiling/sharegpt_sessions.json` (3000 conversations, 4.6 turns on average, `analysis/sharegpt_sessions.py`); `fleet.py --sessions`: the next turn carries the answer vLLM actually generated, so the prefix cache hits as in a real chat; closed loop (waits for the answer before asking the next question), so the actual rate is lower than the nominal one and the slower the policy, the fewer requests it receives (`rate_real` in the report); 60 seconds of warm-up before measuring. |
+| 2.4 Token budget gate (no rejection, queue at the router) | ✅ code, 🟡 experiment | `serving/policy.py`; `fleet.py` waits for completions with asyncio; the Ray Serve version waits for a completion event (at most 50 ms) and then returns an empty list so that Ray retries. **Background polling of /metrics** (`fleet.py --poll 0.5`): the gate also looks at `kv_cache_usage_perc` (does not admit at ≥ 75% or when the free KV cannot fit the request); `num_preemptions_total` increases → that GPU type's budget × 0.9. **Differences from HackMD**: (1) the budget defaults to 75% of KV, whereas HackMD wants the "sweet spot" from stage 1, to be swapped in with `--profile` after 1.1 is measured; (2) the Ray version needs the replica to report kv_usage and similar values in `record_routing_stats`, and Ray Serve LLM's `LLMServer` does not report them (it returns a KV events endpoint), so the Ray version currently has no /metrics feedback and uses only the router's own in-flight estimate (the Ray version is blocked on the cross-node network anyway, see below). |
+| State with multiple routers (multiple ingress replicas) | ✅ code, ✅ simulation, ⬜ cluster | The counters in HackMD 2.2 / 2.4 are per router, so with multiple routers each one sees only what it sent itself. `policy.observe` adds the router's own changes since the snapshot to the snapshot reported by the replica: the estimate of **which replica to pick** becomes accurate, but simulation shows that the **gate** still over-admits (herding), so a multi-router gate needs central coordination (`docs/router.md` 11.1). |
 
-同一份策略（`serving/policy.py`）有兩個入口：負載產生器當路由器（`fleet.py --policy hetero`，現在就能在叢集上跑），
-與 Ray Serve 的 `serving/hetero_router.py`（Ray 跨節點修好後用）。後者在本機 Ray Serve 上有端對端檢查（`serving/test_hetero_router.py`）。
+The same policy (`serving/policy.py`) has two entry points: the load generator acting as the router (`fleet.py --policy hetero`, which can run on the cluster now),
+and Ray Serve's `serving/hetero_router.py` (to be used once Ray's cross-node networking is fixed). The latter has an end-to-end check on local Ray Serve (`serving/test_hetero_router.py`).
 
-## 卡住的事
+## Blockers
 
-1. **Ray Serve 跨節點**：節點位址是 WireGuard、星狀繞經 AWS（節點間 135 ms），跨節點 pod IP 不通（`research/env_check.md`）。
-   HackMD 1.3 要「相同的 Ray Serve 部署架構」、第二階段全在 Ray Serve 裡。現在的替代：`fleet.py` 當路由器（hostNetwork、實體 IP）。
-   可能的解法：Ray pod 用 hostNetwork、`--node-ip-address` 設成實體 IP；要管理者確認能不能用 hostNetwork。
-2. **Ray Serve LLM 的串流打包**：每 50 ms 才送一次 token，TTFT 最多多 50 ms（Strict 門檻的 10%）。
-   量 SLO 前設 `LLMConfig(experimental_configs={"stream_batching_interval_ms": ...})` 或環境變數 `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS`（Ray 2.60 `llm_server.py` 第 324 行）。
-3. **SLO 門檻**：HackMD 寫「標準要再確認」。程式兩組都算，量測不用重做。
+1. **Ray Serve across nodes**: node addresses are WireGuard, in a star topology routed through AWS (135 ms between nodes), and pod IPs are unreachable across nodes (`research/env_check.md`).
+   HackMD 1.3 requires "the same Ray Serve deployment architecture", and stage 2 is entirely inside Ray Serve. Current substitute: `fleet.py` as the router (hostNetwork, physical IPs).
+   Possible fix: Ray pods use hostNetwork, with `--node-ip-address` set to the physical IP; the administrator has to confirm whether hostNetwork may be used.
+2. **Ray Serve LLM stream batching**: tokens are sent only once every 50 ms, adding up to 50 ms to TTFT (10% of the Strict threshold).
+   Before measuring the SLO, set `LLMConfig(experimental_configs={"stream_batching_interval_ms": ...})` or the environment variable `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS` (Ray 2.60 `llm_server.py` line 324).
+3. **SLO thresholds**: HackMD says "the standard needs to be confirmed". The code computes both sets, so the measurements do not need to be redone.
 
-## 下一步要在叢集上跑的指令（Ivan）
+## Next commands to run on the cluster (Ivan)
 
-照 HackMD 12/06 的順序：1.1 量 $C$ → 1.2 解 LP → 1.3 基本實驗（4 種卡數 × 5 個負載）→ 第二階段。
-所有指令在 repo 根目錄、正式機上跑；結果 commit 前 `scripts/check_no_cluster_info.sh`。
+In the order of HackMD 12/06: 1.1 measure $C$ → 1.2 solve the LP → 1.3 basic experiments (4 GPU-count configurations × 5 loads) → stage 2.
+All commands run from the repo root on the cluster host; run `scripts/check_no_cluster_info.sh` before committing results.
 
 ```bash
-# 1.1：每種卡一個 vLLM pod（同 smoke），負載 pod 同節點；兩種卡可以同時跑。twin 估計 5060 約 43 次、4090 約 39 次量測（每次約 5.5 分鐘），約 4 小時。
+# 1.1: one vLLM pod per GPU type (same as smoke), load pod on the same node; the two GPU types can run at the same time. twin estimates about 43 measurements for the 5060 and about 39 for the 4090 (about 5.5 minutes each), about 4 hours.
 TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=capacity TRACE=data/AzureLLMInferenceTrace_conv.csv \
   CAPACITY_ARGS="--start 256=16,768=5.5,1536=2.2,3072=0.32" scripts/profile_incluster.sh
 TARGET=vllm-smoke-4090 GPU=rtx4090 MODE=capacity TRACE=data/AzureLLMInferenceTrace_conv.csv \
   CAPACITY_ARGS="--start 256=78,768=23,1536=11,3072=6.9" scripts/profile_incluster.sh
 
-# 1.2：由 C 解 LP，HackMD 的 4 種卡數配置（4090 / 5060 = 1/12、3/12、3/6、1/4）各一個 plan
+# 1.2: solve the LP from C, one plan for each of HackMD's 4 GPU-count configurations (4090 / 5060 = 1/12, 3/12, 3/6, 1/4)
 C=results/profiling/<5060>/capacity.json,results/profiling/<4090>/capacity.json
 for n in 12:1 12:3 6:3 4:1; do a=${n%:*}; b=${n#*:}
   python analysis/fleet_plan.py --capacity $C --slo strict --n rtx5060=$a,rtx4090=$b --out results/fleet/plan_strict_${a}x5060_${b}x4090.json
 done
 
-# 1.3 基本實驗（HackMD 的 4 組對照；LP 兩組都在同卡型內遍歷 RR 與 Ray 內建 P2C、PrefixCacheAffinity）
-#     每種卡數配置跑一次：11 個策略 × 5 個負載，每次約 3.5 分鐘，約 3.3 小時
-#     其他三種配置換 PLAN（plan_strict_12x5060_1x4090、6x5060_3x4090、4x5060_1x4090）與對應數量的 NODES_5060 / NODES_4090
+# 1.3 basic experiments (HackMD's 4 baselines; both LP groups sweep RR and Ray's built-in P2C and PrefixCacheAffinity within a GPU type)
+#     run once per GPU-count configuration: 11 policies × 5 loads, about 3.5 minutes each, about 3.3 hours
+#     for the other three configurations change PLAN (plan_strict_12x5060_1x4090, 6x5060_3x4090, 4x5060_1x4090) and the matching number of NODES_5060 / NODES_4090
 PLAN=results/fleet/plan_strict_12x5060_3x4090.json LOADS=0.5,0.8,1,1.2,1.5 \
   POLICIES=rr,p2c,prefix,lp,lp_rr,lp_p2c,lp_prefix,lp_admit,lp_admit_rr,lp_admit_p2c,lp_admit_prefix \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
-python analysis/fleet_report.py results/fleet/<run> --hackmd 0.5,0.05   # Strict；Relaxed 用 --hackmd 1.5,0.1
+python analysis/fleet_report.py results/fleet/<run> --hackmd 0.5,0.05   # Strict; for Relaxed use --hackmd 1.5,0.1
 
-# 第二階段（HackMD 沒寫實驗設計；這裡依 2.0 → 2.1/2.2/2.4 → 2.3 逐項加上去，再各拿掉一項）
-#   a. 單輪（Azure）：2.1、2.2、2.4
+# Stage 2 (HackMD has no experiment design; here components are added one at a time following 2.0 → 2.1/2.2/2.4 → 2.3, then each one is removed in turn)
+#   a. single turn (Azure): 2.1, 2.2, 2.4
 PLAN=results/fleet/plan_strict_12x5060_3x4090.json LOADS=0.5,0.8,1,1.2,1.5 \
   POLICIES=lp_p2c,hetero,hetero_nospill,hetero_nogate NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
-#   b. 多輪對話（ShareGPT）：2.3 情境 A、B。λ_i 照 ShareGPT 的長度分布重解 LP；每次多 60 秒暖身，7 個策略 × 5 個負載約 2.8 小時
+#   b. multi-turn conversations (ShareGPT): 2.3 scenarios A and B. Re-solve the LP with λ_i following ShareGPT's length distribution; each run adds 60 seconds of warm-up, 7 policies × 5 loads take about 2.8 hours
 python analysis/fleet_plan.py --capacity $C --slo strict --n rtx5060=12,rtx4090=3 \
   --sessions profiling/sharegpt_sessions.json --out results/fleet/plan_strict_sessions_12x5060_3x4090.json
 PLAN=results/fleet/plan_strict_sessions_12x5060_3x4090.json SESSIONS=profiling/sharegpt_sessions.json THINK=5 \
@@ -95,17 +95,17 @@ PLAN=results/fleet/plan_strict_sessions_12x5060_3x4090.json SESSIONS=profiling/s
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 ```
 
-`--start` 是 0.7 × twin（v1）預測的 Strict $C$（`docs/twin.md` 第 5 節）；猜錯只是多量幾格，猜高時會自動往下補。
-量完後跟 twin 的預測比（T4，判準在 `docs/twin.md` 第 3 節）：`results/twin/capacity.json`。
-hetero 的參數（`HETERO_ARGS="--profile rtx5060=prefill:budget:α:kv,..."`）預設見 `profiling/fleet.py` 的 `DEFAULT_PROFILE`；
-KV 容量執行時從各 vLLM 的 `/metrics` 讀，prefill 速度可以換成 1.1 量到的 c=1 值。
-2.3 的預測（量之前寫定）在 `docs/research_log.md` 2026-12-10。
+`--start` is 0.7 × the Strict $C$ predicted by twin (v1) (`docs/twin.md` Section 5); a wrong guess only costs a few more grid points, and a guess that is too high is automatically filled in downward.
+After measuring, compare with twin's predictions (T4, criterion in `docs/twin.md` Section 3): `results/twin/capacity.json`.
+For the defaults of hetero's parameters (`HETERO_ARGS="--profile rtx5060=prefill:budget:α:kv,..."`) see `DEFAULT_PROFILE` in `profiling/fleet.py`;
+the KV capacity is read at run time from each vLLM's `/metrics`, and the prefill speed can be replaced by the c=1 value measured in 1.1.
+The predictions for 2.3 (fixed before measuring) are in `docs/research_log.md` 2026-12-10.
 
-**額外（不在 HackMD）**：`docs/model.md` 10.3 的 S3（`lp` 對 `weighted`，負載 0.3 × 1.1^k、3 個種子，每個配置約 5.2 小時），
-只在上面都跑完、還有時間時做：
+**Extra (not in HackMD)**: S3 of `docs/model.md` 10.3 (`lp` vs `weighted`, load 0.3 × 1.1^k, 3 seeds, about 5.2 hours per configuration),
+only if everything above has been run and there is still time:
 ```bash
 PLAN=results/fleet/plan_strict_12x5060_3x4090.json SEEDS=3 POLICIES=lp,weighted \
   LOADS=$(python3 -c 'print(",".join(f"{0.3*1.1**k:.3f}" for k in range(16)))') \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 ```
-（weighted 要 ν 的速度比時，1.2 的 `fleet_plan.py` 加 `--nu results/profiling/20261125t120618z-sweep-rtx4090/nu_merged_both_gpus.txt`。）
+(When weighted needs the ν speed ratios, add `--nu results/profiling/20261125t120618z-sweep-rtx4090/nu_merged_both_gpus.txt` to the `fleet_plan.py` of 1.2.)

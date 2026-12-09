@@ -1,149 +1,149 @@
-# HeteroServe 文獻調查
+# HeteroServe Literature Survey
 
-調查日期：2026-11-20
-範圍：SLO 感知的 LLM 推論排程、異質 GPU serving、多 replica 路由與延遲預測、尾延遲 / 風險估計、工程實作相關（Ray Serve、vLLM、HAMi、Blackwell）。
+Survey date: 2026-11-20
+Scope: SLO-aware LLM inference scheduling, heterogeneous GPU serving, multi-replica routing and latency prediction, tail latency / risk estimation, engineering implementation topics (Ray Serve, vLLM, HAMi, Blackwell).
 
-> **可信度說明**：本文件主要依據論文摘要、arXiv 頁面與搜尋摘要整理，**大多數論文沒有讀全文**。表中的效能數字都是作者自己報告的，基準與負載不同，不能直接互相比較。標記 ✅ 的是有實際讀過摘要或首頁原文的；其餘請在引用前再讀一次原文。
-
----
-
-## 0. 重點結論（先讀這段）
-
-1. **「異質 GPU + 延遲預測 + 路由」這個方向已經有人做了**，而且是 2026 年的新論文，必須在 proposal 的 related work 正面處理：
-   - **Lodestar**（arXiv 2606.00946，2026/05）✅：線上學習的 LLM router，預測每個 (請求, instance) 配對的 reward（例如 TTFT），**明確支援並評估異質加速器**，報告異質叢集上 TTFT 最多降低 4.38×。
-   - **GoodServe**（arXiv 2605.16867，2026/05）：在異質資源上做以 deadline 為導向、全域協調的 SLO 自適應路由，主張「把寬鬆 SLO 的請求送到弱卡，保留強卡給嚴格請求」。
-   - **AIBrix v0.4.0 的 SLO routing**：開源、已上線的功能，針對異質 GPU 叢集，依 profiling 結果做 `slo-pack-load` / `slo-least-load` 等路由。
-   - **QUARTZ**（ACL Findings 2026）✅：預測 service time 的**分位數**（不是點估計），用來做 TTFT SLO 導向的路由與排隊。
-2. 因此 HeteroServe 的新意**不能只是**「GPU-aware + token-weighted queue + SLO routing」。比較站得住的差異點：
-   - **校準過的 SLO 違反機率**：QUARTZ 做分位數、Lodestar 做 reward 預測，但目前沒找到「對每筆請求估計違約機率並驗證校準品質（reliability diagram / ECE）」的路由論文。
-   - **消費級 GPU、VRAM 差 3 倍（8 GB vs 24 GB）**：5060 的瓶頸很可能是 KV Cache 容量而非算力，這跟現有論文用的 A10/L20/A100/H100 組合不同。容量限制（$M_g$）會主導排隊行為，這是一個具體可量測的場景差異。
-   - **兩層排隊分開建模**（Ray Serve router 層 vs vLLM engine 層）。
-   - **在真實 Ray Serve 上實作**，並以 Ray 現有的 P2C / PrefixCacheAffinityRouter 為 baseline。
-3. **Baseline 要補強**：除了 P2C，至少要加 AIBrix 的 SLO routing 想法（profiling-based）、Llumnix 類的負載均衡，以及（若有開源）Lodestar。
-4. **工程風險確認**：社群回報官方 vLLM 映像在 RTX 50 系列（sm_120）曾出現 `no kernel image` 錯誤，需要自建或找支援 sm_120 的映像；HAMi 與 vLLM `gpu_memory_utilization` 的互動也沒有官方文件。
+> **Note on reliability**: This document is compiled mainly from paper abstracts, arXiv pages, and search snippets; **for most papers the full text was not read**. The performance numbers in the tables are all self-reported by the authors, with different baselines and workloads, and cannot be compared directly with each other. Items marked ✅ are ones whose abstract or original front page was actually read; for the rest, read the original again before citing.
 
 ---
 
-## 1. SLO 感知的排程（單叢集 / 同質為主）
+## 0. Key conclusions (read this section first)
 
-| 系統 | 出處 | 核心想法 | 跟 HeteroServe 的關係 |
+1. **The direction "heterogeneous GPUs + latency prediction + routing" has already been taken by others**, in new 2026 papers, and the proposal's related work must address them head-on:
+   - **Lodestar** (arXiv 2606.00946, 2026/05) ✅: an online-learning LLM router that predicts the reward (e.g. TTFT) of each (request, instance) pair, **explicitly supports and evaluates heterogeneous accelerators**, and reports up to 4.38× lower TTFT on heterogeneous clusters.
+   - **GoodServe** (arXiv 2605.16867, 2026/05): deadline-oriented, globally coordinated SLO-adaptive routing on heterogeneous resources; it argues for "sending requests with loose SLOs to weak GPUs and reserving strong GPUs for strict requests".
+   - **AIBrix v0.4.0 SLO routing**: an open-source, already shipped feature targeting heterogeneous GPU clusters, which routes based on profiling results with policies such as `slo-pack-load` / `slo-least-load`.
+   - **QUARTZ** (ACL Findings 2026) ✅: predicts **quantiles** of service time (not a point estimate) and uses them for TTFT-SLO-oriented routing and queueing.
+2. Therefore HeteroServe's novelty **cannot be only** "GPU-aware + token-weighted queue + SLO routing". More defensible points of difference:
+   - **Calibrated SLO violation probability**: QUARTZ does quantiles and Lodestar does reward prediction, but so far we have not found a routing paper that "estimates the violation probability of each request and validates its calibration quality (reliability diagram / ECE)".
+   - **Consumer GPUs with a 3× VRAM gap (8 GB vs 24 GB)**: the bottleneck on the 5060 is likely KV Cache capacity rather than compute, which differs from the A10/L20/A100/H100 combinations used in existing papers. The capacity limit ($M_g$) will dominate queueing behavior; this is a concrete, measurable difference in setting.
+   - **Modeling the two queueing layers separately** (Ray Serve router layer vs vLLM engine layer).
+   - **Implementation on real Ray Serve**, with Ray's existing P2C / PrefixCacheAffinityRouter as baselines.
+3. **The baselines need strengthening**: besides P2C, add at least the idea of AIBrix's SLO routing (profiling-based), Llumnix-style load balancing, and (if it is open source) Lodestar.
+4. **Engineering risks confirmed**: the community has reported that the official vLLM image has produced `no kernel image` errors on the RTX 50 series (sm_120), so we need to build our own image or find one that supports sm_120; the interaction between HAMi and vLLM's `gpu_memory_utilization` also has no official documentation.
+
+---
+
+## 1. SLO-aware scheduling (mainly single-cluster / homogeneous)
+
+| System | Source | Core idea | Relation to HeteroServe |
 |---|---|---|---|
-| **DistServe** | OSDI '24 | prefill / decode 分離到不同 instance，以 goodput（符合 TTFT+TPOT SLO 的吞吐）為目標 | 提出 goodput 指標，本專題沿用 |
-| **Splitwise** | ISCA '24 | 同樣是 prefill / decode 分離，並把兩階段放到不同硬體 | 「不同階段適合不同 GPU」的早期論證 |
-| **Llumnix** | OSDI '24 | 在 vLLM instance 之間做執行期請求遷移，處理隔離、碎片、優先權 | 動態負載均衡 baseline |
-| **QLM** | arXiv 2407.00047 | 用虛擬佇列與請求群組做 SLO 導向的佇列管理；作者報告 SLO 達成率 +40–90% | 「佇列管理」角度最接近；有提到異質 GPU |
-| **Aladdin** | arXiv 2405.06856 | 在 SLO 限制下聯合做請求放置與資源擴縮 | 偏 capacity planning |
-| **SLOs-Serve** | arXiv 2504.08784 | 多 SLO 的服務；以 90% SLO 達成下的每 GPU 最大負載為容量指標 | 容量指標定義可參考 |
-| **SLO-Aware Scheduling for LLM Inferences** | arXiv 2504.14966 | 以模擬退火決定請求優先序；報告 SLO 達成率比 vLLM 高最多 5× | engine 內排序，非跨 replica 路由 |
-| **SCORPIO** | arXiv 2505.23022 | 異質 SLO（不同請求不同 SLO）；TTFT Guard + TPOT Guard、credit-based batching | 混合 SLO 等級的實驗設計可參考 |
-| **TaiChi** | arXiv 2508.01989 | 統一 prefill-decode 聚合與分離，以 goodput 最佳化 | 背景 |
-| **Andes** | arXiv 2404.16283 | 以使用者體驗（QoE）定義串流文字服務品質 | TPOT/QoE 指標的另一種定義（未在本次搜尋中直接驗證） |
+| **DistServe** | OSDI '24 | Disaggregates prefill / decode onto different instances, targeting goodput (throughput that meets the TTFT+TPOT SLO) | Proposed the goodput metric, which this project adopts |
+| **Splitwise** | ISCA '24 | Likewise disaggregates prefill / decode, and places the two phases on different hardware | An early argument that "different phases suit different GPUs" |
+| **Llumnix** | OSDI '24 | Runtime request migration between vLLM instances, handling isolation, fragmentation, and priorities | Dynamic load-balancing baseline |
+| **QLM** | arXiv 2407.00047 | SLO-oriented queue management using virtual queues and request groups; the authors report +40–90% SLO attainment | Closest in its "queue management" angle; mentions heterogeneous GPUs |
+| **Aladdin** | arXiv 2405.06856 | Joint request placement and resource scaling under SLO constraints | Leans toward capacity planning |
+| **SLOs-Serve** | arXiv 2504.08784 | Multi-SLO serving; uses the maximum load per GPU at 90% SLO attainment as the capacity metric | Its capacity-metric definition can serve as a reference |
+| **SLO-Aware Scheduling for LLM Inferences** | arXiv 2504.14966 | Decides request priority order with simulated annealing; reports up to 5× higher SLO attainment than vLLM | Ordering inside the engine, not cross-replica routing |
+| **SCORPIO** | arXiv 2505.23022 | Heterogeneous SLOs (different SLOs for different requests); TTFT Guard + TPOT Guard, credit-based batching | Its experimental design with mixed SLO tiers can serve as a reference |
+| **TaiChi** | arXiv 2508.01989 | Unifies prefill-decode aggregation and disaggregation, optimizing for goodput | Background |
+| **Andes** | arXiv 2404.16283 | Defines the quality of service of streaming text in terms of user experience (QoE) | Another definition of the TPOT/QoE metric (not directly verified in this search) |
 
-## 2. 異質 GPU 上的 LLM serving
+## 2. LLM serving on heterogeneous GPUs
 
-| 系統 | 出處 | 核心想法 | 跟 HeteroServe 的關係 |
+| System | Source | Core idea | Relation to HeteroServe |
 |---|---|---|---|
-| **Mélange** | arXiv 2404.14527 | 用 ILP 決定最省錢的 GPU 型號組合；作者報告成本最多省 77% | 「配置」問題，不是即時路由；可借用「不同請求長度適合不同 GPU」的分析 |
-| **Helix** | arXiv 2406.01566（CMU） | 把異質 GPU 上的 serving 建成 max-flow / MILP，聯合決定模型放置與請求排程 | 偏離線最佳化 + 模型切分 |
-| **HexGen / HexGen-2** | arXiv 2311.11514 / 2502.07903 | 非對稱 tensor/pipeline 平行；HexGen-2 加上 prefill/decode 分離 | 針對大模型切分到多張異質卡；本專題每卡一份完整模型，問題不同 |
-| **ThunderServe** | MLSys '25（arXiv 2502.09334） | 雲端異質 GPU 上的兩層排程，把 GPU 分配給 prefill / decode | 背景 |
-| **Demystifying Cost-Efficiency over Heterogeneous GPUs** | ICML '25（arXiv 2502.00722） | 量測不同 GPU 組合的成本效益 | 可用來支撐「異質叢集很常見且值得研究」的動機 |
-| **GoodServe** | arXiv 2605.16867 | 異質資源上以 deadline 為導向的全域協調路由；4 GPU 測試中 oracle goodput 7.51 vs least-request 4.75 | **直接競爭者**，需讀全文比較 |
-| **AIBrix heterogeneous GPU / SLO routing** | AIBrix 文件（v0.4.0，experimental） | 依 profiling 做 SLO 路由：`slo-pack-load`、`slo-least-load`、`slo-least-load-pulling`；測試用 A10 + L20 | **開源可比較的 baseline**，而且也是 K8s 上的 vLLM |
+| **Mélange** | arXiv 2404.14527 | Uses ILP to choose the cheapest combination of GPU models; the authors report up to 77% cost savings | A "provisioning" problem, not real-time routing; its analysis that "different request lengths suit different GPUs" can be borrowed |
+| **Helix** | arXiv 2406.01566 (CMU) | Formulates serving on heterogeneous GPUs as max-flow / MILP, jointly deciding model placement and request scheduling | Leans toward offline optimization + model partitioning |
+| **HexGen / HexGen-2** | arXiv 2311.11514 / 2502.07903 | Asymmetric tensor/pipeline parallelism; HexGen-2 adds prefill/decode disaggregation | Targets partitioning large models across multiple heterogeneous GPUs; in this project each GPU holds a full copy of the model, so the problem is different |
+| **ThunderServe** | MLSys '25 (arXiv 2502.09334) | Two-level scheduling on heterogeneous cloud GPUs, assigning GPUs to prefill / decode | Background |
+| **Demystifying Cost-Efficiency over Heterogeneous GPUs** | ICML '25 (arXiv 2502.00722) | Measures the cost-efficiency of different GPU combinations | Can support the motivation that "heterogeneous clusters are common and worth studying" |
+| **GoodServe** | arXiv 2605.16867 | Deadline-oriented, globally coordinated routing on heterogeneous resources; in a 4-GPU test, oracle goodput 7.51 vs least-request 4.75 | **Direct competitor**; needs a full read for comparison |
+| **AIBrix heterogeneous GPU / SLO routing** | AIBrix docs (v0.4.0, experimental) | SLO routing based on profiling: `slo-pack-load`, `slo-least-load`, `slo-least-load-pulling`; tested with A10 + L20 | **An open-source baseline we can compare against**, and it is also vLLM on K8s |
 
-> 觀察：既有異質 GPU 研究大多用資料中心卡（A10、L20、A100、H100），而且多半在處理「大模型怎麼切」或「買哪些卡」。**每張卡都放完整小模型、消費級卡 VRAM 差距大、重點在即時路由** 的設定比較少見。
+> Observation: existing heterogeneous GPU research mostly uses datacenter GPUs (A10, L20, A100, H100), and mostly deals with "how to partition a large model" or "which GPUs to buy". The setting of **a full small model on every GPU, a large VRAM gap between consumer GPUs, and a focus on real-time routing** is less common.
 
-## 3. 多 replica 路由與延遲預測
+## 3. Multi-replica routing and latency prediction
 
-| 系統 | 出處 | 核心想法 | 跟 HeteroServe 的關係 |
+| System | Source | Core idea | Relation to HeteroServe |
 |---|---|---|---|
-| **Lodestar** ✅ | arXiv 2606.00946（2026/05，Lim et al.） | 線上學習的 reward predictor，依叢集快照（instance 狀態、請求特徵、觀測效能）預測每個 instance 的 TTFT 等；約 5 分鐘學會；異質叢集 TTFT 最多降 4.38× | **最直接的競爭者**。它預測點估計 / reward，HeteroServe 可主打違約機率與校準 |
-| **Astrolabe** | arXiv 2508.03611 | 隨機抽兩個 instance，問各自的預測 sidecar，送到預測較快的那個（prediction-guided P2C） | 跟本專題 ablation 中「P2C + 預測」非常接近，應列為 baseline 或對照 |
-| **PreServe** | arXiv 2504.03702 | 階層式預測：預測各 instance 的短期負載，路由時同時考慮目前與預期負載 | 預測負載的另一種做法 |
-| **Intelligent Router for LLM Workloads** | arXiv 2408.13510 | 主張跨 instance 的負載均衡比單 instance 最佳化更能降延遲；用學習方法路由 | 動機支撐 |
-| **Multiplicative KV-aware routing** | arXiv 2603.15202 | instance 分數 = KV 指標（新 prefill token 數）× 負載指標（batch size） | 簡單有效的 token-aware baseline |
-| **LARRY** | arXiv 2410.17840 | engine 內依預期資源用量與負載重排佇列 | engine 層，與路由互補 |
-| **Ray Serve PrefixCacheAffinityRouter** | Ray 2.49+ 文件 / Anyscale blog | 字元級 prefix tree 估計各 replica 快取內容，送到最長共同前綴的 replica；無效時退回 P2C。另有 KV-event-aware 與 token-load-aware 選項 | **本專題實作平台上現成的 baseline**；custom request router API 仍是 experimental |
-| **llm-d / Gateway API Inference Extension** | Red Hat / K8s SIG | EPP（External Processing Pod）依各 vLLM replica 的 KV cache 索引路由 | K8s 原生的另一條路線 |
-| **vLLM production-stack** | vLLM 專案 | KV cache 導向的路由，計畫重用 AIBrix 元件 | 背景 |
+| **Lodestar** ✅ | arXiv 2606.00946 (2026/05, Lim et al.) | An online-learning reward predictor that predicts each instance's TTFT etc. from a cluster snapshot (instance state, request features, observed performance); learns in about 5 minutes; up to 4.38× lower TTFT on heterogeneous clusters | **The most direct competitor**. It predicts point estimates / reward; HeteroServe can emphasize violation probability and calibration |
+| **Astrolabe** | arXiv 2508.03611 | Randomly samples two instances, queries each one's prediction sidecar, and sends to the one predicted to be faster (prediction-guided P2C) | Very close to "P2C + prediction" in this project's ablation; should be listed as a baseline or a comparison point |
+| **PreServe** | arXiv 2504.03702 | Hierarchical prediction: predicts each instance's short-term load, and considers both current and expected load when routing | Another approach to load prediction |
+| **Intelligent Router for LLM Workloads** | arXiv 2408.13510 | Argues that cross-instance load balancing reduces latency more than single-instance optimization; routes with a learned method | Supports the motivation |
+| **Multiplicative KV-aware routing** | arXiv 2603.15202 | Instance score = KV metric (number of new prefill tokens) × load metric (batch size) | A simple, effective token-aware baseline |
+| **LARRY** | arXiv 2410.17840 | Reorders the queue inside the engine based on expected resource usage and load | Engine layer, complementary to routing |
+| **Ray Serve PrefixCacheAffinityRouter** | Ray 2.49+ docs / Anyscale blog | A character-level prefix tree estimates each replica's cache contents, and the request is sent to the replica with the longest common prefix; when that does not help, it falls back to P2C. There are also KV-event-aware and token-load-aware options | **A ready-made baseline on this project's implementation platform**; the custom request router API is still experimental |
+| **llm-d / Gateway API Inference Extension** | Red Hat / K8s SIG | The EPP (External Processing Pod) routes based on the KV cache index of each vLLM replica | Another, K8s-native route |
+| **vLLM production-stack** | vLLM project | KV-cache-oriented routing; plans to reuse AIBrix components | Background |
 
-## 4. 延遲建模與模擬
+## 4. Latency modeling and simulation
 
-| 系統 | 出處 | 核心想法 | 跟 HeteroServe 的關係 |
+| System | Source | Core idea | Relation to HeteroServe |
 |---|---|---|---|
-| **Vidur** | MLSys '24（arXiv 2405.05465），Microsoft | 少量 operator profiling + 預測模型，模擬 TTFT、TBT、throughput；作者報告誤差 < 9%；開源 | 可借用「operator-level profiling → 預測」的方法建 Latency Predictor；也可當離線模擬器做大規模實驗 |
+| **Vidur** | MLSys '24 (arXiv 2405.05465), Microsoft | A small amount of operator profiling + prediction models to simulate TTFT, TBT, and throughput; the authors report error < 9%; open source | Its "operator-level profiling → prediction" method can be borrowed to build the Latency Predictor; it can also serve as an offline simulator for large-scale experiments |
 
-## 5. 尾延遲與風險感知排程（對應 V3）
+## 5. Tail latency and risk-aware scheduling (corresponds to V3)
 
-| 系統 | 出處 | 核心想法 | 跟 HeteroServe 的關係 |
+| System | Source | Core idea | Relation to HeteroServe |
 |---|---|---|---|
-| **QUARTZ** ✅ | ACL Findings 2026（Liu et al.，浙江大學） | 用 router 可見的輕量特徵（prompt 長度、cache 命中、解碼參數）預測 service time **分位數**，路由到預測尾部完成時間最小的 worker，並做 SLO 導向的准入與排隊；實作在 SGLang | **V3 最接近的前作**。差異：它處理異質**負載**，本專題處理異質**硬體**；它用分位數，本專題要做校準過的違約機率 |
-| **MAPS** | arXiv 2609.15359 | 用 conformal prediction 把輸出長度點估計變成區間，偏向懲罰低估 | conformal 方法可直接借用到 V3 |
-| **Tail-inflated expectation** | arXiv 2604.00499 | 用 log-t 分佈擬合輸出長度，以尾部膨脹的期望值做 SJF | 長度分佈建模 |
-| **Beyond Prediction: Tail-Aware Scheduling** | Microsoft Research / arXiv 2606.18431 | 主張預測式排程在分佈偏移下脆弱；改用 soft priority boosting | **反方觀點**，論文中要討論預測失準時的退化 |
-| **WISP** | arXiv 2601.11652 | 平均延遲預測準確仍需 guard time 才能避免尾部違約 | 支持「只預測平均不夠」的論點 |
-| **Tempo** | arXiv 2504.20068 | 混合 SLO；保守排程能避免違約但會犧牲其他請求的資源 | 風險門檻的取捨 |
+| **QUARTZ** ✅ | ACL Findings 2026 (Liu et al., Zhejiang University) | Uses lightweight router-visible features (prompt length, cache hits, decoding parameters) to predict **quantiles** of service time, routes to the worker with the smallest predicted tail completion time, and does SLO-oriented admission and queueing; implemented in SGLang | **The closest prior work for V3**. Differences: it handles heterogeneous **workloads**, while this project handles heterogeneous **hardware**; it uses quantiles, while this project aims for calibrated violation probabilities |
+| **MAPS** | arXiv 2609.15359 | Uses conformal prediction to turn point estimates of output length into intervals, biased toward penalizing underestimation | The conformal method can be borrowed directly for V3 |
+| **Tail-inflated expectation** | arXiv 2604.00499 | Fits output length with a log-t distribution, and does SJF with a tail-inflated expected value | Length-distribution modeling |
+| **Beyond Prediction: Tail-Aware Scheduling** | Microsoft Research / arXiv 2606.18431 | Argues that predictive scheduling is fragile under distribution shift; uses soft priority boosting instead | **An opposing view**; the paper needs to discuss the degradation when predictions are inaccurate |
+| **WISP** | arXiv 2601.11652 | Even when mean latency predictions are accurate, guard time is still needed to avoid tail violations | Supports the argument that "predicting only the mean is not enough" |
+| **Tempo** | arXiv 2504.20068 | Mixed SLOs; conservative scheduling avoids violations but sacrifices resources for other requests | The trade-off in the risk threshold |
 
-## 6. 輸出長度預測
+## 6. Output length prediction
 
-| 系統 | 出處 | 核心想法 |
+| System | Source | Core idea |
 |---|---|---|
-| **Learning to Rank** | NeurIPS '24（arXiv 2408.15792，Fu et al.） | 不預測精確長度，改預測相對排序（ListMLE），近似 SJF/SRTF |
-| **S³** | （由上文引用） | 用 DistilBERT/OPT 把長度預測當分類問題 |
-| **PARS** | arXiv 2510.03243 | pairwise learning-to-rank，整合進 vLLM；指出精確長度預測仍然誤差大 |
+| **Learning to Rank** | NeurIPS '24 (arXiv 2408.15792, Fu et al.) | Instead of predicting the exact length, predicts the relative ranking (ListMLE), approximating SJF/SRTF |
+| **S³** | (cited by the above) | Treats length prediction as a classification problem using DistilBERT/OPT |
+| **PARS** | arXiv 2510.03243 | Pairwise learning-to-rank, integrated into vLLM; points out that exact length prediction still has large errors |
 
-> 對本專題的啟示：$L_{out}$ 不可能準確，V2 可先用資料集分佈或簡單分類器，V3 把長度不確定性納入違約機率估計，這正好是做「機率」而非「點估計」的理由。
+> Implication for this project: $L_{out}$ cannot be predicted accurately. V2 can start with the dataset distribution or a simple classifier, and V3 incorporates length uncertainty into the violation probability estimate, which is exactly the reason to work with a "probability" rather than a "point estimate".
 
-## 7. 工程實作相關
+## 7. Engineering implementation topics
 
-### 7.1 vLLM on RTX 5060（sm_120 / Blackwell）
-- 社群回報官方 PyPI wheel 與 Docker 映像在 RTX 50 系列曾出現 `no kernel image` 錯誤（[vLLM issue #35432](https://github.com/vllm-project/vllm/issues/35432)、[v0.9.0 on 5090](https://discuss.vllm.ai/t/docker-image-vllm-vllm-openai-v0-9-0-doesnt-work-on-5090/761)）。
-- 常見解法是用 CUDA ≥ 12.8、`TORCH_CUDA_ARCH_LIST="12.0"` 從原始碼建置。
-- 最接近的是 RTX 5060 Ti 的回報（vLLM 0.17，WSL2）：FlashAttention 不支援 sm_120，要改用 Triton attention；AWQ 需搭配 bfloat16（[field report](https://discuss.vllm.ai/t/field-report-awq-on-rtx-5060-ti-sm-120-blackwell-awq-marlin-triton-attn-working/2463)）。
-- **影響**：5060 與 4090 用的 attention backend 可能不同，這本身就是延遲差異的來源，profiling 時要記錄 backend。第 1 步冒煙測試要優先確認。
+### 7.1 vLLM on RTX 5060 (sm_120 / Blackwell)
+- The community has reported that the official PyPI wheels and Docker images have produced `no kernel image` errors on the RTX 50 series ([vLLM issue #35432](https://github.com/vllm-project/vllm/issues/35432), [v0.9.0 on 5090](https://discuss.vllm.ai/t/docker-image-vllm-vllm-openai-v0-9-0-doesnt-work-on-5090/761)).
+- The common fix is to build from source with CUDA ≥ 12.8 and `TORCH_CUDA_ARCH_LIST="12.0"`.
+- The closest is a report on the RTX 5060 Ti (vLLM 0.17, WSL2): FlashAttention does not support sm_120, so Triton attention must be used instead; AWQ must be paired with bfloat16 ([field report](https://discuss.vllm.ai/t/field-report-awq-on-rtx-5060-ti-sm-120-blackwell-awq-marlin-triton-attn-working/2463)).
+- **Impact**: the 5060 and the 4090 may use different attention backends, which is itself a source of latency differences, so the backend must be recorded during profiling. The step 1 smoke test should confirm this first.
 
 ### 7.2 vLLM + HAMi
-- 沒有官方文件說明兩者的組合。HAMi 以使用者空間 CUDA API 攔截限制每個 pod 的顯存，但**不切分算力**（多個 pod 共卡時由 driver time-slicing）。
-- 社群回報：vLLM 啟動時會檢查可用顯存 ≥ `gpu_memory_utilization × 總顯存`，在共卡時常失敗；HAMi 下這個檢查看到的是 pod 上限還是實體總量，目前不清楚。
-- **結論**：維持 proposal 的作法，每個 vLLM pod 獨佔整張卡，並在第 1 步驗證。
+- There is no official documentation on combining the two. HAMi limits each pod's GPU memory by intercepting CUDA APIs in user space, but **does not partition compute** (when multiple pods share a GPU, the driver time-slices them).
+- Community reports: at startup vLLM checks that available GPU memory ≥ `gpu_memory_utilization × total GPU memory`, which often fails when a GPU is shared; under HAMi, it is currently unclear whether this check sees the pod limit or the physical total.
+- **Conclusion**: keep the proposal's approach, in which each vLLM pod has a whole GPU to itself, and verify this in step 1.
 
 ### 7.3 Ray Serve custom request router
-- Ray 2.49 起支援 custom request router（experimental），可透過 `request_router_class` 設定；文件提供 `LocalityMixin` 等 mixin。
-- HeteroServe 的 router 可以繼承這個 API 實作，並直接以 `PowerOfTwoChoicesRequestRouter` 與 `PrefixCacheAffinityRouter` 為 baseline。
+- Since Ray 2.49, custom request routers are supported (experimental) and can be configured via `request_router_class`; the docs provide mixins such as `LocalityMixin`.
+- HeteroServe's router can be implemented by subclassing this API, with `PowerOfTwoChoicesRequestRouter` and `PrefixCacheAffinityRouter` used directly as baselines.
 
 ---
 
-## 8. 對 proposal 的修改建議
+## 8. Suggested changes to the proposal
 
-1. **Related work 段落**：新增「異質 GPU 路由」小節，正面比較 Lodestar、GoodServe、AIBrix SLO routing、QUARTZ、Astrolabe。
-2. **研究貢獻重新定位**：
-   - 主打「校準過的 SLO 違約機率路由」以及「消費級 GPU、KV 容量主導的異質性」。
-   - 刪去或弱化「第一個 token-weighted / GPU-aware 路由」的說法。
-3. **Baseline 擴充**：P2C、PrefixCacheAffinityRouter（Ray 內建）、prediction-guided P2C（Astrolabe 式）、profiling-based SLO routing（AIBrix 式）；Lodestar / GoodServe 若有開源則加入。
-4. **評估新增**：預測失準（分佈偏移）時的退化實驗，回應「Beyond Prediction」的質疑。
-5. **V3 方法**：參考 QUARTZ（分位數）與 MAPS（conformal），用 conformal / quantile regression 產生違約機率，並報告校準指標。
+1. **Related work section**: add a "heterogeneous GPU routing" subsection that directly compares Lodestar, GoodServe, AIBrix SLO routing, QUARTZ, and Astrolabe.
+2. **Repositioning the research contribution**:
+   - Emphasize "routing by calibrated SLO violation probability" and "heterogeneity on consumer GPUs dominated by KV capacity".
+   - Remove or tone down the claim of "the first token-weighted / GPU-aware routing".
+3. **Expanding the baselines**: P2C, PrefixCacheAffinityRouter (built into Ray), prediction-guided P2C (Astrolabe-style), profiling-based SLO routing (AIBrix-style); add Lodestar / GoodServe if they are open source.
+4. **New evaluation**: degradation experiments under prediction errors (distribution shift), responding to the challenge raised by "Beyond Prediction".
+5. **V3 method**: following QUARTZ (quantiles) and MAPS (conformal), use conformal / quantile regression to produce violation probabilities, and report calibration metrics.
 
-## 9. 下一步要精讀的論文（依優先序）
+## 9. Papers to read closely next (in priority order)
 
-1. Lodestar（arXiv 2606.00946）—— 特徵設計、異質叢集設定、是否開源
-2. GoodServe（arXiv 2605.16867）—— 問題定義與本專題重疊程度
-3. QUARTZ（ACL Findings 2026）—— 分位數預測器與准入控制
-4. AIBrix SLO routing 文件與原始碼 —— 可否直接當 baseline
-5. Astrolabe（arXiv 2508.03611）—— prediction-guided P2C 的實作細節
-6. Vidur（arXiv 2405.05465）—— profiling 方法，用於 Latency Predictor
-7. QLM（arXiv 2407.00047）—— 佇列建模
+1. Lodestar (arXiv 2606.00946) — feature design, heterogeneous cluster setup, whether it is open source
+2. GoodServe (arXiv 2605.16867) — problem definition and how much it overlaps with this project
+3. QUARTZ (ACL Findings 2026) — quantile predictor and admission control
+4. AIBrix SLO routing docs and source code — whether it can be used directly as a baseline
+5. Astrolabe (arXiv 2508.03611) — implementation details of prediction-guided P2C
+6. Vidur (arXiv 2405.05465) — profiling method, for the Latency Predictor
+7. QLM (arXiv 2407.00047) — queue modeling
 
 ---
 
-## 參考連結
+## References
 
 - Mélange: https://arxiv.org/abs/2404.14527
 - Helix: https://arxiv.org/abs/2406.01566
-- HexGen: https://arxiv.org/abs/2311.11514 ；HexGen-2: https://arxiv.org/abs/2502.07903
+- HexGen: https://arxiv.org/abs/2311.11514 ; HexGen-2: https://arxiv.org/abs/2502.07903
 - ThunderServe: https://arxiv.org/abs/2502.09334
 - Demystifying Cost-Efficiency over Heterogeneous GPUs: https://arxiv.org/abs/2502.00722
 - GoodServe: https://arxiv.org/abs/2605.16867
-- AIBrix heterogeneous GPU: https://aibrix.readthedocs.io/latest/features/heterogeneous-gpu.html ；AIBrix paper: https://arxiv.org/abs/2504.03648
+- AIBrix heterogeneous GPU: https://aibrix.readthedocs.io/latest/features/heterogeneous-gpu.html ; AIBrix paper: https://arxiv.org/abs/2504.03648
 - Lodestar: https://arxiv.org/abs/2606.00946
 - Astrolabe: https://arxiv.org/abs/2508.03611
 - PreServe: https://arxiv.org/abs/2504.03702
@@ -170,4 +170,4 @@
 - Ray Serve routing policies: https://docs.ray.io/en/latest/serve/llm/architecture/routing-policies.html
 - Anyscale custom routing blog: https://anyscale.com/blog/ray-serve-faster-first-token-custom-routing
 - llm-d KV-cache-aware routing: https://developers.redhat.com/articles/2025/10/07/master-kv-cache-aware-routing-llm-d-efficient-ai-inference
-- DistServe（OSDI '24）、Splitwise（ISCA '24）、Andes（arXiv 2404.16283）：本次搜尋未直接開啟原文，引用前請確認
+- DistServe (OSDI '24), Splitwise (ISCA '24), Andes (arXiv 2404.16283): the original papers were not opened directly in this search; confirm before citing

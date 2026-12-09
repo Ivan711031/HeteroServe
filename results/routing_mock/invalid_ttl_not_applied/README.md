@@ -1,8 +1,8 @@
-# 無效：快取期限沒有生效（2026-11-24 第一次執行）
+# Invalid: the cache TTL was not applied (first run, 2026-11-24)
 
-這三次是用 Ingress deployment 的 `runtime_env.env_vars` 設 `RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S`。
-replica 裡的常數讀到了設定值，但路由器實際用的 `ReplicaQueueLengthCache` 是另一份模組副本，期限仍是預設的 10 秒（用 gc 在 Ingress 裡檢查）。
-所以 R8_T0、R8_T10 實際上都是 T = 10 秒（真實時間）= 40 秒（模型時間），不是設定的值。R1_T10 的 P99 不受影響（一個路由器時快取的有效值永遠準確），但設定一樣不對。
+These three runs set `RAY_SERVE_QUEUE_LENGTH_CACHE_TIMEOUT_S` through the `runtime_env.env_vars` of the Ingress deployment.
+The constant inside the replica picked up the configured value, but the `ReplicaQueueLengthCache` that the router actually uses is a separate copy of the module, and its TTL was still the default 10 seconds (checked with gc inside the Ingress).
+So R8_T0 and R8_T10 both actually ran with T = 10 seconds (real time) = 40 seconds (model time), not the configured values. The P99 of R1_T10 is unaffected (with a single router, the effective value in the cache is always accurate), but its configuration was wrong all the same.
 
-是在 R8_T0 的 V1 不通過、往下查時發現的。修正：在 `ray.init` 之前設環境變數，並把「每個 Ingress 的路由器快取期限等於設定值」加進有效條件。
-只保留做紀錄，不用來判定。
+This was found while digging further after V1 failed for R8_T0. Fix: set the environment variable before `ray.init`, and add "the router cache TTL of every Ingress equals the configured value" to the validity conditions.
+Kept only as a record; not used for verdicts.

@@ -1,122 +1,122 @@
-# HeteroServe：問題、模型與預測（v3）
+# HeteroServe: Problem, Model, and Predictions (v3)
 
-**v3，2026-11-25**：依 [HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe)（repo 內鏡像 `research/survey_vincentCH.md`）改寫。HackMD 是專題的正確定義，這份文件照它的問題順序回答。
+**v3, 2026-11-25**: rewritten according to the [HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe) (mirrored in the repo as `research/survey_vincentCH.md`). The HackMD is the authoritative definition of the project; this document answers its questions in its order.
 
-- 舊版（v2，以不看 SLO 的飽和吞吐量 ν 為主線）保存在 [model_v2_nu.md](model_v2_nu.md)。LP 的代數性質（三個速率的大小順序、門檻結構）把係數換成 μ 仍然成立，這裡沿用（附錄 A）；但 v2 裡「是誰的上界」那些結論要靠 v2 的假設 A1a、A1b，在 μ 上不成立。它的預測 P1–P8 照原樣保留（附錄 B）。
-- 第 6 節的預測在**任何 μ 的資料出現前**寫定，之後不改判準。
-- 第 0–5、7 節的數字都是**描述性**的：來自 Ivan 的冒煙測試與 sweep（`results/smoke/20261124T085017Z/`、`results/profiling/2026112*-sweep-*`）的觀察，或由它們與 Azure trace 算出。判定過的預測只有 P1、P5（附錄 B）。
+- The old version (v2, whose main line was the saturated throughput ν, which ignores the SLO) is kept in [model_v2_nu.md](model_v2_nu.md). The algebraic properties of the LP (the ordering of the three rates, the threshold structure) still hold when the coefficients are replaced by μ, and are reused here (Appendix A); but the conclusions in v2 about "what it is an upper bound of" depend on v2's assumptions A1a and A1b, and do not hold for μ. Its predictions P1–P8 are kept as they were (Appendix B).
+- The predictions in Section 6 were fixed **before any μ data existed**, and their criteria will not be changed afterwards.
+- The numbers in Sections 0–5 and 7 are all **descriptive**: they are observations from Ivan's smoke test and sweeps (`results/smoke/20261124T085017Z/`, `results/profiling/2026112*-sweep-*`), or are computed from them together with the Azure trace. The only predictions that have been judged are P1 and P5 (Appendix B).
 
 ---
 
-## 0. 一頁摘要
+## 0. One-page summary
 
-| HackMD 的問題 | 回答 | 節 |
+| HackMD question | Answer | Section |
 |---|---|---|
-| 同質調度器在 12 小 + 3 大上會出什麼事？ | 平均分配只用到 63–68% 的容量；Ray 預設路由器有 63% 的請求挑不到 4090，上限約 80–86%；8 GB 卡的 KV 滿了以後 TTFT 到 120 秒。SLO 下的數字要等 μ | 2 |
-| SLO 下要最大化什麼？ | 建議：**每類請求都達到 SLO 時，能撐的最大請求速率**。要成本的話，用實測功耗當價格（不用假設） | 3 |
-| 影響分配的因素？ | 輸入長度放進 LP；輸出長度要能預測才放；排隊、剩餘 KV、token 負載放在即時規則；prefix cache 在這份 trace 量不到 | 4 |
-| LP 怎麼建？ | 照 Cauchy 的精神：實測「每種卡、每個輸入長度區間在 SLO 下能撐多少」（μ），再解分流比例。跟 Cauchy 不同的是拆成每類量、再假設可以相加（Q1 檢查） | 5 |
-| 有其他參考論文嗎？ | Mélange 最接近（依請求大小分組、實測 SLO 下的吞吐量、整數規劃）；另有 Demystifying | 5.6 |
-| 參數太多還能建嗎？ | LP 本身很小（約 10 個變數）；難的是量測：2 種卡 × 5 個區間 = 10 組 μ | 5 |
-| 只做輸入的分流，還是要額外設計？ | 兩層：LP 決定各卡型拿多少比例，同卡型內用即時狀態（排隊、KV）選哪一張 | 5 |
-| HAMi 切 3 份合理嗎？ | 目前看不合理：KV 合計少 52%，算力還是同一張卡 | 7 |
-| 小模型時 Ray Serve 本身的延遲？ | 要量：5060 單筆 TTFT 最短 21 ms，Ray 多轉一手若要 2 ms 以上就佔一成以上（還沒有資料） | 8 |
-| 兩代卡在不同階段有結構性落差嗎？ | 吞吐量資料不支持：量到的 8 類請求 4090 都快 3.4–3.9 倍；SLO 下要等 μ | 2 |
+| What goes wrong with a homogeneous scheduler on 12 small + 3 large GPUs? | Even distribution uses only 63–68% of the capacity; with the Ray default router, 63% of requests cannot pick a 4090, capping it at about 80–86%; once the KV of the 8 GB GPUs is full, TTFT reaches 120 seconds. The numbers under the SLO must wait for μ | 2 |
+| What should be maximized under the SLO? | Recommendation: **the maximum request rate that can be sustained while every class of requests meets the SLO**. If cost is wanted, use measured power as the price (no assumption needed) | 3 |
+| Factors that affect allocation? | Input length goes into the LP; output length goes in only if it can be predicted; queueing, remaining KV, and token load go into real-time rules; the prefix cache cannot be measured with this trace | 4 |
+| How to build the LP? | In the spirit of Cauchy: measure "how much each GPU type can sustain under the SLO for each input-length interval" (μ), then solve for the split ratios. Unlike Cauchy, it is measured per class and then assumed to be additive (checked by Q1) | 5 |
+| Are there other reference papers? | Mélange is the closest (groups requests by size, measures throughput under the SLO, integer programming); there is also Demystifying | 5.6 |
+| Can it still be built with so many parameters? | The LP itself is small (about 10 variables); the hard part is measurement: 2 GPU types × 5 intervals = 10 sets of μ | 5 |
+| Only split by input, or is additional design needed? | Two layers: the LP decides what fraction each GPU type gets, and within a GPU type real-time state (queueing, KV) picks which GPU | 5 |
+| Is splitting with HAMi into 3 shares reasonable? | Currently it does not look reasonable: total KV is 52% smaller, and the compute is still the same single GPU | 7 |
+| Ray Serve's own latency with a small model? | Must be measured: the shortest single-request TTFT on the 5060 is 21 ms, so if Ray's extra hop takes 2 ms or more, it accounts for 10% or more (no data yet) | 8 |
+| Is there a structural gap between the two GPU generations in different phases? | The throughput data does not support it: for all 8 measured request classes the 4090 is 3.4–3.9 times faster; under the SLO, we must wait for μ | 2 |
 
-## 1. 問題
+## 1. Problem
 
-**硬體**：12 張 RTX 5060（8 GB）+ 3 張 RTX 4090（24 GB），每張卡跑一份完整模型（Qwen2.5-1.5B-Instruct、vLLM 0.29.0、`gpu_memory_utilization=0.85`）。
+**Hardware**: 12 RTX 5060 (8 GB) + 3 RTX 4090 (24 GB), each GPU running a complete copy of the model (Qwen2.5-1.5B-Instruct, vLLM 0.29.0, `gpu_memory_utilization=0.85`).
 
-**痛點**：使用者感受到的延遲。指標：
-- TTFT：第一個 token 的延遲；
-- TPOT：之後每個 token 的平均間隔；
-- tail latency：TTFT、TPOT 的 P99（報告用；SLO 用達成率，見下）。
+**Pain point**: the latency perceived by users. Metrics:
+- TTFT: first-token latency;
+- TPOT: mean interval between subsequent tokens;
+- tail latency: P99 of TTFT and TPOT (for reporting; the SLO uses the attainment rate, see below).
 
-**SLO 是硬限制，不是目標**：
-- 一筆請求「達標」= TTFT ≤ $T_{\text{TTFT}}(L)$ 且 TPOT ≤ $T_{\text{TPOT}}$，$L$ 是輸入長度。失敗的請求算不達標。
-- 每個類別（輸入長度區間）分開算達成率，每個類別都要 $\ge\alpha$。路由器不能丟請求。
-  - 理由：只看全部請求的達成率時，路由器可以靠「不服務長請求」灌高數字（v2 修正 W1 的反例）。
-- 三個門檻還沒定，提案見 `docs/slo_proposal.md`（$T_{\text{TPOT}}=100$ ms、$T_{\text{TTFT}}(L)=\max(1\,\text{s},L/1536)$、$\alpha=0.9$）。
+**The SLO is a hard constraint, not an objective**:
+- A request "meets the SLO" = TTFT ≤ $T_{\text{TTFT}}(L)$ and TPOT ≤ $T_{\text{TPOT}}$, where $L$ is the input length. Failed requests count as not meeting it.
+- The attainment rate is computed separately for each class (input-length interval), and every class must be $\ge\alpha$. The router cannot drop requests.
+  - Reason: if only the attainment rate over all requests is considered, the router can inflate the number by "not serving long requests" (the counterexample in v2 correction W1).
+- The three thresholds are not yet decided; for the proposal see `docs/slo_proposal.md` ($T_{\text{TPOT}}=100$ ms, $T_{\text{TTFT}}(L)=\max(1\,\text{s},L/1536)$, $\alpha=0.9$).
 
-**機制**：讀取 GPU 的即時狀態，再依線性規劃算出的比例分流（HackMD「希望透過什麼層面的機制設計」）。
+**Mechanism**: read the real-time state of the GPUs, then split traffic according to the ratios computed by linear programming (HackMD: "at what level do we hope to design the mechanism").
 
-## 2. 同質調度器會出什麼事（現有資料）
+## 2. What goes wrong with a homogeneous scheduler (existing data)
 
-以下只看吞吐量（ν），還沒加 SLO。兩種卡都量到飽和的 8 個類別裡，4090 比 5060 快 3.38–3.94 倍。
+The following looks only at throughput (ν), without the SLO yet. In the 8 classes measured to saturation on both GPU types, the 4090 is 3.38–3.94 times faster than the 5060.
 
-| 調度方式 | 會怎樣 | 能用到的容量 |
+| Scheduling method | What happens | Usable capacity |
 |---|---|---|
-| 平均分配（round-robin） | 每張卡拿 1/15 的流量，5060 先滿，4090 還很閒 | 63–68% |
-| Ray Serve 預設（從 15 個 replica 隨機挑 2 個，選佇列短的） | 兩個都挑到 5060 的機率 $\frac{12}{15}\cdot\frac{11}{14}=63\%$，這些請求到不了 4090 | 上限 80–86% |
-| 依速度加權、不看請求長度 | 平均起來沒有浪費 | 100%（定義） |
+| Even distribution (round-robin) | Each GPU gets 1/15 of the traffic; the 5060s fill up first while the 4090s are still mostly idle | 63–68% |
+| Ray Serve default (randomly pick 2 of the 15 replicas, choose the one with the shorter queue) | The probability that both picks are 5060s is $\frac{12}{15}\cdot\frac{11}{14}=63\%$; these requests cannot reach a 4090 | Upper limit 80–86% |
+| Speed-weighted, ignoring request length | No waste on average | 100% (by definition) |
 
-「能用到的容量」= 該方式的穩定門檻 / 依速度加權的門檻（v2 引理 3、`docs/router.md` 引理 R4，單一類別、用 3.38 與 3.94 兩端算）。
+"Usable capacity" = the stability threshold of that method / the threshold of speed weighting (v2 Lemma 3, `docs/router.md` Lemma R4; single class, computed at both ends, 3.38 and 3.94).
 
-**8 GB 卡的 KV 是另一個災難**：5060 的 KV 只有 82,944 token（4090 是 595,520）。in=3072、out=1024、並發 128 時 KV 用滿，TTFT 中位數 120 秒。同質調度器不知道哪張卡的 KV 快滿了，會繼續送。
+**The KV of the 8 GB GPUs is another disaster**: the 5060 has only 82,944 tokens of KV (the 4090 has 595,520). At in=3072, out=1024, and concurrency 128, the KV is full and the median TTFT is 120 seconds. A homogeneous scheduler does not know which GPU's KV is nearly full and keeps sending to it.
 
-**SLO 下的損失**：上面的比例是吞吐量的。SLO 下各調度方式能撐多少，要量完 μ 再用第 6 節的實驗比（Q3）。
+**Loss under the SLO**: the ratios above are for throughput. How much each scheduling method can sustain under the SLO must be compared with the experiments in Section 6 (Q3) after μ has been measured.
 
-**跟 HackMD 前提的落差**：HackMD 的出發點是「兩代顯卡在不同推論階段有結構性落差」。目前的吞吐量資料不支持這一點：
-- 兩邊都飽和的 8 類請求，4090 都比 5060 快 3.4–3.9 倍，沒有哪一類特別適合 5060。
-- 由 `docs/router.md` 引理 R5，在這 8 類上，「看請求長度分流」最多只比「只依速度加權」多撐 1.168 倍。所以吞吐量上的損失主要來自**沒有依速度加權**（上表），不是沒看請求長度。
-- SLO 下可能不同：5060 的 KV 小，長請求的 TTFT 可能比較早超過門檻，所以 μ 的速度比可能比 ν 分散。要等 μ；Q2 的非平凡性會在跑之前算出來。
-- 4090 有 7 類、5060 有 3 類的 ν 還沒飽和，所以這也只是部分類別的結果。
+**Discrepancy with the HackMD premise**: the HackMD's starting point is "the two GPU generations have a structural gap in different inference phases". The current throughput data does not support this:
+- For the 8 request classes saturated on both sides, the 4090 is 3.4–3.9 times faster than the 5060 in every case; no class is especially suited to the 5060.
+- By Lemma R5 in `docs/router.md`, on these 8 classes, "splitting by request length" can sustain at most 1.168 times as much as "speed weighting only". So the throughput loss comes mainly from **not weighting by speed** (table above), not from ignoring request length.
+- It may differ under the SLO: the 5060's KV is small, so the TTFT of long requests may exceed the threshold earlier, and the speed ratios of μ may be more spread out than those of ν. We must wait for μ; the non-triviality of Q2 will be computed before running.
+- ν has not yet saturated for 7 classes on the 4090 and 3 classes on the 5060, so this is also only a result for some of the classes.
 
-## 3. 優化目標：SLO 下最大化什麼
+## 3. Optimization objective: what to maximize under the SLO
 
-沒有金錢成本。三個選項：
+There is no monetary cost. Three options:
 
-| 選項 | 問的問題 | 形式 | 建議 |
+| Option | Question asked | Form | Recommendation |
 |---|---|---|---|
-| **A. 最大請求速率**（goodput） | 這批固定的卡，在每類請求都達到 SLO 時，最多能撐多少 req/s？ | LP（第 5 節） | **主目標** |
-| B. 最小功耗 | 給定流量 λ、達到 SLO，最少要開哪些卡、用多少瓦？ | 整數規劃（Demystifying 的形式，價格換成實測瓦數） | 附加 |
-| C. 最小 tail latency | 給定 λ，P99 最小是多少？ | 非線性，不能用 LP | 只當報告指標 |
+| **A. Maximum request rate** (goodput) | With this fixed set of GPUs, how many req/s can be sustained at most while every class of requests meets the SLO? | LP (Section 5) | **Main objective** |
+| B. Minimum power | Given traffic λ and meeting the SLO, what is the minimum set of GPUs to turn on, and how many watts are used? | Integer programming (the Demystifying form, with the price replaced by measured watts) | Additional |
+| C. Minimum tail latency | Given λ, what is the minimum P99? | Nonlinear, cannot use an LP | Reporting metric only |
 
-- **A** 對應 Cauchy 的 goodput（SLO 下每小時的 token 數）。負載組成固定時，req/s 跟 token/s 只差一個常數。
-- **B** 回答 HackMD 的「要不要假設一個價格」：用實測功耗，不用假設價格。但目前的 sweep **沒有記錄功耗**（叢集有 exporter，見 `research/env_check.md`），要在量 μ 時一起記錄。它也跟 KubeRay 有關：不用的卡可以由 autoscaler 縮掉。
-- **要團隊決定 A 或 B**（第 9 節）。兩者用同一組 μ，量測不用重做。
+- **A** corresponds to Cauchy's goodput (tokens per hour under the SLO). When the load composition is fixed, req/s and token/s differ only by a constant.
+- **B** answers the HackMD's "should we assume a price": use measured power, with no need to assume a price. But the current sweeps **did not record power** (the cluster has an exporter, see `research/env_check.md`), so it must be recorded together with the μ measurement. It is also related to KubeRay: unused GPUs can be scaled down by the autoscaler.
+- **The team needs to decide between A and B** (Section 9). Both use the same set of μ, so the measurement does not need to be redone.
 
-## 4. 影響分配的因素
+## 4. Factors that affect allocation
 
-| 因素 | 怎麼影響延遲（資料） | 放在哪一層 | 現況 |
+| Factor | How it affects latency (data) | Which layer | Status |
 |---|---|---|---|
-| 輸入長度（已知） | TTFT 大致跟輸入長度成正比：5060、c=1 時 21 ms（128）到 274 ms（3072） | LP 的類別 | sweep 有 5 個格點 |
-| 輸出長度（未知） | 決定請求佔著卡多久、KV 長到多大；5060 在 c=1 時 TPOT 約 9.3–9.6 ms，跟輸入長度幾乎無關 | 能預測才放進 LP 的類別 | 「完全知道輸出長度」最多多撐多少（`docs/router.md` 命題 R3）要每個 (輸入, 輸出) 的容量：用 ν 補量後可以算（參考）；μ 版本要另外量每種卡 15 組。trace 裡只有輸入 128、1024 兩個區間的輸出有明顯混合（5.1 的表），預測輸出長度能幫的地方可能有限 |
-| 排隊請求數 | 排隊多 → TTFT 長；4090 上 in=3072/out=64 高並發時，running 停在 43，其餘都在 waiting | 即時規則 | Ray 預設就看它；多個路由器時看到的是過時的值：本機 toy 例子（κ = 1）P99 變 1.8 倍；叢集上 κ 約 0.1，效果可能約 1.3 倍（`docs/router.md` 第 9、10 節） |
-| 剩餘 KV | KV 滿了以後新請求要排隊或被搶佔，TTFT 暴增（第 2 節的 120 秒） | 即時規則 | vLLM `/metrics` 有 `vllm:kv_cache_usage_perc`；還沒用 |
-| token 級負載 | 同樣的請求數，長請求多的卡比較忙 | 即時規則 | 還沒做 |
-| prefix cache | 重複的前綴可以省 prefill | 即時規則 | Azure trace 只有 token 數、沒有文字，量不到；要做就要換資料集 |
+| Input length (known) | TTFT is roughly proportional to input length: on the 5060 at c=1, 21 ms (128) to 274 ms (3072) | LP classes | The sweep has 5 grid points |
+| Output length (unknown) | Determines how long a request occupies the GPU and how large its KV grows; on the 5060 at c=1, TPOT is about 9.3–9.6 ms, almost independent of input length | Into the LP classes only if it can be predicted | How much more can be sustained at most with "perfect knowledge of output length" (`docs/router.md` Proposition R3) needs the capacity for each (input, output): it can be computed after the supplementary ν measurements (for reference); the μ version needs 15 additional sets per GPU type. In the trace, only the two input intervals 128 and 1024 have a clear mix of outputs (table in 5.1), so predicting output length may help only in limited places |
+| Number of queued requests | More queueing → longer TTFT; on the 4090 at in=3072/out=64 with high concurrency, running stays at 43 and the rest are all waiting | Real-time rules | The Ray default already looks at it; with multiple routers the value seen is stale: in a local toy example (κ = 1) P99 becomes 1.8 times as large; on the cluster κ is about 0.1, and the effect may be about 1.3 times (`docs/router.md` Sections 9 and 10) |
+| Remaining KV | Once KV is full, new requests must queue or get preempted, and TTFT explodes (the 120 seconds in Section 2) | Real-time rules | vLLM `/metrics` has `vllm:kv_cache_usage_perc`; not used yet |
+| Token-level load | With the same number of requests, a GPU with more long requests is busier | Real-time rules | Not done yet |
+| prefix cache | Repeated prefixes can save prefill | Real-time rules | The Azure trace has only token counts and no text, so it cannot be measured; doing it would require a different dataset |
 
-**分層的理由**：LP 處理「長期平均下，各卡型該拿多少」；即時規則處理「這一刻哪一張比較閒」。即時的因素變化太快，放進 LP 也只是平均值。
+**Reason for the layering**: the LP handles "how much each GPU type should get on long-term average"; the real-time rules handle "which GPU is less busy at this moment". Real-time factors change too fast; putting them into the LP would only give averages.
 
-**這是範圍上的改變，要團隊同意**（第 9 節）：HackMD 寫的是「把各類因素建模成線性規劃」，這裡只把輸入長度放進 LP。
-- 也可以把一部分放進 LP。例如 KV 容量可以用 Little 定律寫成線性限制：每種卡平均佔用的 KV ≤ 容量。
-- 但 μ 已經包含單一類別的 KV 效應；混合時要不要另加，看 Q1 的結果。
+**This is a change of scope and needs team agreement** (Section 9): the HackMD says "model the various factors as a linear program", but here only input length goes into the LP.
+- Some of them could also be put into the LP. For example, KV capacity can be written as a linear constraint using Little's law: the average KV occupied on each GPU type ≤ capacity.
+- But μ already includes the single-class KV effect; whether to add something for mixtures depends on the Q1 result.
 
-## 5. 線性規劃模型（Cauchy 的作法）
+## 5. Linear programming model (the Cauchy approach)
 
-### 5.1 符號
+### 5.1 Notation
 
-| 符號 | 意義 | 單位 |
+| Symbol | Meaning | Unit |
 |---|---|---|
-| $g$ | 卡型：5060、4090（第 7 節加 4090 切片） | |
-| $N_g$ | 卡型 $g$ 的卡數（12、3） | 張 |
-| $i$ | 請求類別 = 輸入長度區間（格點 128 / 512 / 1024 / 2048 / 3072，對應到最近的格點） | |
-| $p_i$ | 類別 $i$ 佔全部請求的比例（Azure conv trace） | |
-| $\lambda$ | 總到達率 | req/s |
-| $\mu_{g,i}$ | **SLO 容量**：一張 $g$ 卡只收類別 $i$ 的 Poisson 請求時，達成率仍 $\ge\alpha$ 的最大到達率 | req/s |
-| $x_{g,i}$ | 類別 $i$ 送到卡型 $g$ 的比例 | |
+| $g$ | GPU type: 5060, 4090 (Section 7 adds 4090 slices) | |
+| $N_g$ | Number of GPUs of GPU type $g$ (12, 3) | GPUs |
+| $i$ | Request class = input-length interval (grid points 128 / 512 / 1024 / 2048 / 3072, mapped to the nearest grid point) | |
+| $p_i$ | Fraction of all requests that are in class $i$ (Azure conv trace) | |
+| $\lambda$ | Total arrival rate | req/s |
+| $\mu_{g,i}$ | **SLO capacity**: the maximum arrival rate at which the attainment rate is still $\ge\alpha$ when one GPU of type $g$ receives only Poisson requests of class $i$ | req/s |
+| $x_{g,i}$ | Fraction of class $i$ sent to GPU type $g$ | |
 
-Azure conv trace 的組成（共 19,366 筆，D6 的對應方式）：
+Composition of the Azure conv trace (19,366 requests in total, mapped as in D6):
 
-| 輸入區間 $i$ | 128 | 512 | 1024 | 2048 | 3072 |
+| Input interval $i$ | 128 | 512 | 1024 | 2048 | 3072 |
 |---|---|---|---|---|---|
 | $p_i$ | 0.141 | 0.263 | 0.428 | 0.057 | 0.111 |
-| 輸出 64 / 256 / 1024 的比例 | 0.55 / 0.45 / 0.00 | 0.98 / 0.02 / 0.00 | 0.17 / 0.82 / 0.01 | 0.96 / 0.04 / 0.00 | 0.95 / 0.05 / 0.00 |
+| Fraction of outputs 64 / 256 / 1024 | 0.55 / 0.45 / 0.00 | 0.98 / 0.02 / 0.00 | 0.17 / 0.82 / 0.01 | 0.96 / 0.04 / 0.00 | 0.95 / 0.05 / 0.00 |
 
-### 5.2 定式
+### 5.2 Formulation
 
-**目標 A（最大請求速率）**：
+**Objective A (maximum request rate)**:
 
 $$
 \Lambda^*(\mu)=\max_{\lambda,\,y}\ \lambda
@@ -124,183 +124,183 @@ $$
 
 $$
 \begin{aligned}
-&\text{(1)}\quad \textstyle\sum_i y_{g,i}/\mu_{g,i}\le N_g && \forall g &&\text{（每種卡的 SLO 容量預算）}\\
-&\text{(2)}\quad \textstyle\sum_g y_{g,i}=\lambda\,p_i && \forall i &&\text{（每個類別都要有人收）}\\
-&\text{(3)}\quad y_{g,i}\ge0,\quad y_{g,i}=0\ \text{若}\ \mu_{g,i}=0
+&\text{(1)}\quad \textstyle\sum_i y_{g,i}/\mu_{g,i}\le N_g && \forall g &&\text{(SLO capacity budget of each GPU type)}\\
+&\text{(2)}\quad \textstyle\sum_g y_{g,i}=\lambda\,p_i && \forall i &&\text{(every class must be served by some GPU type)}\\
+&\text{(3)}\quad y_{g,i}\ge0,\quad y_{g,i}=0\ \text{if}\ \mu_{g,i}=0
 \end{aligned}
 $$
 
-- $y_{g,i}$（req/s）是類別 $i$ 送到卡型 $g$ 的流量，分流比例 $x_{g,i}=y_{g,i}/(\lambda p_i)$。寫成 $y$ 才是線性的（$\lambda x$ 是兩個變數相乘）。
-- (1) 的意思：一張卡收到各類別的到達率 $\lambda_i$，只要 $\sum_i\lambda_i/\mu_{g,i}\le1$ 就算在 SLO 內（假設 A-L）。
-- 規模：$2\times5+1=11$ 個變數、7 條限制式，用 HiGHS（`analysis/upper_bound.py` 的 `solve`）解，不到一秒。
-- 解出 $y$ 再換成 $x$ 就是分流比例；路由器把類別 $i$ 的請求以機率 $x_{g,i}$ 送到卡型 $g$。
+- $y_{g,i}$ (req/s) is the traffic of class $i$ sent to GPU type $g$, and the split ratio is $x_{g,i}=y_{g,i}/(\lambda p_i)$. Writing it in terms of $y$ is what makes it linear ($\lambda x$ is a product of two variables).
+- Meaning of (1): if one GPU receives arrival rate $\lambda_i$ of each class, it counts as within the SLO as long as $\sum_i\lambda_i/\mu_{g,i}\le1$ (assumption A-L).
+- Size: $2\times5+1=11$ variables and 7 constraints, solved with HiGHS (`solve` in `analysis/upper_bound.py`) in under one second.
+- Solving for $y$ and converting it to $x$ gives the split ratios; the router sends requests of class $i$ to GPU type $g$ with probability $x_{g,i}$.
 
-**目標 B（最小功耗）**：給定 $\lambda$，$n_g$ 是要用的卡數，$P^{\text{busy}}_g$、$P^{\text{idle}}_g$ 是一張 $g$ 卡服務時與閒置時的平均功耗（W，要實測）。
-沒用的卡仍有閒置功耗（除非整個節點關掉），所以總功耗 = $\sum_g(P^{\text{busy}}_g-P^{\text{idle}}_g)\,n_g$ + 常數：
+**Objective B (minimum power)**: given $\lambda$, $n_g$ is the number of GPUs to use, and $P^{\text{busy}}_g$, $P^{\text{idle}}_g$ are the average power of one GPU of type $g$ when serving and when idle (W, to be measured).
+Unused GPUs still draw idle power (unless the whole node is shut down), so total power = $\sum_g(P^{\text{busy}}_g-P^{\text{idle}}_g)\,n_g$ + constant:
 
 $$
 \min_{n,\,x}\ \textstyle\sum_g (P^{\text{busy}}_g-P^{\text{idle}}_g)\,n_g
 \quad\text{s.t.}\quad
-\sum_i \lambda\,p_i\,x_{g,i}/\mu_{g,i}\le n_g\le N_g,\quad n_g\in\mathbb Z_{\ge0},\quad\text{(2)、(3)}
+\sum_i \lambda\,p_i\,x_{g,i}/\mu_{g,i}\le n_g\le N_g,\quad n_g\in\mathbb Z_{\ge0},\quad\text{(2), (3)}
 $$
 
-- $\lambda$ 是給定的，所以限制式對 $x$ 是線性的。
-- 只有 2 種卡，可以直接列舉 $13\times4$ 種 $(n_{5060},n_{4090})$，每種檢查一次可行性。
-- 假設服務時的功耗跟負載組成無關，這是近似。
+- $\lambda$ is given, so the constraints are linear in $x$.
+- With only 2 GPU types, we can directly enumerate the $13\times4$ combinations of $(n_{5060},n_{4090})$ and check feasibility once for each.
+- It assumes that power while serving is independent of the load composition; this is an approximation.
 
-### 5.3 假設
+### 5.3 Assumptions
 
-- **A-L（SLO 容量可以線性相加）**：一張卡收到 Poisson 混合流，$\sum_i\lambda_i/\mu_{g,i}\le1$ 時，每個類別的達成率都 $\ge\alpha$。
-  - **這不一定成立**：教科書的 FCFS M/D/1 就有反例（v2 第 1 節：負載剛好 1 時，長類別的達成率只有 0.66–0.84）。continuous batching 下長 prefill 也可能拖慢別人的 TPOT。
-  - 所以第 6 節 Q1 先檢查；不通過時，LP 只拿來產生候選的分流比例，每個候選都要實測（第 6 節 Q1 的後果）。
-- **A-S（同型的卡相同、彼此獨立）**：切片違反這一點（第 7 節）。
-- **A-R（路由器只知道輸入長度）**：所以類別用輸入長度區間；μ 直接用「該區間在 trace 裡的輸出組成」量（5.4），不用假設同一個區間裡不同輸出可以線性合併。
-- **A-P（Poisson 到達，類別彼此獨立）**：trace 原本的到達有突發。Q2 用 Poisson，trace 原本的時間另外當描述性實驗。
+- **A-L (SLO capacities add linearly)**: when one GPU receives a Poisson mixed stream with $\sum_i\lambda_i/\mu_{g,i}\le1$, the attainment rate of every class is $\ge\alpha$.
+  - **This does not necessarily hold**: the textbook FCFS M/D/1 already has a counterexample (v2 Section 1: at a load of exactly 1, the attainment rate of the long class is only 0.66–0.84). Under continuous batching, a long prefill may also slow down other requests' TPOT.
+  - So Q1 in Section 6 checks it first; if it fails, the LP is used only to generate candidate split ratios, and every candidate must be measured (the consequence under Q1 in Section 6).
+- **A-S (GPUs of the same type are identical and independent of each other)**: slicing violates this (Section 7).
+- **A-R (the router knows only the input length)**: so the classes are input-length intervals; μ is measured directly with "the output composition of that interval in the trace" (5.4), without assuming that different outputs within the same interval can be combined linearly.
+- **A-P (Poisson arrivals, classes independent of each other)**: the original arrivals in the trace are bursty. Q2 uses Poisson; the original trace timing is run separately as a descriptive experiment.
 
-### 5.4 量 μ（每種卡 5 組，共 10 組）
+### 5.4 Measuring μ (5 sets per GPU type, 10 sets in total)
 
-- 一個 vLLM pod、負載 pod 放在同一個節點（叢集內，跟 sweep 一樣用 `scripts/profile_incluster.sh`，`MODE=loadgen`）。
-- 類別 $i$ 的負載：輸入固定在格點，輸出照 5.1 的比例混合，例如 `loadgen.py --rate R --classes 1024:64:1407,1024:256:6783,1024:1024:94`（權重 = trace 的筆數）。
-- 速率：比例 1.1 的等比格點，從 0.3 ν̂ 往上（D2：從小往大，取第一個不合格速率的前一格），每個速率 300 秒；結果再跟 ν̂ 取小（v2 第 4 節、`estimate.py` 的 `mu_hat` 與 D2、D3、D12）。第一格就不合格時，往下補格點。
-- ν̂ 是同一區間各輸出的飽和吞吐量，依 5.1 的比例合併（調和平均），所以 sweep 還是要用到。
-- 低速率時 300 秒的請求數少，達成率不準。每個速率至少要多少筆，在 Phase 5 的執行計畫裡定（跑之前）。
-- 時間粗估：從 0.3 ν̂ 到 ν̂ 最多 13 個速率 × 300 秒 ≈ 65 分鐘，10 組最多約 11 小時；5060 與 4090 在不同節點，可以同時跑，約 5.5 小時。
-- **前提**：
-  - SLO 門檻要先定（`docs/slo_proposal.md`）；
-  - ν̂ 要先補量到飽和（`docs/router.md` 第 10 節：4090 的輸入 128、512、1024 三個區間，5060 的 128 區間）。
+- One vLLM pod and the load pod are placed on the same node (in-cluster, using `scripts/profile_incluster.sh` like the sweep, `MODE=loadgen`).
+- Load for class $i$: input fixed at the grid point, outputs mixed in the proportions of 5.1, for example `loadgen.py --rate R --classes 1024:64:1407,1024:256:6783,1024:1024:94` (weights = request counts in the trace).
+- Rates: a geometric grid with ratio 1.1, upward from 0.3 ν̂ (D2: from low to high, take the grid point just before the first rate that fails), 300 seconds per rate; the result is then capped at ν̂ (v2 Section 4, `mu_hat` in `estimate.py`, and D2, D3, D12). If the first grid point already fails, add grid points below it.
+- ν̂ is the saturated throughput of each output in the same interval, combined in the proportions of 5.1 (harmonic mean), so the sweep is still needed.
+- At low rates, 300 seconds gives few requests, so the attainment rate is inaccurate. The minimum number of requests per rate will be set in the Phase 5 execution plan (before running).
+- Rough time estimate: from 0.3 ν̂ to ν̂ is at most 13 rates × 300 seconds ≈ 65 minutes, so 10 sets take at most about 11 hours; the 5060 and the 4090 are on different nodes and can run at the same time, about 5.5 hours.
+- **Prerequisites**:
+  - The SLO thresholds must be decided first (`docs/slo_proposal.md`);
+  - ν̂ must first be re-measured up to saturation (`docs/router.md` Section 10: the three input intervals 128, 512, 1024 on the 4090, and the 128 interval on the 5060).
 
-### 5.5 兩層的路由器
+### 5.5 The two-layer router
 
-1. **卡型層（LP）**：類別 $i$ 的請求以機率 $x_{g,i}$ 選卡型 $g$。
-2. **卡層（即時規則）**：同卡型內選一張。可用的即時狀態有兩種：
-   - Ray 的排隊請求數：路由器自己探測，有過時的問題（第 4 節）；
-   - vLLM 回報的 GPU 狀態（KV 使用率、waiting 數）：Ray 2.60 可以由 replica 回報，controller 每 10 秒拉一次（`research/directions.md` 第 2 節）。
-   - 先用前者做 P2C（Ray 的做法，但限制在同卡型內），之後加上後者。
+1. **GPU-type layer (LP)**: requests of class $i$ choose GPU type $g$ with probability $x_{g,i}$.
+2. **GPU layer (real-time rules)**: pick one GPU within the GPU type. Two kinds of real-time state are available:
+   - Ray's number of queued requests: probed by the router itself, which has the staleness problem (Section 4);
+   - GPU state reported by vLLM (KV usage, number waiting): in Ray 2.60 it can be reported by the replica, and the controller pulls it every 10 seconds (`research/directions.md` Section 2).
+   - First use the former for P2C (Ray's approach, but restricted to within a GPU type), and add the latter later.
 
-**Q2 用同卡型內均勻隨機**：μ 是在 Poisson 到達下量的；均勻隨機拆分後，每張卡收到的仍是 Poisson（v2 引理 2），跟 μ 的量法一致。P2C 會讓到達比較平均，goodput 可能系統性地高於 $\Lambda^*$（v2 修正 W2 的例子是 1.30 倍），所以 P2C 版本放在 Q3 的描述性比較。
+**Q2 uses uniform random selection within a GPU type**: μ is measured under Poisson arrivals; after a uniform random split, each GPU still receives a Poisson stream (v2 Lemma 2), consistent with how μ is measured. P2C makes arrivals more even, so goodput may be systematically higher than $\Lambda^*$ (1.30 times in the example of v2 correction W2); the P2C version is therefore placed in the descriptive comparison of Q3.
 
-### 5.6 參考的作法
+### 5.6 Reference approaches
 
-- **Mélange**（arXiv 2404.14527）：把請求依大小分組，每種 GPU、每組實測 SLO 下的最大吞吐量，再用整數規劃決定租哪些卡。跟 5.4「拆成每類量」最接近（依 `research/directions.md` 的調查，未讀全文）。
-- **Demystifying**（arXiv 2502.00722）：用 MILP 決定租哪些卡、各類工作怎麼分，沒有 SLO。
-- **Cauchy**：直接實測整個組合的 SLO 產出，不拆成每類，所以不需要 A-L；但組合多時量不完。我們只有 2 種卡、5 個區間，拆開量 10 組就夠，代價是要檢查 A-L（Q1）。
+- **Mélange** (arXiv 2404.14527): groups requests by size, measures the maximum throughput under the SLO for each GPU type and each group, then uses integer programming to decide which GPUs to rent. It is the closest to 5.4's "measure each class separately" (based on the survey in `research/directions.md`; the full text has not been read).
+- **Demystifying** (arXiv 2502.00722): uses MILP to decide which GPUs to rent and how to divide each type of work, with no SLO.
+- **Cauchy**: directly measures the SLO output of the entire combination, without splitting into classes, so it does not need A-L; but when there are many combinations, they cannot all be measured. We have only 2 GPU types and 5 intervals, so measuring 10 sets separately is enough, at the cost of having to check A-L (Q1).
 
-## 6. 預測與檢查（2026-11-25，在任何 μ 的資料前寫定）
+## 6. Predictions and checks (2026-11-25, fixed before any μ data)
 
-### Q1：SLO 容量可以線性相加（A-L）
+### Q1: SLO capacities add linearly (A-L)
 
-- **作法**：每種卡，類別 128 與 3072（輸出照 5.1 的比例）混合，**兩類的負載各半**（$\lambda_{128}/\hat\mu_{g,128}=\lambda_{3072}/\hat\mu_{g,3072}$），Poisson。總負載 $\rho=\sum_i\lambda_i/\hat\mu_{g,i}$ 取兩個值，各跑 600 秒：$\rho=1.0$、$\rho=1.2$。
-- **通過**：$\rho=1.0$ 時兩個類別的達成率都 $\ge\alpha-0.05$，**而且** $\rho=1.2$ 時至少一個類別 $<\alpha$。
-- **為什麼用 1.0**：LP 的最佳解會把每種卡用到 $\rho=1$。
-- **為什麼要 1.2**：這時每類只用到自己 μ̂ 的 0.6，單獨看都不會超過，所以不合格不是構造上必然的。1.2 還全部達標，代表混合比 A-L 說的更好或 μ̂ 低估，LP 會太保守。
-- **限制**：只測兩個類別；LP 的解每種卡可能混 3 個以上的類別。
-- **後果**：不通過時，A-L 不成立，$\Lambda^*(\mu)$ 只是近似。LP 改成產生候選的分流比例，每個候選在叢集上實測 goodput，取最好的（Cauchy 對每個組合實測，也是這個精神）。
-- （取代 v2 的檢查 C1：類別從 (3072, 64)、(128, 1024) 改成輸入區間，負載從「依筆數」改成「依負載各半」、從 0.9 改成 1.0，加上 1.2 的條件。μ 還沒有資料。）
+- **Method**: for each GPU type, mix classes 128 and 3072 (outputs in the proportions of 5.1), with **the load split half and half between the two classes** ($\lambda_{128}/\hat\mu_{g,128}=\lambda_{3072}/\hat\mu_{g,3072}$), Poisson. The total load $\rho=\sum_i\lambda_i/\hat\mu_{g,i}$ takes two values, each run for 600 seconds: $\rho=1.0$, $\rho=1.2$.
+- **Pass**: at $\rho=1.0$ the attainment rates of both classes are $\ge\alpha-0.05$, **and** at $\rho=1.2$ at least one class is $<\alpha$.
+- **Why 1.0**: the LP's optimal solution loads each GPU type up to $\rho=1$.
+- **Why 1.2 is needed**: at this point each class uses only 0.6 of its own μ̂, so neither would exceed it on its own; failing is therefore not guaranteed by construction. If everything still meets the SLO at 1.2, the mixture is better than A-L says or μ̂ is underestimated, and the LP would be too conservative.
+- **Limitation**: only two classes are tested; the LP solution may mix 3 or more classes on each GPU type.
+- **Consequence**: if it fails, A-L does not hold and $\Lambda^*(\mu)$ is only an approximation. The LP is then used to generate candidate split ratios; the goodput of each candidate is measured on the cluster and the best one is taken (Cauchy measures every combination, in the same spirit).
+- (Replaces v2's check C1: the classes change from (3072, 64), (128, 1024) to input intervals; the load changes from "by request count" to "half and half by load", and from 0.9 to 1.0; and the 1.2 condition is added. There is no μ data yet.)
 
-### Q2：LP 預測的 goodput 準不準
+### Q2: How accurate is the goodput predicted by the LP
 
-- **前提**：Q1 通過；叢集的跨節點網路修好（第 8 節）。
-- **作法**：12 + 3 張卡，卡型層用 $x^*$（由 $\hat\mu$ 解出），**同卡型內均勻隨機**（5.5），Poisson 到達、類別照 $p_i$。
-  - goodput 速率 = 比例 1.1 的等比格點上，**每個類別**達成率都 $\ge\alpha$ 的最大速率，每個速率 600 秒（D2、D3、D12）。
-- **預測**：goodput 速率落在 $[0.85,1.05]\times\Lambda^*(\hat\mu)$。
-- **非平凡性**：跑之前先算 $\Lambda^*(\hat\mu)/\Lambda_{\text{pool}}(\hat\mu)$（$\Lambda_{\text{pool}}$ = LP 裡各類別用同一組比例時的最大值；它只是 LP 裡的值，不看類別的路由器在 SLO 下實際能撐多少要量，見 Q3）。$<1.05/0.85=1.235$ 時，「看類別」跟「不看類別」的預測區間重疊，判定 Q2 無法區分這兩件事，只當準確度檢查。依第 2 節，ν 上這個比值 ≤ 1.168；μ 若也這樣，Q2 就只是準確度檢查。
+- **Prerequisites**: Q1 passes; the cluster's cross-node network is fixed (Section 8).
+- **Method**: 12 + 3 GPUs, the GPU-type layer uses $x^*$ (solved from $\hat\mu$), **uniform random within a GPU type** (5.5), Poisson arrivals, classes according to $p_i$.
+  - goodput rate = the maximum rate on the geometric grid with ratio 1.1 at which the attainment rate of **every class** is $\ge\alpha$, 600 seconds per rate (D2, D3, D12).
+- **Prediction**: the goodput rate falls within $[0.85,1.05]\times\Lambda^*(\hat\mu)$.
+- **Non-triviality**: before running, compute $\Lambda^*(\hat\mu)/\Lambda_{\text{pool}}(\hat\mu)$ ($\Lambda_{\text{pool}}$ = the maximum in the LP when all classes use the same set of ratios; it is only a value within the LP, and how much a class-unaware router can actually sustain under the SLO must be measured, see Q3). When it is $<1.05/0.85=1.235$, the prediction intervals of "class-aware" and "class-unaware" overlap, so Q2 is judged unable to distinguish the two and serves only as an accuracy check. By Section 2, this ratio is ≤ 1.168 on ν; if μ is the same, Q2 is only an accuracy check.
 
-### Q3（描述性，不是預測）：各調度方式在 SLO 下的比較
+### Q3 (descriptive, not a prediction): comparison of scheduling methods under the SLO
 
-- 同 Q2 的條件，量 round-robin、Ray 預設、依 $\hat\mu$ 加權但不看類別、第 5.5 節的路由器（同卡型內隨機與 P2C 兩種），各自的 goodput 速率。
-- 另外在同一個速率（第 5.5 節路由器 goodput 的 0.8 倍）下，報告每類的 TTFT、TPOT 的 P50 與 P99。
-- 這是第 2 節「同質調度器會出什麼事」在 SLO 下的答案。v2 修正 W2：round-robin 的 SLO 容量不能用公式算（它讓到達變規律，反而比隨機好），所以只量、不預測。
+- Under the same conditions as Q2, measure the goodput rate of each of: round-robin, the Ray default, weighting by $\hat\mu$ but class-unaware, and the router of Section 5.5 (both variants: random within a GPU type, and P2C).
+- In addition, at the same rate (0.8 times the goodput of the Section 5.5 router), report the P50 and P99 of TTFT and TPOT for each class.
+- This is the answer under the SLO to Section 2's "what goes wrong with a homogeneous scheduler". v2 correction W2: the SLO capacity of round-robin cannot be computed by formula (it makes arrivals regular, which is actually better than random), so it is only measured, not predicted.
 
-### Q4（描述性）：Ray Serve 本身的延遲
+### Q4 (descriptive): Ray Serve's own latency
 
-- 同一個 vLLM pod，直接打與經過 Ray Serve 各跑一次，每個輸入區間 c=1 各 200 筆，報告 TTFT 中位數的差。
+- With the same vLLM pod, run once hitting it directly and once through Ray Serve, 200 requests at c=1 for each input interval, and report the difference in median TTFT.
 
-## 7. HAMi 切片合不合理
+## 7. Is HAMi slicing reasonable
 
-- **已量到**（P5）：4090 整張的 KV 是 595,520 token；切 3 片合計 285,456，**少 52%**。每個 vLLM pod 都有約 4.26 GiB 的固定開銷（權重、CUDA graph 等），切 3 片就付 3 次。
-- **算力**：HAMi 只限制顯存容量，不切 SM、不隔離頻寬（v2 第 7.1 節）。3 片還是輪流用同一張卡。
-- **理論上的好處**：讓不看類別的調度器比較不受大小卡差異影響。
-  - 平均分配：v2 引理 5。
-  - Ray 預設的 P2C 也是：單一類別、只看吞吐量時，上界從 19.1 提高到 20.1–23.8（`p2c_bound`；每片容量 = 整張的 1/3 再扣 0–20% 的損失，速度比 3.375–3.941；描述性）。
-- **結論**：切片是「不改調度器、讓預設調度器用得到大卡」的方法，代價是 KV 少 52%，可能還有吞吐量損失（P6）與隔離問題（P7）。第 5 節的路由器本來就依卡型分流，用不到這個好處，所以切片的價值要跟第 5 節的路由器比。要不要繼續量 P6、P7，請團隊決定（第 9 節）。
+- **Already measured** (P5): the KV of a whole 4090 is 595,520 tokens; split into 3 slices, the total is 285,456, **52% less**. Every vLLM pod has a fixed overhead of about 4.26 GiB (weights, CUDA graphs, etc.), so with 3 slices it is paid 3 times.
+- **Compute**: HAMi limits only VRAM capacity; it does not partition SMs or isolate bandwidth (v2 Section 7.1). The 3 slices still take turns using the same GPU.
+- **Theoretical benefit**: it makes class-unaware schedulers less affected by the difference between small and large GPUs.
+  - Even distribution: v2 Lemma 5.
+  - The Ray default P2C as well: for a single class, looking only at throughput, the upper bound rises from 19.1 to 20.1–23.8 (`p2c_bound`; capacity per slice = 1/3 of the whole GPU minus a 0–20% loss, speed ratio 3.375–3.941; descriptive).
+- **Conclusion**: slicing is a way to "let the default scheduler use the large GPUs without changing the scheduler", at the cost of 52% less KV, and possibly a throughput loss (P6) and isolation problems (P7). The router of Section 5 already splits traffic by GPU type and does not benefit from this, so the value of slicing has to be compared against the Section 5 router. Whether to continue measuring P6 and P7 is for the team to decide (Section 9).
 
-## 8. 量測要注意的事
+## 8. Measurement caveats
 
-- **Ray Serve 本身的延遲**：小模型的單筆延遲很短（5060 最短 TTFT 21 ms），Ray 多轉一手若要 2 ms 以上就佔一成以上；目前沒有資料（Q4）。
-- **負載產生器**：兩次 sweep 都有偶發的 `ServerDisconnectedError` 與卡住數秒到 10 秒的請求。Ivan 在 `5bdc954` 改成閒置連線 3 秒就關、DNS 結果永久快取，對應「重用了 server 已關閉的連線」的猜測；有沒有解決，要在量 μ 前的第一次量測確認，否則這些請求會被算成不達標。
-- **叢集網路**：跨節點連 pod IP 不通；node-29、node-10 的 kubelet `clusterDNS` 設錯（`research/env_check.md`）。μ 可以在單一節點量；Q2、Q3 與 KubeRay 本身都要等這個修好。
-- **SLO 門檻要在看延遲數字前定**：`docs/slo_proposal.md` 是 11-24、資料出現前寫的，但 sweep 的延遲數字已經在研究紀錄裡出現了。建議照提案原樣採用；要改的話，在研究紀錄寫明理由。
+- **Ray Serve's own latency**: the single-request latency of a small model is very short (the shortest TTFT on the 5060 is 21 ms), so if Ray's extra hop takes 2 ms or more, it accounts for 10% or more; there is no data yet (Q4).
+- **Load generator**: both sweeps had occasional `ServerDisconnectedError` errors and requests stuck for several seconds up to 10 seconds. In `5bdc954` Ivan changed it to close idle connections after 3 seconds and to cache DNS results permanently, addressing the guess that "a connection already closed by the server was reused"; whether this fixed it must be confirmed in the first measurement before measuring μ, otherwise these requests will be counted as not meeting the SLO.
+- **Cluster network**: connecting to pod IPs across nodes does not work; the kubelet `clusterDNS` on node-29 and node-10 is misconfigured (`research/env_check.md`). μ can be measured on a single node; Q2, Q3, and KubeRay itself all have to wait for this to be fixed.
+- **The SLO thresholds must be set before looking at latency numbers**: `docs/slo_proposal.md` was written on 11-24, before the data appeared, but the sweep latency numbers have already appeared in the research log. We recommend adopting the proposal as is; if it is changed, state the reason in the research log.
 
-## 9. 要團隊決定
+## 9. For the team to decide
 
-1. 目標：A（最大請求速率，建議）或 B（最小功耗），或兩個都做。
-2. SLO 門檻（`docs/slo_proposal.md`）。μ 要等這個。
-3. HAMi 切片要不要繼續量 P6、P7。
-4. 要不要做輸出長度預測：命題 R3 的上限要每個 (輸入, 輸出) 的容量（第 4 節）；trace 裡只有兩個區間的輸出有混合，價值可能有限。
-5. 範圍：HackMD 寫「把各類因素建模成線性規劃」，這份文件只把輸入長度放進 LP，其餘放在即時規則（第 4 節）。同意這個分法，或要把 KV 等因素也寫進 LP。
-6. 資料不支持「兩代卡在不同階段有結構性落差」（第 2 節）。若 μ 也一樣，專題的重點會是「依速度加權 + 即時狀態」，而不是依請求長度分流。
-
----
-
-## 附錄 A：從 v2 沿用的結果（證明在 [model_v2_nu.md](model_v2_nu.md)）
-
-下面是 LP 的代數性質：給定任何一組係數都成立，所以換成 μ 也成立。
-
-但 v2 裡「是誰的上界」的結論（引理 1、1b、3、R4）要靠 v2 的 A1a、A1b，在 μ 上**不成立**。例如 v2 修正 W2 的例子裡，round-robin 能撐到 $1.30\times\Lambda^*(\mu)$。
-
-- **三個參考速率的大小順序**（LP 裡的值，不是路由器的上界）：$\Lambda_{\text{RR}}=N_{\text{tot}}/\max_gL_g\le\Lambda_{\text{pool}}=\sum_gN_g/L_g\le\Lambda^*$，$L_g=\sum_ip_i/\mu_{g,i}$（v2 第 3 節）。
-- **兩種卡的門檻結構**（v2 定理 1）：把類別依 $\mu_{4090,i}/\mu_{5060,i}$ 由大到小排，最佳解是前段全給 4090、後段全給 5060，至多一個類別拆開。
-- **合併類別**（v2 推論 1）：在 A-L 下，同一區間用同一組比例時，合併後的 μ ≥ 各輸出 μ 的調和平均。A-L 只是充分條件，所以只能說 ≥。5.4 直接量合併後的 μ，就是為了不用這個近似。
-- **速度比的範圍限制看類別的增益**（`docs/router.md` 引理 R5）：速度比都在 $[r_{\text{lo}},r_{\text{hi}}]$ 時，$\Lambda^*/\Lambda_{\text{pool}}\le r_{\text{hi}}/r_{\text{lo}}$。在 ν 上，8 個類別的比值是 1.168；μ 上要重算。
-- **數值驗證**：`analysis/test_upper_bound.py`。
-
-## 附錄 B：v2 預測的現況
-
-| 預測 | 內容 | 現況 |
-|---|---|---|
-| P1 | KV 轉折點可以事先算出來 | 5060 通過；4090 未通過（9 個判錯的點：5 點是 prefill 算力先飽和，4 點是 metrics 取樣假象） |
-| P2 | 比較優勢隨輸入長度遞增（ν） | 等補量（4090 有 7 類未飽和，`docs/router.md` 第 10 節）；在新版裡是次要的解釋 |
-| P3 | 混合負載符合時間分享（ν） | 未做；Q1 是它在 SLO 上的版本 |
-| C1 | 使用 $\Lambda^*(\mu)$ 前的檢查 | 由 Q1 取代 |
-| P4、P4b | round-robin、P2C 的穩定門檻（ν） | 未做；SLO 下的比較改由 Q3 回答 |
-| P5 | 切片浪費的 KV 可以事先算 | 未通過（+10.05%，門檻 ±10%）；實測值用在第 7 節 |
-| P6、P7、P8 | 切片的吞吐量、隔離、對調度器的影響 | 未做；看第 9 節第 3 點 |
+1. Objective: A (maximum request rate, recommended) or B (minimum power), or both.
+2. SLO thresholds (`docs/slo_proposal.md`). μ has to wait for this.
+3. Whether to continue measuring P6 and P7 for HAMi slicing.
+4. Whether to do output-length prediction: the upper limit in Proposition R3 needs the capacity for each (input, output) (Section 4); in the trace only two intervals have a mix of outputs, so the value may be limited.
+5. Scope: the HackMD says "model the various factors as a linear program"; this document puts only input length into the LP and the rest into real-time rules (Section 4). Agree with this split, or also write KV and other factors into the LP.
+6. The data does not support "the two GPU generations have a structural gap in different phases" (Section 2). If μ is the same, the project's focus will be "speed weighting + real-time state", rather than splitting traffic by request length.
 
 ---
 
-## 10. HackMD 12/06 計畫的對齊與補充（2026-12-07，任何 C 的資料前寫定）
+## Appendix A: Results carried over from v2 (proofs in [model_v2_nu.md](model_v2_nu.md))
 
-HackMD 12/06 的「實作與實驗計畫書」是第一、二階段的正式定義。這節只記錄跟前面幾節不同的地方，與新加的預測。
+Below are algebraic properties of the LP: they hold for any given set of coefficients, so they also hold with μ.
 
-### 10.1 定義的改變（照 HackMD）
+But the conclusions in v2 about "what it is an upper bound of" (Lemmas 1, 1b, 3, R4) depend on v2's A1a and A1b, and **do not hold** for μ. For example, in the example of v2 correction W2, round-robin can sustain up to $1.30\times\Lambda^*(\mu)$.
 
-| 項目 | 前面幾節 | HackMD 12/06（之後照這個） |
+- **Ordering of the three reference rates** (values within the LP, not upper bounds for routers): $\Lambda_{\text{RR}}=N_{\text{tot}}/\max_gL_g\le\Lambda_{\text{pool}}=\sum_gN_g/L_g\le\Lambda^*$, where $L_g=\sum_ip_i/\mu_{g,i}$ (v2 Section 3).
+- **Threshold structure for two GPU types** (v2 Theorem 1): sort the classes by $\mu_{4090,i}/\mu_{5060,i}$ in descending order; the optimal solution gives the leading classes entirely to the 4090 and the trailing ones entirely to the 5060, with at most one class split.
+- **Merging classes** (v2 Corollary 1): under A-L, when the same interval uses the same set of ratios, the merged μ ≥ the harmonic mean of the μ of each output. A-L is only a sufficient condition, so we can only say ≥. 5.4 measures the merged μ directly precisely to avoid this approximation.
+- **The range of speed ratios bounds the gain from class awareness** (`docs/router.md` Lemma R5): when all speed ratios lie in $[r_{\text{lo}},r_{\text{hi}}]$, $\Lambda^*/\Lambda_{\text{pool}}\le r_{\text{hi}}/r_{\text{lo}}$. On ν, the ratio for the 8 classes is 1.168; it must be recomputed on μ.
+- **Numerical verification**: `analysis/test_upper_bound.py`.
+
+## Appendix B: Status of the v2 predictions
+
+| Prediction | Content | Status |
 |---|---|---|
-| SLO | 每筆達標、每類達成率 ≥ α | 每個分桶 TTFT 的 p95 ≤ $T_1$ **且** TPOT 的 p95 ≤ $T_2$；Strict（0.5 s, 50 ms）與 Relaxed（1.5 s, 100 ms），HackMD 註明是舉例 |
-| 類別 | 輸入 128 / 512 / 1024 / 2048 / 3072 | 分桶 B1–B4（代表值 256 / 768 / 1536 / 3072，`estimate.py` D20） |
-| 容量 | $\mu_{g,i}$，1.1 倍等比格點 | $C_{g,i}$，同一個意思；搜尋改成往上找到不合格、再幾何中點補到 5%（D19），兩個 SLO 共用同一批量測 |
-| LP | 每類都要收 | 加上退回選項（三向分流，`upper_bound.solve_admission`）；HackMD 自己對退回有疑問，所以兩種都跑 |
-| 指標 | goodput 速率 | 另加 goodput（req/s）、token goodput（tokens/s）、每分桶 TTFT/TPOT 的 p50/p95/p99（`fleet_report.py --hackmd`） |
+| P1 | The KV transition point can be computed in advance | 5060 passed; 4090 failed (9 misjudged points: 5 points where prefill compute saturated first, 4 points that were metrics-sampling artifacts) |
+| P2 | Comparative advantage increases with input length (ν) | Waiting for supplementary measurements (7 classes on the 4090 not saturated, `docs/router.md` Section 10); a secondary explanation in the new version |
+| P3 | Mixed load follows time sharing (ν) | Not done; Q1 is its version under the SLO |
+| C1 | Check before using $\Lambda^*(\mu)$ | Replaced by Q1 |
+| P4, P4b | Stability thresholds of round-robin and P2C (ν) | Not done; the comparison under the SLO is answered by Q3 instead |
+| P5 | The KV wasted by slicing can be computed in advance | Failed (+10.05%, threshold ±10%); the measured value is used in Section 7 |
+| P6, P7, P8 | Throughput, isolation, and effect on schedulers of slicing | Not done; see Section 9 item 3 |
 
-「合格」的判定另外要求積壓不再變大（D18(b)）：短時間的 p95 在剛超過容量時還會合格，跑久了才會超過，只看 p95 會高估容量。
+---
 
-### 10.2 為什麼 SLO 下比較優勢會跟長度有關（截止時間的餘裕）
+## 10. Alignment with and additions to the HackMD 12/06 plan (2026-12-07, fixed before any C data)
 
-（2026-12-07 寫，同日依獨立審查更正：使用率的定義、極限與單調性。更正都在任何 $C$ 的資料前。）
+The HackMD 12/06 "implementation and experiment plan" is the official definition of Phases 1 and 2. This section records only what differs from the preceding sections, and the newly added predictions.
 
-**觀察（描述性，事後分析，只有一次）**：用 HackMD 的 Strict SLO（D18）重算 12/03 的多卡結果（2 × 5060 + 1 × 4090，LP 是用 ν 解的），
-goodput 速率 LP = 30、weighted = 18、P2C = 18、RR = 12 req/s；Relaxed 下 LP、weighted、P2C 都是 36（RR 12）。
-weighted 在 24 req/s 不合格只因為 3072 分桶的 **TTFT p95**（0.547 s > 0.5 s；2048 是 0.44 s，合格），30 時 2048 也不合格。
-ν 上 4090/5060 的比值幾乎不隨長度變（3.4–4.1，`P2` 不通過）。
-**兩個混在一起的原因**：ν 解的 LP 把 128、512、2048、3072 全部送 4090，5060 只收 70% 的 1024，所以 LP 同時做了兩件事：
-長請求不進慢卡（下面的模型），以及每張 5060 只服務單一類別（沒有混合，見 Q1）。這次的資料分不開這兩者。
-**SLO 門檻是看過這份資料之後才拿來重算的，所以這只是假說的來源，不是證據。**
+### 10.1 Changes in definitions (following the HackMD)
 
-**模型**：一張 $g$ 卡只收類別 $i$ 的 Poisson 請求，到達率 $\lambda$。兩個量分開：
-- $s_{g,i}$：沒有排隊時的 TTFT（c = 1 量到的），決定**延遲**的尺度；
-- $\nu_{g,i}$：飽和吞吐量，決定**容量**的尺度；使用率 $\rho=\lambda/\nu_{g,i}$。在 continuous batching 下 $\nu\neq1/s$（實測 $\nu s$ 在 0.42–1.13 之間）。
+| Item | Preceding sections | HackMD 12/06 (followed from now on) |
+|---|---|---|
+| SLO | Each request meets the SLO, per-class attainment rate ≥ α | Per bucket, TTFT p95 ≤ $T_1$ **and** TPOT p95 ≤ $T_2$; Strict (0.5 s, 50 ms) and Relaxed (1.5 s, 100 ms), which the HackMD notes are examples |
+| Classes | Input 128 / 512 / 1024 / 2048 / 3072 | Buckets B1–B4 (representative values 256 / 768 / 1536 / 3072, `estimate.py` D20) |
+| Capacity | $\mu_{g,i}$, geometric grid with ratio 1.1 | $C_{g,i}$, same meaning; the search changes to going up until it fails, then refining with geometric midpoints to 5% (D19); the two SLOs share the same set of measurements |
+| LP | Every class must be served | Adds a rejection option (three-way split, `upper_bound.solve_admission`); the HackMD itself has doubts about rejection, so both are run |
+| Metrics | goodput rate | Adds goodput (req/s), token goodput (tokens/s), and per-bucket TTFT/TPOT p50/p95/p99 (`fleet_report.py --hackmd`) |
 
-假設（A-Q）：TTFT 除以 $s_{g,i}$ 之後的分佈只跟 $\rho$ 有關。令 $q(\rho)=\mathrm{p95}(\text{TTFT}/s_{g,i})-1$，$h=q^{-1}$（$h(y)=\sup\{\rho:q(\rho)\le y\}$）。TTFT 的 p95 ≤ $D$ 就是 $q(\rho)\le D/s-1$，所以
+Judging a rate as "passes" additionally requires that the backlog stop growing (D18(b)): just above capacity, the p95 of a short run still passes and only exceeds the threshold after running longer, so looking only at p95 would overestimate capacity.
+
+### 10.2 Why comparative advantage depends on length under the SLO (deadline slack)
+
+(Written 2026-12-07, corrected the same day after an independent review: the definition of utilization, the limits, and monotonicity. All corrections were made before any $C$ data.)
+
+**Observation (descriptive, post hoc analysis, only one run)**: recomputing the 12/03 multi-GPU results (2 × 5060 + 1 × 4090, with the LP solved using ν) under the HackMD's Strict SLO (D18),
+the goodput rates are LP = 30, weighted = 18, P2C = 18, RR = 12 req/s; under Relaxed, LP, weighted, and P2C are all 36 (RR 12).
+weighted fails at 24 req/s only because of the **TTFT p95** of the 3072 bucket (0.547 s > 0.5 s; 2048 is 0.44 s, which passes); at 30, 2048 also fails.
+On ν, the 4090/5060 ratio barely changes with length (3.4–4.1, `P2` fails).
+**Two confounded causes**: the LP solved with ν sends all of 128, 512, 2048, 3072 to the 4090, and the 5060 receives only 70% of 1024, so the LP did two things at once:
+keeping long requests off the slow GPU (the model below), and having each 5060 serve only a single class (no mixing, see Q1). This data cannot separate the two.
+**The SLO thresholds were used for the recomputation only after this data had been seen, so this is only the source of the hypothesis, not evidence.**
+
+**Model**: one GPU of type $g$ receives only Poisson requests of class $i$, with arrival rate $\lambda$. Two quantities are kept separate:
+- $s_{g,i}$: the TTFT without queueing (measured at c = 1), which sets the scale of **latency**;
+- $\nu_{g,i}$: the saturated throughput, which sets the scale of **capacity**; utilization $\rho=\lambda/\nu_{g,i}$. Under continuous batching $\nu\neq1/s$ (the measured $\nu s$ lies in 0.42–1.13).
+
+Assumption (A-Q): the distribution of TTFT divided by $s_{g,i}$ depends only on $\rho$. Let $q(\rho)=\mathrm{p95}(\text{TTFT}/s_{g,i})-1$ and $h=q^{-1}$ ($h(y)=\sup\{\rho:q(\rho)\le y\}$). TTFT p95 ≤ $D$ is exactly $q(\rho)\le D/s-1$, so
 
 $$
 C_{g,i}=\nu_{g,i}\;h\!\left(D/s_{g,i}-1\right),\qquad
@@ -308,36 +308,36 @@ r_i=\frac{C_{4090,i}}{C_{5060,i}}=\frac{\nu_{4090,i}}{\nu_{5060,i}}\cdot A_i,\qq
 A_i=\frac{h(D/s_{4090,i}-1)}{h(D/s_{5060,i}-1)}\ \ge 1 .
 $$
 
-- $A_i\ge1$：$h$ 遞增，$s_{5060,i}>s_{4090,i}$。
-- 短請求（$s\ll D$）：兩邊的 $h$ 都接近使用率上限，$A_i\to1$，比值回到 ν 的比值。
-- 慢卡的 $s_{5060,i}$ 接近 $D$：Poisson 到達時排隊的機率是 $\rho$，$\rho<5\%$ 時 p95 不受排隊影響，所以 $h(0)\approx\rho_0\approx0.05$（服務時間固定時），
-  $C_{5060,i}\to\nu\rho_0$（**不是 0**），$A_i$ 有上界（約 $1/\rho_0\approx20$；M/D/1、速度比 3.8 時約 12）。$C=0$ 只在 $s_{5060,i}\,(1+q(0))>D$ 時。
-- **單調性**：$A$ 隨 $s$ 遞增**不是一般成立**——精確的 M/D/1、$D=0.5$、速度比 1.2 時 $A$ 在 $s/D$ = 0.7→0.99 之間從 1.69 降到 1.24（審查的反例）。
-  充分條件：$h$ 的彈性 $y\,h'(y)/h(y)$ 不隨 $y$ 增加（M/M/1 型的 $q(\rho)=c\rho/(1-\rho)$ 符合，`analysis/test_upper_bound.py` 第 9 項）；
-  M/D/1、速度比 3.8（我們的卡）時在 $s/D\in[0.7,0.99]$ 上是遞增的。
-- 5060 c=1 的 TTFT：3072 是 272 ms，已經是 Strict 門檻 500 ms 的 54%；256 約 30 ms。M/D/1、速度比 3.8 的模型預測 Strict 下 $r_{B4}/r_{B1}\approx4.1$，Relaxed 下 ≈ 1.25。
+- $A_i\ge1$: $h$ is increasing, and $s_{5060,i}>s_{4090,i}$.
+- Short requests ($s\ll D$): $h$ on both sides is close to the utilization limit, $A_i\to1$, and the ratio returns to the ν ratio.
+- The slow GPU's $s_{5060,i}$ approaches $D$: with Poisson arrivals the probability of queueing is $\rho$, and when $\rho<5\%$ the p95 is unaffected by queueing, so $h(0)\approx\rho_0\approx0.05$ (with a fixed service time),
+  $C_{5060,i}\to\nu\rho_0$ (**not 0**), and $A_i$ is bounded above (about $1/\rho_0\approx20$; about 12 for M/D/1 with speed ratio 3.8). $C=0$ only when $s_{5060,i}\,(1+q(0))>D$.
+- **Monotonicity**: $A$ increasing with $s$ **does not hold in general** — for the exact M/D/1 with $D=0.5$ and speed ratio 1.2, $A$ falls from 1.69 to 1.24 as $s/D$ goes 0.7→0.99 (the review's counterexample).
+  Sufficient condition: the elasticity of $h$, $y\,h'(y)/h(y)$, does not increase with $y$ (the M/M/1-type $q(\rho)=c\rho/(1-\rho)$ satisfies it, item 9 in `analysis/test_upper_bound.py`);
+  for M/D/1 with speed ratio 3.8 (our GPUs), it is increasing on $s/D\in[0.7,0.99]$.
+- 5060 TTFT at c=1: 272 ms for 3072, already 54% of the Strict threshold of 500 ms; about 30 ms for 256. The M/D/1 model with speed ratio 3.8 predicts $r_{B4}/r_{B1}\approx4.1$ under Strict and ≈ 1.25 under Relaxed.
 
-**限制**：只看 TTFT；continuous batching 的排隊不是 M/G/1；長 prefill 也會拖慢別人的 TPOT（Q1），TPOT 也可能造成跟長度有關的差異，
-所以下面的預測另外檢查「是哪個門檻先被打破」。
+**Limitations**: only TTFT is considered; queueing under continuous batching is not M/G/1; a long prefill also slows down other requests' TPOT (Q1), and TPOT may also cause length-dependent differences,
+so the predictions below additionally check "which threshold is broken first".
 
-**跟已知結果的關係**：Mélange（arXiv 2404.14527，摘要）實測發現「請求大小、速率、SLO 會改變哪種 GPU 最划算」。
-這裡的補充是：(1) 把這個現象歸因到「慢卡的無負載延遲逼近截止時間」並給出形式；(2) 固定機群下最大化 goodput，而不是選卡、算成本；(3) 線上的路由器（第二階段）。
+**Relation to known results**: Mélange (arXiv 2404.14527, abstract) found empirically that "request size, rate, and SLO change which GPU is the most cost-effective".
+What this adds: (1) attributing this phenomenon to "the slow GPU's unloaded latency approaching the deadline" and giving it a form; (2) maximizing goodput for a fixed fleet, rather than choosing GPUs and computing cost; (3) an online router (Phase 2).
 
-### 10.3 預測（在任何 $C$ 的資料前寫定，之後不改判準；2026-12-07 審查後加嚴，仍在資料前）
+### 10.3 Predictions (fixed before any $C$ data, criteria not to be changed afterwards; tightened after the 2026-12-07 review, still before the data)
 
-- **S1（Strict 下比較優勢隨長度遞增）**：Strict 的 $r_i=C_{4090,i}/C_{5060,i}$ 在 B1→B4 上遞增（後一格可以比前一格低 5% 以內），**而且** $r_{B4}/r_{B1}\ge2.0$。
-  - 非平凡：ν 上的比值 3.4–4.1、最長/最短 0.96，「比值跟長度無關」的預測 ≈ 1，會失敗；模型預測約 4.1。
-  - $C_{5060,i}=0$（D19：到 floor 都不合格）時 $r_i=\infty$，算遞增；兩種卡都是 0 時那一桶不能判定，S1 判為不能判定。
-- **S1b（機制）**：5060 的 B3、B4，在 Strict 下第一個不合格的速率，不合格的原因是 TTFT 的 p95（不是 TPOT）。不是時，10.2 的模型不是主因。
-- **S2（門檻越嚴、差異越大）**：$(r_{B4}/r_{B1})_{\text{Strict}}\ge1.5\times(r_{B4}/r_{B1})_{\text{Relaxed}}$（模型預測約 3.3 倍）。
-- **S3（規劃的後果，第一階段的主實驗）**：
-  - 配置：4090 / 5060 = 1/12、3/12、3/6、1/4，每個配置都做。plan 用 Strict 的 $C$ 解（`fleet_plan.py --capacity ... --slo strict --nu ...`）。
-  - 比較：`lp`（同卡型內隨機）對 `weighted`（依 **ν** 的速度加權，plan 的 `type_weight_source = nu`），同樣的速率、同樣的請求序列。
-  - 速率格點：LP 的 $\Lambda_{\max}$ 的 $0.3\times1.1^k$，$k=0,\dots,15$（0.30–1.25），每點 3 個種子，每次 180 秒。
-  - 一個速率合格 = 3 個種子都依 D18 合格（每個分桶）；goodput = D2（第一個不合格的前一格；缺檔算不合格）。weighted 在最低速率就不合格時，它的 goodput 記成最低速率（保守）。
-  - **通過**：4 個配置都是 goodput(lp) ≥ 1.2 × goodput(weighted)。格點是 1.1 倍，所以實際上要差兩格以上。
-  - 非平凡：Relaxed 下 12/03 的兩者打平（36 = 36）。
-  - 成本：16 個速率 × 2 個策略 × 3 個種子 × 約 195 秒 ≈ 每個配置 5.2 小時，4 個配置約 21 小時。其他策略（rr、p2c、lp_admit、hetero）在較粗的格點上做，描述性。
-- **Q5（描述性）**：含退回的三種目標（請求數、token 數、每類同比例），負載 ≥ $\Lambda_{\max}$ 時比 goodput（req/s）與 token goodput。
-  退回的請求在 D18 裡算不合格，所以它們不用 S3 的判準。
-- Q1（線性相加）、Q2（LP 預測的準確度）照第 6 節，SLO 換成 10.1 的定義。
+- **S1 (comparative advantage increases with length under Strict)**: under Strict, $r_i=C_{4090,i}/C_{5060,i}$ increases over B1→B4 (each bucket may be up to 5% lower than the previous one), **and** $r_{B4}/r_{B1}\ge2.0$.
+  - Non-trivial: on ν the ratios are 3.4–4.1 with longest/shortest 0.96, so the prediction of "ratio independent of length" (≈ 1) would fail; the model predicts about 4.1.
+  - When $C_{5060,i}=0$ (D19: fails all the way down to the floor), $r_i=\infty$, which counts as increasing; when both GPU types are 0, that bucket cannot be judged, and S1 is judged as undeterminable.
+- **S1b (mechanism)**: for B3 and B4 on the 5060, at the first failing rate under Strict, the reason for failing is the TTFT p95 (not TPOT). If not, the model of 10.2 is not the main cause.
+- **S2 (the stricter the threshold, the larger the difference)**: $(r_{B4}/r_{B1})_{\text{Strict}}\ge1.5\times(r_{B4}/r_{B1})_{\text{Relaxed}}$ (the model predicts about 3.3 times).
+- **S3 (consequence for planning, the main experiment of Phase 1)**:
+  - Configurations: 4090 / 5060 = 1/12, 3/12, 3/6, 1/4, every configuration is run. The plan is solved with the Strict $C$ (`fleet_plan.py --capacity ... --slo strict --nu ...`).
+  - Comparison: `lp` (random within a GPU type) vs. `weighted` (speed weighting by **ν**, the plan's `type_weight_source = nu`), at the same rates with the same request sequences.
+  - Rate grid: $0.3\times1.1^k$ of the LP's $\Lambda_{\max}$, $k=0,\dots,15$ (0.30–1.25), 3 seeds per point, 180 seconds per run.
+  - A rate passes = all 3 seeds pass according to D18 (in every bucket); goodput = D2 (the grid point just before the first failing one; a missing file counts as failing). If weighted already fails at the lowest rate, its goodput is recorded as the lowest rate (conservative).
+  - **Pass**: goodput(lp) ≥ 1.2 × goodput(weighted) in all 4 configurations. The grid step is 1.1x, so in practice they must differ by two or more grid points.
+  - Non-trivial: under Relaxed, the two tied in the 12/03 results (36 = 36).
+  - Cost: 16 rates × 2 policies × 3 seeds × about 195 seconds ≈ 5.2 hours per configuration, about 21 hours for 4 configurations. The other policies (rr, p2c, lp_admit, hetero) are run on a coarser grid, as descriptive results.
+- **Q5 (descriptive)**: for the three objectives with rejection (request count, token count, same fraction per class), compare goodput (req/s) and token goodput at load ≥ $\Lambda_{\max}$.
+  Rejected requests count as failing in D18, so these do not use the S3 criterion.
+- Q1 (linear additivity) and Q2 (accuracy of the LP prediction) follow Section 6, with the SLO replaced by the definition in 10.1.
