@@ -52,7 +52,7 @@ POINT_FIELDS = [
 ]
 # 讀 /metrics 時要的指標。Prometheus 的 counter 會加上 _total。
 METRICS = ("vllm:kv_cache_usage_perc", "vllm:num_requests_running", "vllm:num_requests_waiting",
-           "vllm:num_preemptions_total", "vllm:prefix_cache_hits_total")
+           "vllm:num_preemptions_total", "vllm:prefix_cache_hits_total", "vllm:prefix_cache_queries_total")
 
 
 # 連線設定（2026-11-25 查到的兩個問題，見 docs/research_log.md）：
@@ -125,8 +125,10 @@ async def sample_metrics(session, url: str, interval: float, stop: asyncio.Event
         return samples
 
 
-async def one_request(session, url, model, in_len, out_len, vocab_hi, timeout):
-    prompt = [random.randint(1000, vocab_hi) for _ in range(in_len)]
+async def one_request(session, url, model, in_len, out_len, vocab_hi, timeout, prompt=None, out_ids=None):
+    """prompt = token id 的 list；None = 亂數 in_len 個（fleet.py 的多輪對話要自己給，前綴才接得上）。
+    out_ids = list 時，把生成的 token id 依序加進去（多輪對話的下一輪要帶真的回答，vLLM 的前綴快取才會命中）。"""
+    prompt = prompt or [random.randint(1000, vocab_hi) for _ in range(in_len)]
     body = {
         "model": model,
         "prompt": prompt,
@@ -160,6 +162,8 @@ async def one_request(session, url, model, in_len, out_len, vocab_hi, timeout):
                     usage_tokens = chunk["usage"].get("completion_tokens")
                 for choice in chunk.get("choices") or []:
                     ids = choice.get("token_ids")
+                    if out_ids is not None and ids:
+                        out_ids.extend(ids)
                     k = len(ids) if ids is not None else 1  # 沒有 token_ids 的舊版 server：一個 chunk 算一個 token
                     if k:
                         last = time.perf_counter()

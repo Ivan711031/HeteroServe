@@ -37,6 +37,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import estimate as E  # noqa: E402
+sys.path.insert(0, str(Path(__file__).parents[1] / "serving"))
+from policy import bucket_of  # noqa: E402
 
 
 def pct(xs, q):
@@ -74,17 +76,20 @@ def main(argv=None):
         if not rs:
             continue
         ok = [r for r in rs if r["ok"] == "1"]
+        meta = json.loads(f.with_name(f.stem + "_meta.json").read_text())
+        # 分桶（HackMD B1–B4）：Poisson 負載的 in_len 就是格點；多輪對話（--sessions）的對到所屬分桶
+        grid = sorted({int(i) for g in meta["plan"]["x"] for i in meta["plan"]["x"][g]})
+        bk = lambda n: bucket_of(int(n), grid, meta["plan"].get("bucket_upper"))  # noqa: E731
         by_in = defaultdict(list)
         for r in rs:
-            by_in[int(r["in_len"])].append(good(r))
+            by_in[bk(r["in_len"])].append(good(r))
         att = {i: sum(v) / len(v) for i, v in sorted(by_in.items())}
-        meta = json.loads(f.with_name(f.stem + "_meta.json").read_text())
         dur = float(meta["duration"])
         extra = {}
         if hm:  # HackMD：每個分桶照 D18 判定
             typed = E.load_rows(f)
             for i in sorted(by_in):
-                s = E.slo_p95([r for r in typed if r["in_len"] == i], hm[0], hm[1], meta["t0_epoch"], dur,
+                s = E.slo_p95([r for r in typed if bk(r["in_len"]) == i], hm[0], hm[1], meta["t0_epoch"], dur,
                               float(m[1]))
                 extra[f"p95ttft_{i}"], extra[f"p95tpot_{i}"] = s["p95_ttft"], s["p95_tpot"]
                 extra[f"stable_{i}"], extra[f"pass_{i}"] = int(s["stable"]), int(s["passed"])
@@ -92,9 +97,30 @@ def main(argv=None):
         extra["n_unsent"] = int(meta.get("n_unsent") or 0)
         if extra["n_unsent"] and hm:
             extra["slo_pass"] = 0
+        # 2.3（docs/research_log.md 2026-12-10 的 P23-1/2）：前綴在慢卡、主卡型是快卡的那些輪次
+        b_turns = [r for r in rs if "sticky" in r.get("route", "") or "migrate" in r.get("route", "")]
+        if b_turns:  # 比例用全部（含失敗的），TTFT 只用成功的
+            extra["n_B"] = len(b_turns)
+            extra["sticky_share"] = round(sum("sticky" in r["route"] for r in b_turns) / len(b_turns), 4)
+            extra["ttft_p50_B"] = pct([float(r["ttft_s"]) for r in b_turns if r["ok"] == "1"], 0.5)
+        mf = f.with_name(f.stem + "_metrics.csv")  # P23-3：vLLM 前綴快取命中率 = Σ 各台 hits 增量 / Σ queries 增量
+        if mf.exists():
+            t0 = float(meta.get("t0_epoch", 0))  # 多輪對話暖身段（t0 之前）不算
+            ms = [x for x in csv.DictReader(open(mf)) if float(x["t"]) >= t0]
+            if ms and ms[0].get("vllm:prefix_cache_queries_total") is not None:
+                d = defaultdict(lambda: [None, None])
+                for x in ms:
+                    if x["vllm:prefix_cache_queries_total"]:
+                        e = d[x["backend"]]
+                        v = (float(x["vllm:prefix_cache_hits_total"] or 0), float(x["vllm:prefix_cache_queries_total"]))
+                        e[0], e[1] = e[0] or v, v
+                q = sum(e[1][1] - e[0][1] for e in d.values())
+                if q > 0:
+                    extra["prefix_hit"] = round(sum(e[1][0] - e[0][0] for e in d.values()) / q, 4)
         goods = [r for r in rs if good(r)]
         rows.append(dict(
             policy=m[2], seed=int(m[3]) if m[3] else 0, rate=float(m[1]), n=len(rs), ok=len(ok),
+            rate_real=round(len(rs) / dur, 3),  # 實際送出的速率（多輪對話是閉迴路，會低於名目的 rate）
             att_all=len(goods) / len(rs), att_min=min(att.values()),
             **{f"att_{i}": v for i, v in att.items()},
             goodput_rps=len(goods) / dur,
@@ -103,6 +129,7 @@ def main(argv=None):
             **extra,
             ttft_p50=pct([float(r["ttft_s"]) for r in ok], 0.5), ttft_p99=pct([float(r["ttft_s"]) for r in ok], 0.99),
             tpot_p50=pct([float(r["tpot_s"]) for r in ok], 0.5), tpot_p99=pct([float(r["tpot_s"]) for r in ok], 0.99),
+            ttft_p95=pct([float(r["ttft_s"]) for r in ok], 0.95), tpot_p95=pct([float(r["tpot_s"]) for r in ok], 0.95),
             frac_4090=sum(r["gpu_type"] == "rtx4090" for r in rs) / len(rs),
             lag_p99=pct([float(r["lag_s"]) for r in rs if r["lag_s"]], 0.99),
         ))

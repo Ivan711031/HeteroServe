@@ -32,9 +32,11 @@ scripts/check_no_cluster_info.sh  commit 前檢查結果檔裡有沒有 IP、節
 profiling/sweep.py            第 2 步：TTFT / TPOT 掃描（closed-loop），輸出 CSV
 profiling/loadgen.py          開迴路負載產生器：Azure trace 重播 / Poisson（量 SLO 容量、比較路由器）
 profiling/capacity.py         HackMD 1.1：每種卡、每個長度分桶在 SLO 下的最大到達率 C（scripts/profile_incluster.sh MODE=capacity）
-profiling/fleet.py            多卡分流比較（負載產生器兼路由器）：rr、weighted、p2c、lp、lp_admit、hetero
+profiling/fleet.py            多卡分流比較（負載產生器兼路由器）：rr、weighted、p2c、prefix、lp、lp_admit、hetero；--sessions 多輪對話
+profiling/sharegpt_sessions.json  ShareGPT 多輪對話的長度序列（HackMD 2.3 的負載，analysis/sharegpt_sessions.py 產生）
 profiling/test_*.py           上面兩支的自我檢查（假 vLLM server，不需要 GPU）
 scripts/fetch_azure_trace.sh  下載 Azure LLM inference trace 2023 並檢查 sha256
+scripts/fetch_sharegpt.sh     下載 ShareGPT V3 並檢查 sha256（只有重產 sharegpt_sessions.json 時要）
 analysis/kv_capacity.py       選模型用：估算各候選模型在 5060 / 4090 上剩多少 KV（估算，不是量測）
 analysis/upper_bound.py       三個參考速率 Λ_RR ≤ Λ_pool ≤ Λ_thr、分配 LP、類別合併（docs/model.md 第 5 節；推導在 docs/model_v2_nu.md）
 analysis/estimate.py          由量測估計 ν̂、μ̂、C（D18–D20）、最大穩定速率，以及 P1–P8 的判定（資料出現前寫定）
@@ -48,7 +50,7 @@ docs/model_v2_nu.md           v2（已取代）：以飽和吞吐量 ν 為主�
 docs/slo_proposal.md          SLO 門檻提案（T_TTFT、T_TPOT、α），待團隊決定
 docs/router.md                異質感知路由器（SB）與過時狀態：模型、定理、預測
 analysis/routesim.py          路由的離散事件模擬器（docs/router.md 的模型；test_routesim.py 檢查）
-serving/policy.py             第二階段的路由策略（HackMD 2.1 / 2.2 / 2.4）：fleet.py 與 hetero_router.py 共用
+serving/policy.py             第二階段的路由策略（HackMD 2.1–2.4）：fleet.py 與 hetero_router.py 共用
 serving/hetero_router.py      Ray Serve 2.60 自訂 RequestRouter：SB 路由器，給 profiles 時改用 policy.py
 serving/fake_vllm.py          本機 vLLM 模擬器（continuous batching、KV、搶佔）：送上叢集前檢查工具，結果不是數據；twin 用同一個 Engine
 scripts/emu_fleet.sh          在模擬器上跑 fleet.py（2 × 5060 + 1 × 4090），結果放 results/emulator/
@@ -217,7 +219,8 @@ python scripts/validate_manifests.py       # 不連叢集先檢查 YAML
 uv pip install --python .venv/bin/python "ray[serve]==2.60.0"
 python analysis/test_routesim.py        # 模擬器：各路由器的穩定門檻跟理論一致（約 6 秒）
 python serving/test_hetero_router.py    # 本機 Ray Serve + 假 replica：SB 路由器的端對端檢查（約 25 秒）
-python serving/test_policy.py           # 第二階段的策略：溢流、token 級 P2C、閘門、快照合併、分桶（< 1 秒）
+python serving/test_policy.py           # 第二階段的策略：溢流、token 級 P2C、2.3 A/B、閘門、preemption 回饋、快照合併、分桶（< 1 秒）
+python analysis/test_fleet_report.py    # 報表：多輪對話的分桶、2.3 的 sticky 比例、前綴快取命中率（< 1 秒）
 python serving/test_fake_vllm.py        # vLLM 模擬器：新舊排程逐步一樣、延遲跟參數一致、搶佔後 token 不重複（約 2 秒）
 python analysis/twin.py selfcheck       # twin：每筆 TTFT/TPOT = θ·ΔG + o、c=1 跟手算一樣（約 1 秒）
 python analysis/twin.py calibrate && python analysis/twin.py heldout && python analysis/twin.py replay \

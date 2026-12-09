@@ -17,10 +17,10 @@ default power-of-two-choices — do not know which GPU is which or how long a re
  ┌──────────────────────────────┐   C[g][bucket]   ┌──────────────┐   x[g][bucket]   ┌────────────────────────────┐
  │ profiling/capacity.py        │ ───────────────▶ │ LP planner   │ ───────────────▶ │ serving/policy.py          │
  │ open-loop Poisson per bucket │                  │ (HiGHS)      │                  │ 1. pick GPU type (LP)      │
- │ search for max rate meeting  │                  │ - no-reject  │                  │ 2. spill across pools with │
- │ p95 SLO + stable backlog     │                  │ - admission  │                  │    hysteresis + deadline   │
- └──────────────────────────────┘                  └──────────────┘                  │ 3. token-aware P2C in pool │
-                                                                                      │ 4. token-budget gate       │
+ │ search for max rate meeting  │                  │ - no-reject  │                  │ 2. 5060 stay vs migrate,   │
+ │ p95 SLO + stable backlog     │                  │ - admission  │                  │    spill / KV backfill     │
+ └──────────────────────────────┘                  └──────────────┘                  │ 3. prefix+token P2C in pool│
+                                                                                      │ 4. token gate (/metrics)   │
                                                                                       └─────────┬──────────┬───────┘
                                                                      load generator as router   │          │ Ray Serve RequestRouter
                                                                      (profiling/fleet.py)       ▼          ▼ (serving/hetero_router.py)

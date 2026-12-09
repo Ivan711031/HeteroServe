@@ -577,3 +577,46 @@ Ray 2.60 的實驗性 `CapacityQueue` 是集中式、計數的版本，hostNetwo
 **流程上的教訓**：
 - T3 的判準寫在「判定」層級，大多數格子離門檻很遠，誰都判得對。下次用連續誤差，或只算門檻附近的格子。
 - 「排除規則」第一版沒先對開發資料看選到哪些點，就寫進文件。這次在擬合前發現並修正，沒有影響結果；以後先看再寫定。
+
+## 2026-12-10 逐條對照 HackMD 12/06，補齊沒做的部分；2.3 的預測（量之前寫定）
+
+HackMD 最後修改 2026-12-06 22:36（+08），內容跟 12-07 對齊時相同。這次逐條對照**程式**（不是對照 `docs/status.md`），找到 6 個缺口：
+2.3 情境 A、B 都沒做；2.4 沒有輪詢 /metrics、preemption 增加時沒有調降；2.1 的反向填補沒看即時 KV，而且多了 HackMD 沒有的遲滯；
+2.1 沒有 `ray.nodes()` 的卡型；1.3 主實驗的指令是自己的 S3（`lp` 對 `weighted`、0.3 × 1.1^k 負載），不是 HackMD 的 4 組對照、5 個負載；
+1.3 少了 Ray 內建 `PrefixCacheAffinityRouter` 的對照組。全部補上（`docs/status.md` 的表），S3 改列為額外。
+
+**資料（Phase 3）**：ShareGPT V3（HackMD 列的 `anon8231489123/ShareGPT_Vicuna_unfiltered`），sha256 跟 Hugging Face 的 LFS oid 一致（`35f0e213…`）。
+94145 筆中，在 4096 token 內至少 2 輪的 39610 筆；抽 3000 筆（seed 0）：平均 4.58 輪、prompt p50 / p90 = 673 / 1812 token、回答平均 294 token。
+token 數用字元數 / 4（HackMD 2.1 的估法），英文約 ±20%；只影響長度分布，不影響前綴關係。
+多輪負載的下一輪帶 vLLM 真的生成的 token，所以 vLLM 的快取命中「上一輪的 prompt + 回答」；路由器照 HackMD 只在 `on_routed` 記 prompt，
+所以 $L_{\text{cached}}$ 是下界（少了上一輪的回答），2.3 B 的估計偏向遷移。
+
+**本機檢查（假 vLLM，不是數據）**：`serving/test_policy.py`（2.1 反向填補的 KV 檢查、2.3 A/B、LRU、preemption 回饋）、
+`serving/test_hetero_router.py`（Ray Serve 端對端）、`fleet.py` 的 7 種策略 × 單輪 / 多輪都跑完、沒有請求遺失；
+`fleet_report.py` 改成照分桶統計後，重算 12/03 的結果，共同欄位跟 commit 的 `summary.csv` 完全一樣。
+
+**2.3 的預測（Phase 1，叢集結果出來前寫定）**：
+- 無排隊時，留守的條件化簡成 $L_{\text{cached}}/L_{\text{in}} > 1 - \text{prefill}_{5060}/\text{prefill}_{4090} \approx 0.737$（預設的 prefill 速度）。
+  `profiling/sharegpt_sessions.json` 裡，長度跨分桶的輪次占 40.2%，其中只有 20.3% 的上一輪 prompt 占這輪的比例超過 0.737（全部輪次是 35.0%）。
+- **P23-1（情境 B 的機制）**：`hetero` 在多輪負載、50% $\Lambda_{\max}$ 時，`route` 含 sticky 的筆數 / 含 sticky 或 migrate 的筆數落在 [0.15, 0.40]；
+  120% 時比 50% 高（4090 排隊讓 $\text{Cost}_{\text{migrate}}$ 變大）。不在區間、或 120% 沒有比較高 → 成本模型（或 $T_{\text{queue}}$ 的估法）不成立。
+- **P23-2（情境 B 的效果）**：`route` 含 sticky 或 migrate 的那些輪次，100% 與 120% 負載下，`hetero` 的 TTFT 中位數不高於 `hetero_nosticky` 的 1.1 倍。
+  高於 → 留守在實機上比預估差（例如 5060 的快取已被淘汰）。50% 時不判定（預期差不多）。
+- **P23-3（情境 A）**：每個負載下，vLLM 的前綴快取命中率（各台 `prefix_cache_hits_total` 增量 / `prefix_cache_queries_total` 增量）：
+  `hetero` > `hetero_noprefix`、`prefix` > `p2c`。不成立 → 路由器端的 LRU 跟 vLLM 實際的快取對不上。
+- 都是單一種子、描述性的判定；P23-2 不顯著時照實寫「分不出來」。
+
+### 2026-12-10 獨立審查（Phase 2）與修正
+
+審查（只給程式與 HackMD 原文，不給結論）找到 4 個 WRONG、5 個 GAP。全部處理：
+- WRONG：Ray 2.60 **預設**開 strict max_ongoing（Ray Client 裡才關），replica 接受時會呼叫 `on_request_routed`，被拒絕的嘗試也會呼叫一次
+  `on_request_completed`；原本的 docstring 寫反了，前綴在選定時就記，被拒絕的嘗試留下假的快取。改成 strict 時只認接受的那台、
+  前綴在 `on_request_routed` 才記（HackMD 2.3 的原文），`test_hetero_router.py` 端對端通過（本機就是 strict 模式）。
+- WRONG：遷移到 4090 後，後續輪次還拿舊的 5060 前綴比、而且遷移成本假設 4090 全部重算，會被拉回 5060。改成 g 池已有一樣長的快取就不做 B，
+  遷移成本用目標卡自己的快取（4090 沒有快取時就是 HackMD 的式子）。這也讓 P23-1/2 的 B 類輪次只算真的「前綴在慢卡」的輪次。
+- WRONG：新節點的 replica 查不到卡型時 `primary()` 會 TypeError。改成重查 `ray.nodes()`（最多每 10 秒），還是不知道的不參與路由。
+- GAP：閘門沒看 `kv_cache_usage_perc`（HackMD 2.4 第 3 點）→ 加上（≥ 75% 或剩餘 KV 放不下就不收，空的卡照收）。
+- GAP：多輪負載是閉迴路，實際速率低於名目、而且跟策略快慢有關 → 先暖身 60 秒、報表加 `rate_real`；LOADS 對多輪對話是名目值（P23 的判定用名目負載，報表附實際速率）。
+- GAP：同速率的各策略共用種子、prompt 一樣，前一次 run 的快取可能被下一次命中 → prompt 內容依輸出檔名加鹽（到達與思考時間仍相同）。
+- 照實記錄、沒有改的：預算預設 = KV 的 75%（HackMD 要甜蜜點，等 1.1）；Ray 版拿不到 /metrics（`LLMServer.record_routing_stats` 不回報）；
+  `hetero_stats` 的 migrate 等計數含閘門重試（看每筆的 `route` 欄）。

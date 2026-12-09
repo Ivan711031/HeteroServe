@@ -12,6 +12,8 @@
   - order = 依比較優勢 r_i = C_4090,i / C_5060,i 由大到小排的分桶。兩種卡時最佳解是在這個順序上切一刀
     （docs/model.md 附錄 A）；r 隨長度單調遞增時才等於 HackMD 說的「單一長度門檻」，plan 裡的 monotone 欄位記錄是否如此。
   - 含退回的 LP（Threshold + Admission）跟速率有關，profiling/fleet.py 在跑的時候依 cap、n、p 現解。
+  - --sessions（多輪對話，HackMD 2.3）：λ_i 改用 ShareGPT 每一輪 prompt 長度的分桶比例（HackMD 1.2「直接在現有資料集
+    上統計」），每個分桶一個類別、輸出 = 該分桶的平均回答長度；C 仍是 Azure 輸出組成下量的（HackMD 1.2 先不考慮輸出長度）。
 
 用法：
   python analysis/fleet_plan.py --nu results/profiling/<run>/nu_merged_both_gpus.txt --n rtx5060=2,rtx4090=1 \
@@ -32,6 +34,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import estimate as E  # noqa: E402
 import upper_bound as U  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "serving"))
+from policy import bucket_of  # noqa: E402
 
 # Azure conv trace（docs/model.md 5.1）：輸入格點的比例，與各格點內輸出 64 / 256 / 1024 的比例
 P_IN = {128: 0.141, 512: 0.263, 1024: 0.428, 2048: 0.057, 3072: 0.111}
@@ -77,7 +82,7 @@ def build(nu, n: dict[str, int]) -> dict:
 
 
 def build_from_capacity(files: list[str], slo: str, n: dict[str, int], allow_censored=False,
-                        nu_weights: dict[str, float] | None = None) -> dict:
+                        nu_weights: dict[str, float] | None = None, sessions: list | None = None) -> dict:
     """capacity.json（每種卡一個）→ plan。C 只是下界（censored）或沒收斂時拒絕，除非 allow_censored。
     nu_weights：weighted 策略改用 ν 的速度比（docs/model.md 10.3 的 S3：不看 SLO 的速度加權當對照組）。"""
     caps = {}
@@ -99,6 +104,18 @@ def build_from_capacity(files: list[str], slo: str, n: dict[str, int], allow_cen
     total = sum(p)
     p = np.array(p, float) / total
     classes = [[i, o, round(w / total, 5)] for i, o, w in classes]
+    upper = [next(hi for hi, rep in E.BUCKETS if rep == b) for b in buckets]
+    if sessions:  # 每一輪的 prompt = 前面所有輪的 u + a + 這輪的 u
+        cnt = {b: [0, 0] for b in buckets}
+        for sess in sessions:
+            ctx = 0
+            for u, a in sess:
+                c = cnt[bucket_of(ctx + u, buckets, upper)]
+                c[0], c[1] = c[0] + 1, c[1] + a
+                ctx += u + a
+        tot = sum(c for c, _ in cnt.values())
+        p = np.array([cnt[b][0] / tot for b in buckets])
+        classes = [[b, round(cnt[b][1] / cnt[b][0]) if cnt[b][0] else 0, round(cnt[b][0] / tot, 5)] for b in buckets]
     cap = np.zeros((len(types), len(buckets)))
     for k, g in enumerate(types):
         for j, b in enumerate(buckets):
@@ -115,7 +132,7 @@ def build_from_capacity(files: list[str], slo: str, n: dict[str, int], allow_cen
                 type_weight=nu_weights or {g: round(float(w[k]), 4) for k, g in enumerate(types)},
                 type_weight_source="nu" if nu_weights else f"capacity:{slo}",
                 x={g: {str(b): round(float(x[k, j]), 4) for j, b in enumerate(buckets)} for k, g in enumerate(types)},
-                bucket_upper=[next(hi for hi, rep in E.BUCKETS if rep == b) for b in buckets],
+                bucket_upper=upper, workload="sessions" if sessions else "azure_conv",
                 bounds=dict(rr=round(U.round_robin(cap, nn, p), 3), pool=round(U.pooled(cap, nn, p), 3),
                             p2c=round(U.p2c_bound(cap, nn, p), 3), lp=round(float(lam), 3)))
     if len(types) == 2:  # 比較優勢 r = C_大 / C_小；小卡 C = 0 時 r = ∞（docs/model.md 10.3 S1）
@@ -134,6 +151,7 @@ def main(argv=None):
     ap.add_argument("--slo", help="--capacity 時用哪個 SLO（capacity.py 的 --slo 名稱）")
     ap.add_argument("--allow-censored", action="store_true")
     ap.add_argument("--n", required=True, help="例如 rtx5060=2,rtx4090=1")
+    ap.add_argument("--sessions", help="--capacity 時：λ_i 改用多輪對話的長度分布（profiling/sharegpt_sessions.json）")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     n = {k: int(v) for k, v in (s.split("=") for s in args.n.split(","))}
@@ -143,7 +161,8 @@ def main(argv=None):
         if not args.slo:
             ap.error("--capacity 需要 --slo")
         nu_w = build(read_nu(args.nu), n)["type_weight"] if args.nu else None
-        plan = build_from_capacity(args.capacity.split(","), args.slo, n, args.allow_censored, nu_w)
+        sess = json.loads(Path(args.sessions).read_text())["sessions"] if args.sessions else None
+        plan = build_from_capacity(args.capacity.split(","), args.slo, n, args.allow_censored, nu_w, sess)
     else:
         plan = build(read_nu(args.nu), n)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

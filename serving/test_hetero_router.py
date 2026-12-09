@@ -25,7 +25,7 @@ import ray  # noqa: E402
 from ray import serve  # noqa: E402
 from ray.serve.config import RequestRouterConfig  # noqa: E402
 
-from serving.hetero_router import HeteroRouter, in_len_of, nearest_index  # noqa: E402
+from serving.hetero_router import HeteroRouter, blocks_of, in_len_of, nearest_index  # noqa: E402
 from serving.mock_llm import MockLLM  # noqa: E402
 from analysis.routesim import Replica  # noqa: E402
 
@@ -38,6 +38,9 @@ def unit():
     assert in_len_of({"in_len": 7}) == 7 and in_len_of({"prompt": [1, 2, 3]}) == 3
     assert in_len_of({"prompt": "x" * 400}) == 100 and in_len_of({"messages": [{"content": "y" * 80}]}) == 20
     assert in_len_of("hello") is None and in_len_of({"foo": 1}) is None
+    # 2.3 的前綴塊：token id 16 個一塊、文字 64 個字元一塊；前綴相同的兩筆前面的塊相同
+    assert len(blocks_of({"prompt": list(range(40))})) == 2 and len(blocks_of({"prompt": "a" * 130})) == 2
+    assert blocks_of({"messages": [{"content": "q" * 128 + "r"}]})[:2] == blocks_of({"prompt": "q" * 128 + "s" * 64})[:2]
     assert [nearest_index(v, [128, 512, 3072]) for v in (1, 300, 400, 5000)] == [0, 0, 1, 2]  # 線性最近（D6）
     r = HeteroRouter.__new__(HeteroRouter)
     r.initialize_state({"small": [1.0, 0.0], "big": [0.0, 1.0]}, GRID, seed=0)
