@@ -235,7 +235,7 @@ All measurements on one 4090 split into $K=3$ (`gpumem-percentage: 33`, about 81
   | free (`gpucores: 0`) | 4.20 ms | 16.98 ms | **4.04** | ≥ 1.5 ✓ |
   | capped (`gpucores: 33`) | 4.20 ms | 16.92 ms | **4.03** | ≤ 1.2 ✗ |
 
-  and capped is not slower than free when idle (4.2024 vs 4.2036 ms; predicted strictly slower ✗). HAMi did apply the limit (`CUDA_DEVICE_SM_LIMIT=33` and `libvgpu.so` inside the pod), but it changed neither latency nor throughput (capped P6, descriptive: 0.781 / 0.930, the same as free). Why is untested; one candidate is that vLLM decodes through CUDA graphs, which may bypass HAMi-core's throttling of individual kernel launches (check: capped with `--enforce-eager`).
+  and capped is not slower than free when idle (4.2024 vs 4.2036 ms; predicted strictly slower ✗). HAMi did apply the limit (`CUDA_DEVICE_SM_LIMIT=33` and `libvgpu.so` inside the pod), but it changed neither latency nor throughput (capped P6, descriptive: 0.781 / 0.930, the same as free). CUDA graphs are not the reason: an exploratory repeat with `--enforce-eager` (research_log.md 2026-12-14) gave free 5.45 → 17.69 ms (3.25×) and capped 5.76 → 17.66 ms (3.07×), so `gpucores=33` still had almost no effect (pre-registered E1 not met). Why the limiter does not engage is untested.
 - **Theoretical benefit** (unchanged, not measured; P8 needs the fleet): it makes class-unaware schedulers less affected by the difference between small and large GPUs.
   - Even distribution: v2 Lemma 5.
   - The Ray default P2C as well: for a single class, looking only at throughput, the upper bound rises from 19.1 to 20.1–23.8 (`p2c_bound`; capacity per slice = 1/3 of the whole GPU minus a 0–20% loss, speed ratio 3.375–3.941; descriptive). With the measured loss (slices at 0.78–0.93 of the whole card in total) this range applies.
@@ -252,7 +252,7 @@ All measurements on one 4090 split into $K=3$ (`gpumem-percentage: 33`, about 81
 
 1. Objective: A (maximum request rate, recommended) or B (minimum power), or both.
 2. SLO thresholds (`docs/slo_proposal.md`). μ has to wait for this.
-3. ~~Whether to continue measuring P6 and P7 for HAMi slicing.~~ Measured on 2026-12-14 (Section 7); still open: whether to look into why `gpucores` has no effect, and P8.
+3. ~~Whether to continue measuring P6 and P7 for HAMi slicing.~~ Measured on 2026-12-14 (Section 7); CUDA graphs ruled out as the reason `gpucores` has no effect (Section 7); still open: what does cause it, and P8.
 4. Whether to do output-length prediction: the upper limit in Proposition R3 needs the capacity for each (input, output) (Section 4); in the trace only two intervals have a mix of outputs, so the value may be limited.
 5. Scope: the HackMD says "model the various factors as a linear program"; this document puts only input length into the LP and the rest into real-time rules (Section 4). Agree with this split, or also write KV and other factors into the LP.
 6. The data does not support "the two GPU generations have a structural gap in different phases" (Section 2). If μ is the same, the project's focus will be "speed weighting + real-time state", rather than splitting traffic by request length.

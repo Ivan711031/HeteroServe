@@ -1,0 +1,2 @@
+gpu,model,in_len,out_len,concurrency,n_requests,n_ok,wall_s,kv_usage_max,running_max,waiting_max,preemptions,prefix_cache_hits,metric_samples
+rtx4090-eagerfree-v-alone,Qwen/Qwen2.5-1.5B-Instruct,128,512,1,32,32,89.544,0.0050327126321086935,1.0,0.0,0.0,0.0,91

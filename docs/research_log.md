@@ -667,3 +667,28 @@ Untested explanations: vLLM decodes through CUDA graphs, which may bypass HAMi-c
 **Deviations / incidents**: capped P6 decode try 1 lost slice 2 (its load generator got no `/v1/models` answer within 10 s, right after the P7 neighbour load ended); the capped P6 retries started 18–46 s apart,
 because `pip install aiohttp` in the load pods took 11–47 s (network), so capped P6 does not meet the 10 s rule and is descriptive only (its common-window ratios agree within 0.02).
 To start load pods together in future, have loadgen wait for an agreed wall-clock start instead of relying on pod start-up time.
+
+## 2026-12-14 Exploratory: does `gpucores` work without CUDA graphs? (fixed before measuring)
+
+P7 found that `gpucores=33` changes nothing (capped = free, idle and loaded). Candidate explanation: vLLM decodes through CUDA graphs, and a graph launch
+may bypass HAMi-core's throttling of individual kernel launches. Check: repeat P7 in both modes with `vllm serve --enforce-eager` (no CUDA graphs),
+everything else as on 12-14 (same 4090 node if free, K = 3, victim (128, 512) c=1 via `sweep.py`, neighbours (128, 1024) at 12 req/s for 600 s with `--timeout 120`, victim starts after 60 s of load).
+Eager mode is slower by itself, so the comparison is eager-capped vs eager-free, not vs the 12-14 numbers. **Exploratory, one run per condition; it does not change the P7 verdict.**
+- **E1 (throttling engages without graphs)**: eager-capped idle TPOT p50 ≥ 1.10 × eager-free idle, **or** eager-capped loaded/idle ratio ≤ 0.8 × the eager-free ratio.
+- If E1 holds: graphs are the likely reason `gpucores` had no effect on 12-14. If not: graphs are not the (only) reason; the next suspect is the NVML-feedback limiter.
+- Also reported: eager-free idle and loaded TPOT vs the 12-14 graph-mode numbers (4.20 / 16.98 ms), descriptive.
+
+### 2026-12-14 Results: E1 does not hold (CUDA graphs are not why `gpucores` has no effect)
+
+Run 10:51–11:33 UTC on the same 4090 node, `scripts/render_slices.sh` output plus `--enforce-eager`, 3 slices (`results/profiling/20261214t1*eager*`, status `eager_status_20261214.txt`).
+All four victim runs: 32 requests, 0 failed; victim windows at neighbour t0 + 96–384 s (free) and + 85–373 s (capped), inside the load. Neighbour runs pass D12.
+
+| mode (eager) | victim TPOT p50 idle | loaded | loaded / idle | neighbour completion rate (req/s) |
+|---|---|---|---|---|
+| free (`gpucores: 0`) | 5.45 ms | 17.69 ms | 3.25 | 3.24, 3.23 |
+| capped (`gpucores: 33`) | 5.76 ms | 17.66 ms | 3.07 | 3.18, 3.19 |
+
+- **E1**: capped idle / free idle = 1.056 (< 1.10) and capped ratio / free ratio = 0.945 (> 0.8) → **does not hold**. Without CUDA graphs `gpucores=33` still has almost no effect on latency or throughput (at most ~6% slower idle, ~2% lower neighbour throughput, within what one run can resolve).
+- Eager vs graph mode (descriptive): idle 5.45 vs 4.20 ms (graphs save ~23%); loaded about the same (17.69 vs 16.98 ms), so contention, not launch overhead, dominates the loaded case.
+- For reference, the 12-14 graph-mode neighbour rates were free 3.04 / 3.20, capped 2.96 / 2.71 req/s.
+- Next suspect (not tested): HAMi-core's limiter itself, which throttles from utilization feedback and may not hold back a process when the card is shared with only other capped processes. Checking it needs HAMi-core logs (`LIBCUDA_LOG_LEVEL`) or a pure-CUDA microbenchmark, outside this project's scope.
