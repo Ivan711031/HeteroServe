@@ -749,3 +749,9 @@ Goodput rate (highest load at which every bucket passes; `fleet_report.py`), req
 - rr and prefix send 20% of requests to the 4090 (its share of the 5 cards); p2c 31–39%; the LP variants 60%. rr and prefix collapse at 0.8× (TTFT p50 4.5–5 s), p2c degrades more slowly.
 - Above Λ_max no policy meets the SLO in every bucket. Admission (rejects 7% at 1.2×, 16% at 1.5×, all from B4 first) keeps 27–34 SLO-meeting req/s at 1.2× and 17–26 at 1.5×; without admission lp* falls to 10–17 and < 1. Rejecting until each type sits exactly at C leaves no margin, so admission alone does not restore SLO compliance.
 - Files: per-request CSVs gzipped; `report_strict.txt` / `report_relaxed.txt` and `summary_*.csv` in each run directory.
+
+## 2026-12-14 Stage 2a setup (fixed before measuring)
+
+Single-turn Azure load on the same 4/1 fleet and plan as 1.3 (the third 4090 is still in use by someone else, so 6/3 waits).
+Policies lp_p2c (control, the best 1.3 baseline), hetero, hetero_nospill, hetero_nogate; loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max; `HETERO_ARGS="--deadline 0.5"` (Strict TTFT), other hetero parameters at `DEFAULT_PROFILE`.
+HackMD gives no experiment design or criterion for stage 2, so this is descriptive: goodput rate and SLO-meeting rate per policy, and what spill / gate change relative to hetero.
