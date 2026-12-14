@@ -9,6 +9,9 @@
   --rate R --classes IN:OUT[:WEIGHT],...
                        Poisson 到達，平均 R req/s，每筆依權重抽一個類別
 --duration 秒：只送前 duration 秒內排定的請求。
+--start-at Unix 時間：暖機後等到這個時刻才開始（t0）。好幾個 loadgen 要同時開始時用（例如 HAMi P6 的 K 片各一個，
+  pod 啟動、pip install 的時間不一樣，2026-12-14 相差到 46 秒）；給一個大家都來得及的時刻，例如現在 + 120 秒。
+  已經過了就立刻開始；實際晚了幾秒記在 meta 的 start_late_s。
 in+out 超過 --max-model-len 的請求會把輸入截短到放得下（保留到達時間），截短的筆數記在 meta。
 
 輸出（以 --out results/run.csv 為例）：
@@ -89,6 +92,7 @@ async def main(argv=None):
     ap.add_argument("--vocab-hi", type=int, default=30000)
     ap.add_argument("--timeout", type=float, default=600)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--start-at", type=float, help="Unix 時間（秒）：暖機後等到這時刻才開始，讓好幾個 loadgen 同時開始")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     if args.rate is not None and not args.classes:
@@ -124,6 +128,11 @@ async def main(argv=None):
         print(f"model={model} requests={len(plan)} clipped={n_clipped} "
               f"mean_rate={len(plan) / args.duration:.2f}/s vllm={meta['server_version']}", flush=True)
         await one_request(session, args.url, model, 32, 8, args.vocab_hi, args.timeout)  # 暖機
+        if args.start_at is not None:
+            wait = args.start_at - time.time()
+            if wait > 0:
+                print(f"等到 --start-at（{wait:.1f} 秒後）才開始", flush=True)
+                await asyncio.sleep(wait)
 
         with open(out, "w", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
@@ -132,6 +141,11 @@ async def main(argv=None):
             sampler = asyncio.create_task(sample_metrics(session, args.url, args.metrics_interval, stop))
             t0 = time.perf_counter()
             meta["t0_epoch"] = time.time()  # sched_s 的 0 點（analysis/estimate.py 用）
+            if args.start_at is not None:
+                meta["start_at"] = args.start_at
+                meta["start_late_s"] = meta["t0_epoch"] - args.start_at
+                if meta["start_late_s"] > 1:
+                    print(f"注意：比 --start-at 晚了 {meta['start_late_s']:.1f} 秒才開始", flush=True)
 
             async def fire(k, t, in_len, out_len, in_orig):
                 await asyncio.sleep(max(0.0, t0 + t - time.perf_counter()))

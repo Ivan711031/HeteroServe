@@ -1,0 +1,8 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://vllm-slice-k3-free-2:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-12-14T08:31:15Z
+model=Qwen/Qwen2.5-1.5B-Instruct requests=7196 clipped=0 mean_rate=11.99/s vllm=0.29.0
+done → /results/20261214t083100z-loadgen-rtx4090-free-n2/loadgen_rtx4090-free-n2.csv, loadgen_rtx4090-free-n2_metrics.csv, loadgen_rtx4090-free-n2_meta.json
+== end 2026-12-14T08:43:12Z rc=0

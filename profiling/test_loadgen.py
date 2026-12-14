@@ -9,6 +9,7 @@ import json
 import random
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -44,6 +45,14 @@ async def main():
         await loadgen.main(["--url", url, "--gpu", "mock", "--rate", "20", "--classes", "8:2,16:3:3",
                             "--duration", "2", "--out", str(out2)])
         prow = list(csv.DictReader(out2.open()))
+
+        # --start-at：未來的時刻 → 等到那時才開始；已經過了 → 立刻開始，記下晚了多少
+        starts = {}
+        for name, start_at in (("future", time.time() + 1.0), ("past", time.time() - 5.0)):
+            o = Path(d) / f"{name}.csv"
+            await loadgen.main(["--url", url, "--gpu", "mock", "--rate", "5", "--classes", "8:2",
+                                "--duration", "0.5", "--start-at", str(start_at), "--out", str(o)])
+            starts[name] = (start_at, json.loads(o.with_name(f"{name}_meta.json").read_text()))
     await runner.cleanup()
 
     # 1. trace 重播：duration 外的不送；--speed 2 讓排定時間減半；送出時間準
@@ -64,6 +73,11 @@ async def main():
     share = sum(1 for _, i, _ in plan if i == 16) / len(plan)
     assert abs(share - 0.75) < 0.02 and abs(len(plan) / 2000 - 20) < 0.5, (share, len(plan))
     assert plan[:100] == loadgen.poisson(20, [(8, 2, 1.0), (16, 3, 3.0)], 2000, random.Random(0))[:100]
+    # 6. --start-at
+    at, m = starts["future"]
+    assert m["start_at"] == at and 0 <= m["t0_epoch"] - at < 0.1 and abs(m["start_late_s"] - (m["t0_epoch"] - at)) < 1e-9, m
+    at, m = starts["past"]
+    assert m["start_late_s"] >= 5 and m["t0_epoch"] - at >= 5, m
     print("OK")
 
 

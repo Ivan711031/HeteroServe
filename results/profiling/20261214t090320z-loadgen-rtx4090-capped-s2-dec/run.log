@@ -1,0 +1,17 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-12-14T09:03:20Z
+git: c343414ff0944acd0b50215d158d22d43215755c
+TARGET=vllm-slice-k3-capped-2 GPU=rtx4090-capped-s2-dec MODE=loadgen TRACE=無
+experiment: python loadgen.py --url http://vllm-slice-k3-capped-2:8000 --gpu rtx4090-capped-s2-dec --rate 12 --classes 128:1024 --duration 300 --out /results/20261214t090320z-loadgen-rtx4090-capped-s2-dec/loadgen_rtx4090-capped-s2-dec.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/vllm-slice-k3-capped-2 not labeled
+service/vllm-slice-k3-capped-2 created
+== 部署負載 pod loadgen-20261214t090320z-loadgen-rtx4090-capped-s2-dec
+pod/loadgen-20261214t090320z-loadgen-rtx4090-capped-s2-dec created
+== 實驗結束（75s），結束碼 1
+== 複製結果到 results/profiling/20261214t090320z-loadgen-rtx4090-capped-s2-dec
+pod "loadgen-20261214t090320z-loadgen-rtx4090-capped-s2-dec" deleted
+service "vllm-slice-k3-capped-2" deleted
+結果在 results/profiling/20261214t090320z-loadgen-rtx4090-capped-s2-dec（沒有叢集資訊）
+exit code: 1

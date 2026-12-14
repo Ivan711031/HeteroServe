@@ -1,4 +1,4 @@
-# Status: HackMD 12/06 plan mapped to the repo (2026-12-10)
+# Status: HackMD 12/06 plan mapped to the repo (2026-12-10; HAMi slicing section added 2026-12-14)
 
 Follows the order of the HackMD "12/06 notes: implementation and experiment plan". ✅ done, 🟡 code ready, needs to run on the cluster, ⬜ not done yet.
 HackMD last modified 2026-12-06 22:36 (+08, checked 2026-12-10, not changed since); on 12-10 the code was checked against it item by item, filling in 2.3, the /metrics polling for 2.4,
@@ -47,6 +47,22 @@ In throughput the ratio between the two GPU types does not depend on length, but
 
 The same policy (`serving/policy.py`) has two entry points: the load generator acting as the router (`fleet.py --policy hetero`, which can run on the cluster now),
 and Ray Serve's `serving/hetero_router.py` (to be used once Ray's cross-node networking is fixed). The latter has an end-to-end check on local Ray Serve (`serving/test_hetero_router.py`).
+
+## HAMi GPU slicing (proposal and `docs/model.md` Section 7; not part of the HackMD plan)
+
+One 4090 split into K = 3 vGPUs with HAMi (`nvidia.com/gpumem-percentage: 33`, about 8106 MiB each, close to a 5060's 8151 MiB), one vLLM per slice. Predictions are in `docs/model_v2_nu.md` 7.3, fixed before data; details left open were fixed in `docs/research_log.md` 2026-12-14 before measuring.
+
+| Item | Status | Result / where |
+|---|---|---|
+| P5: KV lost to slicing | ✅ 2026-11-24 | 3 slices hold 285,456 KV tokens vs 595,520 for the whole card (**−52%**, a fixed ~4.26 GiB per vLLM paid 3 times); the pre-registered formula missed by +10.05% (threshold ±10%) → fails, measured value used. `results/smoke/20261124T065931Z/` |
+| P6: throughput loss (free mode) | ✅ 2026-12-14, **passes** | Saturated completion rate of 3 slices loaded together ÷ whole 4090: decode-heavy (128, 1024) **0.778** (≤ 0.8), prefill-heavy (3072, 64) **0.929** (≥ 0.878); no slice beats the whole card (A4 holds). Close to threshold on the decode side (0.798 with a common window, descriptive). `results/profiling/20261214t0{73124,74500,8013*,8170*}z-*` |
+| P7: isolation | ✅ 2026-12-14, **fails** | Victim slice TPOT p50, neighbours idle → fully loaded: free 4.20 → 16.98 ms (**4.04×**, prediction ≥ 1.5 ✓); capped (`gpucores=33`) 4.20 → 16.92 ms (**4.03×**, prediction ≤ 1.2 ✗), and capped is not slower than free when idle (✗). The limit is applied in the pod (`CUDA_DEVICE_SM_LIMIT=33`, `libvgpu.so`) but changes neither latency nor throughput (capped P6, descriptive: 0.781 / 0.930). `results/profiling/20261214t08*-sweep-*`, `20261214t09*` |
+| Why `gpucores` has no effect | ⬜ | Untested; candidate: vLLM decodes through CUDA graphs, which may bypass HAMi-core's per-launch throttling. Exploratory check: capped P7 with `--enforce-eager` (about 30 minutes). |
+| P8: effect of slicing on round-robin / P2C in the fleet | ⬜ | Needs 12 × 5060 plus sliced 4090s. |
+
+Single run per condition, one 4090. Conclusion: on this cluster HAMi slicing isolates memory capacity only; compute and latency are shared.
+Figures: `docs/figures/hami_p6_throughput.png`, `docs/figures/hami_p7_tpot.png` (`analysis/hami_figures.py`). Rerun: `scripts/hami_p6_p7.sh`; verdicts: `analysis/estimate.py p6 / p7`.
+The 12-14 run used the driver now in `scripts/hami_p6_p7.sh` (run on the cluster host with `nohup` so it does not depend on a laptop; it now also passes `--start-at` to the P6 load generators); capped P6 is descriptive only because its load pods started 18–46 s apart (slow `pip install` in the pods).
 
 ## Blockers
 

@@ -1,0 +1,25 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-12-14T08:31:00Z
+git: c343414ff0944acd0b50215d158d22d43215755c
+TARGET=vllm-slice-k3-free-2 GPU=rtx4090-free-n2 MODE=loadgen TRACE=無
+experiment: python loadgen.py --url http://vllm-slice-k3-free-2:8000 --gpu rtx4090-free-n2 --rate 12 --classes 128:1024 --duration 600 --timeout 120 --out /results/20261214t083100z-loadgen-rtx4090-free-n2/loadgen_rtx4090-free-n2.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/vllm-slice-k3-free-2 not labeled
+service/vllm-slice-k3-free-2 created
+== 部署負載 pod loadgen-20261214t083100z-loadgen-rtx4090-free-n2
+pod/loadgen-20261214t083100z-loadgen-rtx4090-free-n2 created
+-- 300s（pod Running）
+    target OK（0 秒）
+    == start 2026-12-14T08:31:15Z
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=7196 clipped=0 mean_rate=11.99/s vllm=0.29.0
+-- 600s（pod Running）
+    target OK（0 秒）
+    == start 2026-12-14T08:31:15Z
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=7196 clipped=0 mean_rate=11.99/s vllm=0.29.0
+== 實驗結束（705s），結束碼 0
+== 複製結果到 results/profiling/20261214t083100z-loadgen-rtx4090-free-n2
+pod "loadgen-20261214t083100z-loadgen-rtx4090-free-n2" deleted
+service "vllm-slice-k3-free-2" deleted
+結果在 results/profiling/20261214t083100z-loadgen-rtx4090-free-n2（沒有叢集資訊）
+exit code: 0

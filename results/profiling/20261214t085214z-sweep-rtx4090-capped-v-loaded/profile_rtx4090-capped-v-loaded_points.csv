@@ -1,0 +1,2 @@
+gpu,model,in_len,out_len,concurrency,n_requests,n_ok,wall_s,kv_usage_max,running_max,waiting_max,preemptions,prefix_cache_hits,metric_samples
+rtx4090-capped-v-loaded,Qwen/Qwen2.5-1.5B-Instruct,128,512,1,32,32,274.643,0.006727211570803915,1.0,0.0,0.0,3584.0,274

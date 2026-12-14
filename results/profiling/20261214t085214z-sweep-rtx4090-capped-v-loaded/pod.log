@@ -1,0 +1,9 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://vllm-slice-k3-capped-1:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-12-14T08:52:25Z
+model=Qwen/Qwen2.5-1.5B-Instruct gpu=rtx4090-capped-v-loaded vllm=0.29.0 num_gpu_blocks=5947 block_size=16
+in=  128 out=  512 c=  1 | ok=32/32 steady=30 | TTFT p50=0.037s p90=0.051s | TPOT p50=16.9ms p90=17.1ms | KV max=0.006727211570803915 preempt=0.0
+done → /results/20261214t085214z-sweep-rtx4090-capped-v-loaded/profile_rtx4090-capped-v-loaded.csv, profile_rtx4090-capped-v-loaded_points.csv, profile_rtx4090-capped-v-loaded_meta.json
+== end 2026-12-14T08:57:05Z rc=0
