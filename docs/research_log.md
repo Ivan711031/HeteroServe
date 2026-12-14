@@ -755,3 +755,20 @@ Goodput rate (highest load at which every bucket passes; `fleet_report.py`), req
 Single-turn Azure load on the same 4/1 fleet and plan as 1.3 (the third 4090 is still in use by someone else, so 6/3 waits).
 Policies lp_p2c (control, the best 1.3 baseline), hetero, hetero_nospill, hetero_nogate; loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max; `HETERO_ARGS="--deadline 0.5"` (Strict TTFT), other hetero parameters at `DEFAULT_PROFILE`.
 HackMD gives no experiment design or criterion for stage 2, so this is descriptive: goodput rate and SLO-meeting rate per policy, and what spill / gate change relative to hetero.
+
+### 2026-12-14 Stage 2a results (single-turn Azure, 4/1)
+
+Run 20:40–21:56 UTC (`results/fleet/20261214t204030z-fleet`), 20 runs, no client lag except hetero / hetero_nospill at 1.5× (lag p99 60 ms, from gating).
+
+| policy | goodput Strict | Relaxed | worst-bucket attainment at 1.0× | SLO-meeting req/s at 1.2× |
+|---|---|---|---|---|
+| lp_p2c (control) | **42.2** | 42.2 | 0.978 | 17.1 |
+| hetero_nospill | **42.2** | 42.2 | 0.963 | 4.6 |
+| hetero | 33.7 | 33.7 | 0.788 | 6.0 |
+| hetero_nogate | 33.7 | 33.7 | 0.742 | 10.8 |
+
+- Below Λ_max the stage-2 router behaves like the LP split (60% to the 4090) and passes; it does not add goodput over lp_p2c on this single-turn load.
+- Spill is almost never used at ≤ 1.0× (4 and 1 spilled requests at 0.8× and 1.0×). hetero and hetero_nospill differ by **one** spilled request at 1.0×, yet their worst-bucket attainment is 0.79 vs 0.96:
+  at exactly Λ_max a single seed cannot separate these policies (the run-to-run spread is larger than the policy effect). The 1.0× verdicts are therefore "cannot tell apart", not "spill hurts".
+- At 1.2× spill sends 454 requests (5%) to the 5060s, mostly B1, and the gate holds requests at the router (median wait 7.4 s), so nothing is cancelled (ok 100%) but TTFT rises to a median of 9.8 s; SLO-meeting rate 6.0 req/s.
+  Without the gate (hetero_nogate) requests are cancelled instead and the SLO-meeting rate is 10.8; lp_p2c keeps 17.1. In overload, holding requests at the router does not help the SLO; admission (1.3: 27–34 req/s at 1.2×) does.

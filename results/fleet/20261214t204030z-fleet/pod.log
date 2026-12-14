@@ -1,0 +1,43 @@
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== start 2026-12-14T20:44:23Z
+policy=lp rate=21.09 n=3752 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r21.09_lp_p2c.csv（取消 0 筆）
+policy=hetero rate=21.09 n=3752 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r21.09_hetero.csv（取消 0 筆）
+policy=hetero rate=21.09 n=3752 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r21.09_hetero_nospill.csv（取消 0 筆）
+policy=hetero rate=21.09 n=3752 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r21.09_hetero_nogate.csv（取消 0 筆）
+policy=hetero rate=33.74 n=6093 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r33.74_hetero.csv（取消 0 筆）
+policy=hetero rate=33.74 n=6093 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r33.74_hetero_nospill.csv（取消 0 筆）
+policy=hetero rate=33.74 n=6093 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r33.74_hetero_nogate.csv（取消 0 筆）
+policy=lp rate=33.74 n=6093 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r33.74_lp_p2c.csv（取消 0 筆）
+policy=hetero rate=42.18 n=7574 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r42.18_hetero_nospill.csv（取消 0 筆）
+policy=hetero rate=42.18 n=7574 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r42.18_hetero_nogate.csv（取消 0 筆）
+policy=lp rate=42.18 n=7574 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r42.18_lp_p2c.csv（取消 0 筆）
+policy=hetero rate=42.18 n=7574 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r42.18_hetero.csv（取消 0 筆）
+policy=hetero rate=50.61 n=8938 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r50.61_hetero_nogate.csv（取消 0 筆）
+policy=lp rate=50.61 n=8938 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r50.61_lp_p2c.csv（取消 0 筆）
+policy=hetero rate=50.61 n=8938 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r50.61_hetero.csv（取消 0 筆）
+policy=hetero rate=50.61 n=8938 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r50.61_hetero_nospill.csv（取消 0 筆）
+policy=lp rate=63.27 n=11256 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r63.27_lp_p2c.csv（取消 0 筆）
+policy=hetero rate=63.27 n=11256 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r63.27_hetero.csv（取消 1591 筆）
+policy=hetero rate=63.27 n=11256 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r63.27_hetero_nospill.csv（取消 1610 筆）
+policy=hetero rate=63.27 n=11256 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261214t204030z-fleet/r63.27_hetero_nogate.csv（取消 0 筆）
+== end 2026-12-14T21:56:20Z rc=0
