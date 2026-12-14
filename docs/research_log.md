@@ -726,3 +726,26 @@ The plan is the same in shape for all four: B1 and B4 to the 4090, B2 to the 506
 1.3: only 10 5060 nodes are usable today (two are NotReady), so 12/1 and 12/3 cannot run. Order: **4/1 first** (4 × 5060 + 1 × 4090 + a load node), then 6/3 if three 4090s are free.
 Everything else as in `docs/status.md`: 11 policies (rr, p2c, prefix, lp, lp_rr, lp_p2c, lp_prefix, lp_admit, lp_admit_rr, lp_admit_p2c, lp_admit_prefix) × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max,
 one seed, 180 s per run + 60 s grace; reported with `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed). Descriptive comparison (HackMD 1.3 has no pass criterion); S3 (lp vs weighted, 3 seeds) is a separate experiment.
+
+### 2026-12-14 Stage 1.3 results, configuration 4/1
+
+Run 15:50–19:14 UTC (`results/fleet/20261214t154953z-fleet`), 4 × 5060 + 1 × 4090 whole cards, load pod on a fifth 5060 node, rates 21.1 / 33.7 / 42.2 / 50.6 / 63.3 req/s (0.5–1.5 × Λ_max = 42.18).
+All runs: lag p99 ≤ 4 ms; requests cancelled only above Λ_max.
+
+**lp_admit bug found and rerun**: below Λ_max the first run's lp_admit* sent 100% (0.5×) and 75% (0.8×) of requests to the 4090 and failed. Cause: the admission LP (max accepted) has many optimal splits below capacity, and HiGHS returned a vertex that fills the 4090 exactly to C while the 5060s idle.
+Fixed in `upper_bound.solve_admission` (second LP: least max-utilization among the optimal splits; `c124c86`), then all lp_admit* × 5 loads were rerun 19:20–20:34 (`results/fleet/20261214t192001z-fleet`). The first lp_admit* runs are kept under `invalid_degenerate_admission/`, not used.
+
+Goodput rate (highest load at which every bucket passes; `fleet_report.py`), req/s:
+
+| policy | Strict | Relaxed |
+|---|---|---|
+| rr, prefix | 21.1 (0.5×) | 21.1 |
+| p2c | 21.1 | 33.7 (0.8×) |
+| lp, lp_admit (random within a type) | 33.7 (0.8×) | 42.2 |
+| lp_rr, lp_p2c, lp_prefix, lp_admit_rr, lp_admit_p2c, lp_admit_prefix | **42.2 (1.0×)** | 42.2 |
+
+- The LP split doubles the Strict goodput of every class-unaware baseline (42.2 vs 21.1). The plan's own bounds for rr (13.9) and p2c (18.6) were conservative: both passed at 21.1.
+- Within a GPU type, random choice is the weak point: lp and lp_admit fail at exactly Λ_max (worst bucket attainment 0.92), while rr / p2c / prefix inside the type pass (≥ 0.97).
+- rr and prefix send 20% of requests to the 4090 (its share of the 5 cards); p2c 31–39%; the LP variants 60%. rr and prefix collapse at 0.8× (TTFT p50 4.5–5 s), p2c degrades more slowly.
+- Above Λ_max no policy meets the SLO in every bucket. Admission (rejects 7% at 1.2×, 16% at 1.5×, all from B4 first) keeps 27–34 SLO-meeting req/s at 1.2× and 17–26 at 1.5×; without admission lp* falls to 10–17 and < 1. Rejecting until each type sits exactly at C leaves no margin, so admission alone does not restore SLO compliance.
+- Files: per-request CSVs gzipped; `report_strict.txt` / `report_relaxed.txt` and `summary_*.csv` in each run directory.

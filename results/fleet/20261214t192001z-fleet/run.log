@@ -1,0 +1,65 @@
+date_utc: 2026-12-14T19:20:01Z
+git: c124c860a9e3099a762ffaf10ee217b17d436589
+RATES=12,18,24,30,36,42 POLICIES=lp_admit,lp_admit_rr,lp_admit_p2c,lp_admit_prefix DURATION=180 GRACE=60 PLAN=results/fleet/plan_strict_4x5060_1x4090.json
+pod/fleet-vllm-0-rtx5060 created
+pod/fleet-vllm-1-rtx5060 created
+pod/fleet-vllm-2-rtx5060 created
+pod/fleet-vllm-3-rtx5060 created
+pod/fleet-vllm-4-rtx4090 created
+pod/fleet-vllm-0-rtx5060 condition met
+pod/fleet-vllm-1-rtx5060 condition met
+pod/fleet-vllm-2-rtx5060 condition met
+pod/fleet-vllm-3-rtx5060 condition met
+pod/fleet-vllm-4-rtx4090 condition met
+== vLLM 都 Ready：fleet-vllm-0-rtx5060 fleet-vllm-1-rtx5060 fleet-vllm-2-rtx5060 fleet-vllm-3-rtx5060 fleet-vllm-4-rtx4090
+LOADS=0.5,0.8,1,1.2,1.5 → RATES=21.09,33.74,42.18,50.61,63.27
+configmap/heteroserve-fleet-code serverside-applied
+pod/fleet-loadgen-20261214t192001z-fleet created
+== 負載 pod fleet-loadgen-20261214t192001z-fleet，共 20 次，每次約 195 秒以上
+-- 300s
+    done → /results/20261214t192001z-fleet/r21.09_lp_admit.csv（取消 0 筆）
+    policy=lp_admit rate=21.09 n=3752 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 600s
+    done → /results/20261214t192001z-fleet/r21.09_lp_admit_p2c.csv（取消 0 筆）
+    policy=lp_admit rate=21.09 n=3752 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 900s
+    done → /results/20261214t192001z-fleet/r21.09_lp_admit_prefix.csv（取消 0 筆）
+    policy=lp_admit rate=33.74 n=6093 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 1200s
+    done → /results/20261214t192001z-fleet/r33.74_lp_admit_p2c.csv（取消 0 筆）
+    policy=lp_admit rate=33.74 n=6093 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 1500s
+    done → /results/20261214t192001z-fleet/r33.74_lp_admit_prefix.csv（取消 0 筆）
+    policy=lp_admit rate=33.74 n=6093 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 1800s
+    done → /results/20261214t192001z-fleet/r42.18_lp_admit_p2c.csv（取消 0 筆）
+    policy=lp_admit rate=42.18 n=7574 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 2100s
+    done → /results/20261214t192001z-fleet/r42.18_lp_admit_prefix.csv（取消 0 筆）
+    policy=lp_admit rate=42.18 n=7574 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 2400s
+    done → /results/20261214t192001z-fleet/r42.18_lp_admit_rr.csv（取消 0 筆）
+    policy=lp_admit rate=50.61 n=8938 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 2700s
+    done → /results/20261214t192001z-fleet/r50.61_lp_admit_prefix.csv（取消 0 筆）
+    policy=lp_admit rate=50.61 n=8938 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 3000s
+    done → /results/20261214t192001z-fleet/r50.61_lp_admit_rr.csv（取消 0 筆）
+    policy=lp_admit rate=50.61 n=8938 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 3300s
+    done → /results/20261214t192001z-fleet/r50.61_lp_admit_p2c.csv（取消 0 筆）
+    policy=lp_admit rate=63.27 n=11256 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 3600s
+    policy=lp_admit rate=63.27 n=11256 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+    done → /results/20261214t192001z-fleet/r63.27_lp_admit_rr.csv（取消 0 筆）
+-- 3900s
+    done → /results/20261214t192001z-fleet/r63.27_lp_admit_p2c.csv（取消 0 筆）
+    policy=lp_admit rate=63.27 n=11256 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+== 結束（4050s）rc=0
+結果在 results/fleet/20261214t192001z-fleet，但含叢集資訊，先處理再 commit
+pod "fleet-loadgen-20261214t192001z-fleet" deleted
+pod "fleet-vllm-0-rtx5060" deleted
+pod "fleet-vllm-1-rtx5060" deleted
+pod "fleet-vllm-2-rtx5060" deleted
+pod "fleet-vllm-3-rtx5060" deleted
+pod "fleet-vllm-4-rtx4090" deleted
