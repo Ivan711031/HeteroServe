@@ -1,0 +1,25 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-12-14T07:45:00Z
+git: c343414ff0944acd0b50215d158d22d43215755c
+TARGET=vllm-smoke-4090 GPU=rtx4090-whole-pre MODE=loadgen TRACE=無
+experiment: python loadgen.py --url http://vllm-smoke-4090:8000 --gpu rtx4090-whole-pre --rate 24 --classes 3072:64 --duration 300 --out /results/20261214t074500z-loadgen-rtx4090-whole-pre/loadgen_rtx4090-whole-pre.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/vllm-smoke-4090 not labeled
+service/vllm-smoke-4090 created
+== 部署負載 pod loadgen-20261214t074500z-loadgen-rtx4090-whole-pre
+pod/loadgen-20261214t074500z-loadgen-rtx4090-whole-pre created
+-- 300s（pod Running）
+    target OK（0 秒）
+    == start 2026-12-14T07:45:12Z
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=7196 clipped=0 mean_rate=23.99/s vllm=0.29.0
+-- 600s（pod Running）
+    target OK（0 秒）
+    == start 2026-12-14T07:45:12Z
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=7196 clipped=0 mean_rate=23.99/s vllm=0.29.0
+== 實驗結束（615s），結束碼 0
+== 複製結果到 results/profiling/20261214t074500z-loadgen-rtx4090-whole-pre
+pod "loadgen-20261214t074500z-loadgen-rtx4090-whole-pre" deleted
+service "vllm-smoke-4090" deleted
+結果在 results/profiling/20261214t074500z-loadgen-rtx4090-whole-pre（沒有叢集資訊）
+exit code: 0

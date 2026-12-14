@@ -620,3 +620,50 @@ The review (given only the code and the original HackMD text, not the conclusion
 - GAP: at the same rate all policies share the seed and have the same prompts, so the cache from one run may be hit by the next → prompt contents are salted by the output file name (arrivals and think times stay the same).
 - Recorded as-is, not changed: default budget = 75% of KV (HackMD wants the sweet spot, waiting for 1.1); the Ray version cannot get /metrics (`LLMServer.record_routing_stats` does not report it);
   migrate and other counts in `hetero_stats` include gate retries (see the per-request `route` column).
+
+## 2026-12-14 HAMi slicing P6 / P7: details fixed before measuring
+
+The team chose to measure P6 and P7 (`docs/model.md` Section 9 item 3) on one 4090 (the only GPU type that can be scheduled now; the 5060 nodes are cordoned).
+The predictions and pass conditions are unchanged (`docs/model_v2_nu.md` 7.3, `analysis/estimate.py` D7, D11–D13). Details that 7.3 left open, fixed here before any P6 / P7 data:
+- **Setup**: vLLM v0.29.0-cu129, Qwen2.5-1.5B-Instruct, `--gpu-memory-utilization 0.85`, `--max-model-len 4096` (the defaults of `render_smoke.sh` / `render_slices.sh`, same as P5); K = 3; all runs on the same 4090 node.
+- **Offered load for the saturated completion rate** (Section 4: 2 × the estimated capacity, 300 s, window 60–240 s). Estimated capacity = the sweep ν̂ of the whole 4090 (11-25: (128, 1024) 17.87, (3072, 64) 11.69 req/s),
+  and one third of it per slice: whole 4090 36 / 24 req/s, each slice 12 / 8 req/s. A run counts only if valid (D12) and its backlog keeps growing (otherwise it was not saturated; rerun at a higher rate).
+- **P6**: the three slices each get their own load pod, started together; the `t0_epoch` of the three must be within 10 s of each other, otherwise rerun.
+  The slices' completion rates are each measured in their own 60–240 s window and summed.
+- **P7**: victim = slice 1, `sweep.py --in-lens 128 --out-lens 512 --concurrency 1` (default rounds / requests per point). "Neighbours idle" = slices 2 and 3 deployed but sent nothing;
+  "neighbours fully loaded" = slices 2 and 3 each get (128, 1024) at 12 req/s for 600 s, the victim's sweep starts 60 s after they start and must finish before they stop sending.
+- **Capped mode**: P6 in capped mode is descriptive (7.3 predicts only free mode).
+- Single run per condition (no seeds); before and after each run, check that no pod from outside `heteroserve` is on that node.
+
+### 2026-12-14 Results: P6 passes, P7 fails (`gpucores` has no effect)
+
+All runs on one 4090 node (07:28–09:54 UTC), driver `run_hami.sh` (now `scripts/hami_p6_p7.sh`, which also passes `--start-at`) in a separate clone on the cluster host; results in `results/profiling/20261214t*` (no cluster info per `check_no_cluster_info.sh`).
+Every open-loop run is valid (D12); the only failures are client timeouts of the overloaded slices. Every saturated-rate run has a growing backlog.
+
+**P6 (free, K = 3)** — passes (`estimate.p6`: `passed=True`, `a4_violated=False`):
+
+| class | whole 4090 | sum of 3 slices | ratio | prediction |
+|---|---|---|---|---|
+| (128, 1024) | 13.62 req/s | 10.59 (3.55 + 3.51 + 3.53) | 0.778 | ≤ 0.8 |
+| (3072, 64) | 11.66 req/s | 10.83 (3.60 + 3.61 + 3.62) | 0.929 | ≥ 0.878 |
+
+t0 spread 6.2 s / 3.2 s. The decode side is close to its threshold: counting all three slices in their common window instead of each in its own (descriptive, not the pre-registered method) gives 0.798. Single run.
+The whole-4090 open-loop saturated rate for (128, 1024) (13.62) is below the sweep ν̂ (17.87); for (3072, 64) it matches (11.66 vs 11.69).
+
+**P7** — fails (`estimate.p7`: `passed=False`):
+
+| victim TPOT p50 | neighbours idle | neighbours loaded | ratio | prediction |
+|---|---|---|---|---|
+| free | 4.20 ms | 16.98 ms | 4.04 | ≥ 1.5 ✓ |
+| capped (`gpucores=33`) | 4.20 ms | 16.92 ms | 4.03 | ≤ 1.2 ✗ |
+| capped idle slower than free? | 4.2024 vs 4.2036 ms | | | strictly slower ✗ |
+
+The victim's sweep ran inside the neighbours' sending window (free: t0+101–386 s; capped: t0+81–356 s). In the capped pods HAMi did apply the limit (`CUDA_DEVICE_SM_LIMIT=33`, `libvgpu.so` preloaded),
+but neither latency nor throughput changed: capped P6 (descriptive) = 0.781 decode, 0.930 prefill, the same as free.
+Untested explanations: vLLM decodes through CUDA graphs, which may bypass HAMi-core's per-kernel-launch throttling; or the NVML-feedback limiter never engages for this workload. A next (exploratory) check would be capped with `--enforce-eager`.
+
+**Conclusion for Section 7 of `docs/model.md`**: on this cluster HAMi slicing isolates memory capacity only. Throughput loss is ~22% for decode-heavy and ~7% for prefill-heavy load, and a fully loaded neighbour makes a slice's TPOT about 4× worse in both compute modes.
+
+**Deviations / incidents**: capped P6 decode try 1 lost slice 2 (its load generator got no `/v1/models` answer within 10 s, right after the P7 neighbour load ended); the capped P6 retries started 18–46 s apart,
+because `pip install aiohttp` in the load pods took 11–47 s (network), so capped P6 does not meet the 10 s rule and is descriptive only (its common-window ratios agree within 0.02).
+To start load pods together in future, have loadgen wait for an agreed wall-clock start instead of relying on pod start-up time.

@@ -1,0 +1,25 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-12-14T09:03:21Z
+git: c343414ff0944acd0b50215d158d22d43215755c
+TARGET=vllm-slice-k3-capped-3 GPU=rtx4090-capped-s3-dec MODE=loadgen TRACE=無
+experiment: python loadgen.py --url http://vllm-slice-k3-capped-3:8000 --gpu rtx4090-capped-s3-dec --rate 12 --classes 128:1024 --duration 300 --out /results/20261214t090321z-loadgen-rtx4090-capped-s3-dec/loadgen_rtx4090-capped-s3-dec.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/vllm-slice-k3-capped-3 not labeled
+service/vllm-slice-k3-capped-3 created
+== 部署負載 pod loadgen-20261214t090321z-loadgen-rtx4090-capped-s3-dec
+pod/loadgen-20261214t090321z-loadgen-rtx4090-capped-s3-dec created
+-- 300s（pod Running）
+    target OK（0 秒）
+    == start 2026-12-14T09:04:23Z
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=3537 clipped=0 mean_rate=11.79/s vllm=0.29.0
+-- 600s（pod Running）
+    target OK（0 秒）
+    == start 2026-12-14T09:04:23Z
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=3537 clipped=0 mean_rate=11.79/s vllm=0.29.0
+== 實驗結束（705s），結束碼 0
+== 複製結果到 results/profiling/20261214t090321z-loadgen-rtx4090-capped-s3-dec
+pod "loadgen-20261214t090321z-loadgen-rtx4090-capped-s3-dec" deleted
+service "vllm-slice-k3-capped-3" deleted
+結果在 results/profiling/20261214t090321z-loadgen-rtx4090-capped-s3-dec（沒有叢集資訊）
+exit code: 0

@@ -4,7 +4,7 @@
 
 - The old version (v2, whose main line was the saturated throughput ν, which ignores the SLO) is kept in [model_v2_nu.md](model_v2_nu.md). The algebraic properties of the LP (the ordering of the three rates, the threshold structure) still hold when the coefficients are replaced by μ, and are reused here (Appendix A); but the conclusions in v2 about "what it is an upper bound of" depend on v2's assumptions A1a and A1b, and do not hold for μ. Its predictions P1–P8 are kept as they were (Appendix B).
 - The predictions in Section 6 were fixed **before any μ data existed**, and their criteria will not be changed afterwards.
-- The numbers in Sections 0–5 and 7 are all **descriptive**: they are observations from Ivan's smoke test and sweeps (`results/smoke/20261124T085017Z/`, `results/profiling/2026112*-sweep-*`), or are computed from them together with the Azure trace. The only predictions that have been judged are P1 and P5 (Appendix B).
+- The numbers in Sections 0–5 and 7 are all **descriptive**: they are observations from Ivan's smoke test and sweeps (`results/smoke/20261124T085017Z/`, `results/profiling/2026112*-sweep-*`), or are computed from them together with the Azure trace. The predictions judged so far are P1, P5, P6 and P7 (Appendix B); P6 and P7 were measured on 2026-12-14 (`results/profiling/20261214t*`), and Section 7 now reports them.
 
 ---
 
@@ -217,12 +217,29 @@ $$
 
 ## 7. Is HAMi slicing reasonable
 
-- **Already measured** (P5): the KV of a whole 4090 is 595,520 tokens; split into 3 slices, the total is 285,456, **52% less**. Every vLLM pod has a fixed overhead of about 4.26 GiB (weights, CUDA graphs, etc.), so with 3 slices it is paid 3 times.
-- **Compute**: HAMi limits only VRAM capacity; it does not partition SMs or isolate bandwidth (v2 Section 7.1). The 3 slices still take turns using the same GPU.
-- **Theoretical benefit**: it makes class-unaware schedulers less affected by the difference between small and large GPUs.
+All measurements on one 4090 split into $K=3$ (`gpumem-percentage: 33`, about 8106 MiB per slice); predictions from v2 Section 7.3, open details fixed in `docs/research_log.md` 2026-12-14 before measuring. One run per condition.
+
+- **KV capacity** (P5, 2026-11-24): the KV of a whole 4090 is 595,520 tokens; split into 3 slices, the total is 285,456, **52% less**. Every vLLM pod has a fixed overhead of about 4.26 GiB (weights, CUDA graphs, etc.), so with 3 slices it is paid 3 times. (P5's formula missed by +10.05% against a ±10% threshold → fails; the measured value is used.)
+- **Throughput** (P6, 2026-12-14, **passes**): saturated completion rate of the 3 slices loaded at the same time ÷ that of the whole card (both open-loop at 2 × the estimated capacity, seconds 60–240, D7):
+
+  | Class | Whole 4090 | Sum of 3 slices (free) | Ratio | Prediction |
+  |---|---|---|---|---|
+  | decode-heavy (128, 1024) | 13.62 req/s | 10.59 | **0.778** | ≤ 0.8 |
+  | prefill-heavy (3072, 64) | 11.66 req/s | 10.83 | **0.929** | ≥ decode + 0.1 = 0.878 |
+
+  No class exceeds 1.05, so A4 holds and Lemma 4 applies. The loss is much smaller than the rough estimate of 0.56 in v2 7.3, and the decode side is close to its threshold (0.798 when all three slices are counted in their common window; descriptive).
+- **Isolation** (P7, 2026-12-14, **fails**): TPOT p50 of a victim slice running (128, 512) at c=1, with the other two slices idle vs fully loaded:
+
+  | Mode | Idle | Loaded | Ratio | Prediction |
+  |---|---|---|---|---|
+  | free (`gpucores: 0`) | 4.20 ms | 16.98 ms | **4.04** | ≥ 1.5 ✓ |
+  | capped (`gpucores: 33`) | 4.20 ms | 16.92 ms | **4.03** | ≤ 1.2 ✗ |
+
+  and capped is not slower than free when idle (4.2024 vs 4.2036 ms; predicted strictly slower ✗). HAMi did apply the limit (`CUDA_DEVICE_SM_LIMIT=33` and `libvgpu.so` inside the pod), but it changed neither latency nor throughput (capped P6, descriptive: 0.781 / 0.930, the same as free). Why is untested; one candidate is that vLLM decodes through CUDA graphs, which may bypass HAMi-core's throttling of individual kernel launches (check: capped with `--enforce-eager`).
+- **Theoretical benefit** (unchanged, not measured; P8 needs the fleet): it makes class-unaware schedulers less affected by the difference between small and large GPUs.
   - Even distribution: v2 Lemma 5.
-  - The Ray default P2C as well: for a single class, looking only at throughput, the upper bound rises from 19.1 to 20.1–23.8 (`p2c_bound`; capacity per slice = 1/3 of the whole GPU minus a 0–20% loss, speed ratio 3.375–3.941; descriptive).
-- **Conclusion**: slicing is a way to "let the default scheduler use the large GPUs without changing the scheduler", at the cost of 52% less KV, and possibly a throughput loss (P6) and isolation problems (P7). The router of Section 5 already splits traffic by GPU type and does not benefit from this, so the value of slicing has to be compared against the Section 5 router. Whether to continue measuring P6 and P7 is for the team to decide (Section 9).
+  - The Ray default P2C as well: for a single class, looking only at throughput, the upper bound rises from 19.1 to 20.1–23.8 (`p2c_bound`; capacity per slice = 1/3 of the whole GPU minus a 0–20% loss, speed ratio 3.375–3.941; descriptive). With the measured loss (slices at 0.78–0.93 of the whole card in total) this range applies.
+- **Conclusion**: on this cluster HAMi slicing isolates **memory capacity only**. Slicing costs 52% of the KV cache and 7–22% of the throughput, and a busy neighbour makes a slice about 4× slower per token whether or not the compute cap is set, so a slice is not a stand-in for a physical 5060 when latency matters. It remains a way to "let the default scheduler use the large GPUs without changing the scheduler"; the router of Section 5 already splits traffic by GPU type and does not need it, so the value of slicing has to be compared against that router (P8).
 
 ## 8. Measurement caveats
 
@@ -235,7 +252,7 @@ $$
 
 1. Objective: A (maximum request rate, recommended) or B (minimum power), or both.
 2. SLO thresholds (`docs/slo_proposal.md`). μ has to wait for this.
-3. Whether to continue measuring P6 and P7 for HAMi slicing.
+3. ~~Whether to continue measuring P6 and P7 for HAMi slicing.~~ Measured on 2026-12-14 (Section 7); still open: whether to look into why `gpucores` has no effect, and P8.
 4. Whether to do output-length prediction: the upper limit in Proposition R3 needs the capacity for each (input, output) (Section 4); in the trace only two intervals have a mix of outputs, so the value may be limited.
 5. Scope: the HackMD says "model the various factors as a linear program"; this document puts only input length into the LP and the rest into real-time rules (Section 4). Agree with this split, or also write KV and other factors into the LP.
 6. The data does not support "the two GPU generations have a structural gap in different phases" (Section 2). If μ is the same, the project's focus will be "speed weighting + real-time state", rather than splitting traffic by request length.
@@ -264,7 +281,9 @@ But the conclusions in v2 about "what it is an upper bound of" (Lemmas 1, 1b, 3,
 | C1 | Check before using $\Lambda^*(\mu)$ | Replaced by Q1 |
 | P4, P4b | Stability thresholds of round-robin and P2C (ν) | Not done; the comparison under the SLO is answered by Q3 instead |
 | P5 | The KV wasted by slicing can be computed in advance | Failed (+10.05%, threshold ±10%); the measured value is used in Section 7 |
-| P6, P7, P8 | Throughput, isolation, and effect on schedulers of slicing | Not done; see Section 9 item 3 |
+| P6 | The throughput loss from slicing is larger for decode-heavy than for prefill-heavy requests | **Passed** (2026-12-14): decode 0.778 ≤ 0.8, prefill 0.929 ≥ 0.878; A4 holds |
+| P7 | Isolation (free ≥ 1.5×; capped ≤ 1.2× and slower than free when idle) | **Failed** (2026-12-14): free 4.04×, capped 4.03×, capped idle not slower; `gpucores` had no measurable effect |
+| P8 | Effect of slicing on round-robin and P2C in the fleet | Not done (needs 12 × 5060 plus sliced 4090s) |
 
 ---
 

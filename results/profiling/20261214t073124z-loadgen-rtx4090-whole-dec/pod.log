@@ -1,0 +1,8 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://vllm-smoke-4090:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-12-14T07:31:49Z
+model=Qwen/Qwen2.5-1.5B-Instruct requests=10710 clipped=0 mean_rate=35.70/s vllm=0.29.0
+done → /results/20261214t073124z-loadgen-rtx4090-whole-dec/loadgen_rtx4090-whole-dec.csv, loadgen_rtx4090-whole-dec_metrics.csv, loadgen_rtx4090-whole-dec_meta.json
+== end 2026-12-14T07:44:51Z rc=0

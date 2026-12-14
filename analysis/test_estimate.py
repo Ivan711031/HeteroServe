@@ -223,6 +223,50 @@ def synthetic():
     assert not E.p7(tp(0.010), tp(0.020), tp(0.009), tp(0.010))["passed"]  # capped 沒有比 free 慢
 
 
+def result_files():
+    """p6 / p7 的命令列：從結果檔（CSV 或結果目錄）算，類別取自資料，K 片 t0 相差太多時標記。"""
+    fields = ["start_ts", "e2e_s", "ok", "in_len", "out_len", "ttft_s", "tpot_s", "lag_s", "phase", "error", "concurrency"]
+
+    def write(d, name, rows, t0):
+        run = Path(d) / name
+        run.mkdir()
+        with open(run / f"{name}.csv", "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=fields)
+            w.writeheader()
+            w.writerows(dict(r, concurrency=r.get("concurrency", 0)) for r in rows)
+        (run / f"{name}_metrics.csv").write_text("t\n")  # 目錄裡的其他 CSV 不算
+        (run / f"{name}_meta.json").write_text(f'{{"t0_epoch": {t0}}}')
+        return run
+
+    def saturated(rate, cls, t0):  # 在 [t0+60, t0+240) 每秒完成 rate 筆
+        i, o = cls
+        return [req(t0 + 60 + k / rate, 0.0, i=i, o=o) for k in range(int(180 * rate))]
+
+    D, P = (128, 1024), (3072, 64)
+    with tempfile.TemporaryDirectory() as d:
+        wd = write(d, "wd", saturated(10, D, 0), 0)
+        wp = write(d, "wp", saturated(10, P, 0), 0)
+        dec = [write(d, f"d{k}", saturated(2.5, D, 3 * k), 3 * k) for k in range(3)]  # t0 相差 6 秒
+        pre = [write(d, f"p{k}", saturated(3, P, 0), 0) for k in range(3)]
+        r = E.p6_runs(wd, str(wp / "wp.csv"), dec, pre)
+        assert abs(r["ratio_decode"] - 0.75) < 1e-9 and abs(r["ratio_prefill"] - 0.9) < 1e-9 and r["passed"], r
+        assert r["decode"]["spread_ok"] and abs(r["decode"]["t0_spread_s"] - 6) < 1e-9
+        late = [write(d, "late", saturated(2.5, D, 20), 20)]
+        assert not E.p6_runs(wd, wp, dec[:2] + late, pre)["decode"]["spread_ok"]
+        try:
+            E.p6_runs(wd, wp, pre, dec)  # 類別對不上要拒絕
+            raise AssertionError("mismatched classes accepted")
+        except ValueError:
+            pass
+        E.main(["p6", "--whole", str(wd), str(wp), "--decode", *map(str, dec), "--prefill", *map(str, pre)])
+
+        tp = lambda v: [dict(req(0, 1, o=512, tpot=v), concurrency=1)] * 5  # noqa: E731
+        runs = [write(d, n, tp(v), 0) for n, v in (("fa", 0.010), ("fl", 0.020), ("ca", 0.012), ("cl", 0.013))]
+        r = E.p7_runs(*runs)
+        assert r["passed"] and abs(r["tpot_p50_s"]["free_loaded"] - 0.020) < 1e-12, r
+        E.main(["p7", *map(str, runs)])
+
+
 async def end_to_end():
     runner, port = await start_mock()
     url = f"http://127.0.0.1:{port}"
@@ -252,5 +296,6 @@ async def end_to_end():
 
 random.seed(0)
 synthetic()
+result_files()
 asyncio.run(end_to_end())
 print("OK")

@@ -1,0 +1,39 @@
+2026-12-14T07:28:32Z start: node=<node> git=c343414
+2026-12-14T07:31:24Z ready: vllm-smoke-4090
+2026-12-14T07:31:24Z A whole decode 36 req/s
+2026-12-14T07:45:00Z A decode done: exit=0
+2026-12-14T07:45:00Z A whole prefill 24 req/s
+2026-12-14T07:55:46Z A prefill done: exit=0
+2026-12-14T07:55:47Z deleted: vllm-smoke-4090
+2026-12-14T08:01:37Z ready: vllm-slice-k3-free-1 vllm-slice-k3-free-2 vllm-slice-k3-free-3
+2026-12-14T08:01:37Z P6 free dec (try 1): 3 slices × 12 req/s 128:1024
+2026-12-14T08:17:04Z P6 free dec done: exit=0 t0 spread=6.2s
+2026-12-14T08:17:04Z P6 free pre (try 1): 3 slices × 8 req/s 3072:64
+2026-12-14T08:28:52Z P6 free pre done: exit=0 t0 spread=3.2s
+2026-12-14T08:28:53Z P7 free alone
+2026-12-14T08:31:00Z P7 free alone done: exit=0
+2026-12-14T08:31:00Z P7 free loaded: neighbours 2, 3 at 12 req/s 128:1024 for 600 s
+2026-12-14T08:37:45Z P7 free loaded done: exit=0 victim took 315s (must be < ~540 s to stay inside the neighbours' 600 s)
+2026-12-14T08:43:19Z P7 free neighbours done
+2026-12-14T08:43:21Z deleted: vllm-slice-k3-free-1 vllm-slice-k3-free-2 vllm-slice-k3-free-3
+2026-12-14T08:49:23Z ready: vllm-slice-k3-capped-1 vllm-slice-k3-capped-2 vllm-slice-k3-capped-3
+2026-12-14T08:49:23Z P7 capped alone
+2026-12-14T08:50:44Z P7 capped alone done: exit=0
+2026-12-14T08:50:44Z P7 capped loaded: neighbours 2, 3 at 12 req/s 128:1024 for 600 s
+2026-12-14T08:57:14Z P7 capped loaded done: exit=0 victim took 300s (must be < ~540 s to stay inside the neighbours' 600 s)
+2026-12-14T09:03:19Z P7 capped neighbours done
+2026-12-14T09:03:19Z P6 capped dec (try 1): 3 slices × 12 req/s 128:1024
+2026-12-14T09:15:37Z P6 capped dec done: exit=1 t0 spread=999s
+2026-12-14T09:15:37Z P6 capped dec: failed or t0 spread > 10 s, retrying
+2026-12-14T09:15:38Z P6 capped dec (try 2): 3 slices × 12 req/s 128:1024
+2026-12-14T09:31:35Z P6 capped dec done: exit=0 t0 spread=37.8s
+2026-12-14T09:31:35Z P6 capped dec: failed or t0 spread > 10 s, giving up
+2026-12-14T09:31:36Z P6 capped pre (try 1): 3 slices × 8 req/s 3072:64
+2026-12-14T09:43:08Z P6 capped pre done: exit=0 t0 spread=46.2s
+2026-12-14T09:43:08Z P6 capped pre: failed or t0 spread > 10 s, retrying
+2026-12-14T09:43:08Z P6 capped pre (try 2): 3 slices × 8 req/s 3072:64
+2026-12-14T09:54:40Z P6 capped pre done: exit=0 t0 spread=17.8s
+2026-12-14T09:54:40Z P6 capped pre: failed or t0 spread > 10 s, giving up
+2026-12-14T09:54:43Z deleted: vllm-slice-k3-capped-1 vllm-slice-k3-capped-2 vllm-slice-k3-capped-3
+2026-12-14T09:54:43Z cleanup: deleting this driver's pods / services
+2026-12-14T09:54:43Z FINISHED

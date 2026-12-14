@@ -210,8 +210,13 @@ Deploy only one set at a time (free or capped), and there must be no other pods 
 - **P5 (KV waste)**: already measured by `smoke_all.sh` in Step 1 (`num_gpu_blocks` in each pod's JSON).
 - **P6 (throughput)**: start one `loadgen.py` per slice, all sending Poisson load at 2 times capacity simultaneously
   (once each with `--rate ... --classes 128:1024` and `--classes 3072:64`), and sum the completion rates over seconds 60–240.
+  Give all K load generators the same `--start-at $(( $(date +%s) + 120 ))`: load pods install packages at different speeds
+  (on 2026-12-14 they started up to 46 s apart), and the K slices must start within 10 s of each other.
+  Verdict: `python analysis/estimate.py p6 --whole <whole decode> <whole prefill> --decode <K runs> --prefill <K runs>`.
 - **P7 (isolation)**: run `sweep.py --in-lens 128 --out-lens 512 --concurrency 1` on slice 1,
   first once while the other slices are idle, then once while the other slices are fully loaded with `loadgen.py`.
+  Verdict: `python analysis/estimate.py p7 <free alone> <free loaded> <capped alone> <capped loaded>`.
+  Results of 2026-12-14: `docs/status.md` (HAMi section).
 
 ## Router (docs/router.md)
 

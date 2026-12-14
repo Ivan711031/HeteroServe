@@ -67,7 +67,11 @@
   python analysis/estimate.py p5  --whole results/smoke/X/vllm-smoke-4090.json \
                                   --slices results/smoke/X/vllm-slice-k3-free-*.json
   python analysis/estimate.py run results/poisson_5060_r2.0.csv [--ttft 1.0 --tpot 0.1 --alpha 0.9]
-其他預測（P3、C1、P4、P4b、P6、P7、P8）要合併好幾次實驗，直接 import 這個檔案的函式用。
+  python analysis/estimate.py p6  --whole <整張卡 decode> <整張卡 prefill> \
+                                  --decode <切片 1> <切片 2> <切片 3> --prefill <切片 1> <切片 2> <切片 3>
+  python analysis/estimate.py p7  <free 沒鄰居> <free 鄰居滿載> <capped 沒鄰居> <capped 鄰居滿載>
+  （p6、p7 的參數可以是 CSV，也可以是 scripts/profile_incluster.sh 的結果目錄 results/profiling/<RUN_ID>）
+其他預測（P3、C1、P4、P4b、P8）要合併好幾次實驗，直接 import 這個檔案的函式用。
 """
 from __future__ import annotations
 
@@ -514,6 +518,56 @@ def p7(free_alone, free_loaded, capped_alone, capped_loaded) -> dict:
                 passed=fl / fa >= 1.5 and cl / ca <= 1.2 and ca > fa)
 
 
+def result_csv(path) -> Path:
+    """CSV 本身，或 profile_incluster.sh 的結果目錄（裡面剛好一個結果 CSV，不算 _metrics、_points）。"""
+    p = Path(path)
+    if not p.is_dir():
+        return p
+    cs = sorted(c for c in p.glob("*.csv") if not c.name.endswith(("_metrics.csv", "_points.csv")))
+    if len(cs) != 1:
+        raise ValueError(f"{p} 裡有 {len(cs)} 個結果 CSV，要剛好 1 個")
+    return cs[0]
+
+
+def saturated_run(path) -> dict:
+    """一次 open-loop 的飽和完成率（第 4 節最後一項；無效的結果會拒絕，D12）、類別與 t0。"""
+    f = result_csv(path)
+    rows, meta = load_rows(f), load_meta(f)
+    rate, q = saturated_rate(rows, meta["t0_epoch"])
+    if len(q) != 1:
+        raise ValueError(f"{f} 不是單一類別：{q}")
+    return dict(file=str(f), rate=rate, cls=next(iter(q)), t0=meta["t0_epoch"])
+
+
+P6_MAX_T0_SPREAD = 10.0  # K 片同時開始：t0 最多相差幾秒（docs/research_log.md 2026-12-14，量測前寫定）
+
+
+def p6_runs(whole_decode, whole_prefill, decode, prefill, max_spread=P6_MAX_T0_SPREAD) -> dict:
+    """P6 從結果檔算：整張卡兩次、K 片同時跑的 decode / prefill 各 K 次（一片一個檔）。
+    類別取自資料本身；同一組 K 片的 t0 相差超過 max_spread 秒時 spread_ok = False（結果只能當描述性）。"""
+    wd, wp = saturated_run(whole_decode), saturated_run(whole_prefill)
+    out = dict(whole={str(wd["cls"]): wd["rate"], str(wp["cls"]): wp["rate"]})
+    sums = {}
+    for name, paths, ref in (("decode", decode, wd), ("prefill", prefill, wp)):
+        runs = [saturated_run(x) for x in paths]
+        bad = [r["file"] for r in runs if r["cls"] != ref["cls"]]
+        if bad:
+            raise ValueError(f"{name} 的切片類別跟整張卡 {ref['cls']} 不同：{bad}")
+        t0 = [r["t0"] for r in runs]
+        sums[ref["cls"]] = sum(r["rate"] for r in runs)
+        out[name] = dict(cls=str(ref["cls"]), per_slice=[r["rate"] for r in runs], sum=sums[ref["cls"]],
+                         t0_spread_s=max(t0) - min(t0), spread_ok=max(t0) - min(t0) <= max_spread)
+    out.update(p6(sums, {wd["cls"]: wd["rate"], wp["cls"]: wp["rate"]}, decode=wd["cls"], prefill=wp["cls"]))
+    return out
+
+
+def p7_runs(free_alone, free_loaded, capped_alone, capped_loaded) -> dict:
+    """P7 從四份受害者切片的 sweep 結果算（CSV 或結果目錄）。"""
+    rows = [load_rows(result_csv(x)) for x in (free_alone, free_loaded, capped_alone, capped_loaded)]
+    tp = dict(zip(("free_alone", "free_loaded", "capped_alone", "capped_loaded"), map(tpot_p50, rows)))
+    return dict(tpot_p50_s=tp, **p7(*rows))
+
+
 def gain_g(cap_small, cap_big, cap_slice, p, k=3, n_small=12, n_big=3) -> float:
     """引理 5：G = Λ_RR(12 × 5060 + 3K × 切片) / Λ_RR(12 × 5060 + 3 × 4090)（D13）。"""
     return (round_robin([cap_small, cap_slice], [n_small, n_big * k], p)
@@ -552,6 +606,14 @@ def main(argv=None):
     s.add_argument("--slices", nargs="+", required=True)
     s.add_argument("--k", type=int, default=3, help="切片數，要等於 --slices 的檔案數")
     s.add_argument("--util", type=float, default=0.85, help="smoke JSON 沒有 gpu_memory_utilization 時才用")
+    s = sub.add_parser("p6", help="切片的吞吐損失（K 片同時滿載的飽和完成率加總 / 整張卡）")
+    s.add_argument("--whole", nargs=2, required=True, metavar=("DECODE", "PREFILL"), help="整張卡的兩次 loadgen")
+    s.add_argument("--decode", nargs="+", required=True, help="decode 重類別：K 片同時跑，一片一個")
+    s.add_argument("--prefill", nargs="+", required=True, help="prefill 重類別：同上")
+    s.add_argument("--max-spread", type=float, default=P6_MAX_T0_SPREAD, help="同一組 K 片的 t0 最多相差幾秒")
+    s = sub.add_parser("p7", help="切片的隔離（受害者切片 (128, 512)、c=1 的 TPOT p50，D11）")
+    for k in ("free_alone", "free_loaded", "capped_alone", "capped_loaded"):
+        s.add_argument(k)
     s = sub.add_parser("run", help="一次 loadgen 的結果")
     s.add_argument("run")
     s.add_argument("--ttft", type=float)
@@ -601,6 +663,16 @@ def main(argv=None):
                             [kv_tokens(s["cache_config_info"]) for s in slices],
                             whole["mem_total_mib"] * 2 ** 20, b, util,
                             [s["mem_total_mib"] * 2 ** 20 for s in slices]), indent=2))
+    elif a.cmd == "p6":
+        if len(a.decode) != len(a.prefill):
+            raise SystemExit(f"--decode 有 {len(a.decode)} 片、--prefill 有 {len(a.prefill)} 片，要一樣多")
+        r = p6_runs(*a.whole, a.decode, a.prefill, a.max_spread)
+        print(json.dumps(r, indent=2))
+        for name in ("decode", "prefill"):
+            if not r[name]["spread_ok"]:
+                print(f"注意：{name} 的 K 片 t0 相差 {r[name]['t0_spread_s']:.1f} 秒 > {a.max_spread} 秒，只能當描述性結果")
+    elif a.cmd == "p7":
+        print(json.dumps(p7_runs(a.free_alone, a.free_loaded, a.capped_alone, a.capped_loaded), indent=2))
     elif a.cmd == "run":
         meta, rows = load_meta(a.run), load_rows(a.run)
         ok, why = validity(rows)
