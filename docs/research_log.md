@@ -692,3 +692,27 @@ All four victim runs: 32 requests, 0 failed; victim windows at neighbour t0 + 96
 - Eager vs graph mode (descriptive): idle 5.45 vs 4.20 ms (graphs save ~23%); loaded about the same (17.69 vs 16.98 ms), so contention, not launch overhead, dominates the loaded case.
 - For reference, the 12-14 graph-mode neighbour rates were free 3.04 / 3.20, capped 2.96 / 2.71 req/s.
 - Next suspect (not tested): HAMi-core's limiter itself, which throttles from utilization feedback and may not hold back a process when the card is shared with only other capped processes. Checking it needs HAMi-core logs (`LIBCUDA_LOG_LEVEL`) or a pure-CUDA microbenchmark, outside this project's scope.
+
+## 2026-12-14 Stage 1.1: SLO capacity C on both GPU types
+
+Commands as in `docs/status.md` (whole-card `vllm-smoke-5060` / `-4090`, load pod on the same node, Azure conv trace, 300 s per rate, Strict 0.5 s / 50 ms, Relaxed 1.5 s / 100 ms).
+Two tool bugs stopped the first attempts before any valid data and were fixed first (no measurement was discarded for its result):
+1. The trace ConfigMap (0.7 MB) exceeded the 256 KiB last-applied annotation of client-side `kubectl apply` → server-side apply (`ad9e263`).
+2. `/v1/models` was asked once with a 10 s timeout; after an overloaded run vLLM answered too late and the 5060 search ended with a `KeyError` after 5 runs → retry for up to 3 min (`e4a97d7`). The 5060 search was restarted from scratch; the 4090 search ran through unaffected.
+
+Results (`results/profiling/20261214t121421z-capacity-rtx5060`, `20261214t114619z-capacity-rtx4090`; 39 + 29 runs, 0 invalid, all cells converged, none censored or non-monotone):
+
+| Bucket | 5060 Strict | 5060 Relaxed | 4090 Strict | 4090 Relaxed | r Strict | r Relaxed |
+|---|---|---|---|---|---|---|
+| B1 (256) | 20.6 | 21.7 | 84.2 | 84.2 | 4.08 | 3.88 |
+| B2 (768) | 7.27 | 7.65 | 26.1 | 26.1 | 3.59 | 3.41 |
+| B3 (1536) | 3.56 | 3.94 | 14.5 | 14.5 | 4.08 | 3.69 |
+| B4 (3072) | 0.619 | 2.31 | 9.84 | 10.9 | 15.9 | 4.71 |
+
+Verdicts against criteria fixed before the data:
+- **T4 (twin.md 3)**: twin 12/16 cells within 1.3× (= 0.75, threshold ≥ 0.75), control 0.7 ν̂ 10/16 → **passes**, at the threshold. Misses: 4090 B1 both SLOs, 4090 B2 Relaxed (twin +29–39%), 5060 B4 Strict (−47%).
+- **S1 (model.md 10.3)**: r_B4 / r_B1 = 3.9 ≥ 2.0, but B1→B2 drops 12% (> 5%) → **fails**; the twin predicted this failure (it predicted −9.8%).
+- **S1b**: 5060 at the first failing Strict rate fails on TTFT in B3 (0.540 s, TPOT 45.8 ms) and B4 (0.509 s, 17.0 ms) → **holds**.
+- **S2**: 3.9 ≥ 1.5 × 1.21 → **holds** (Strict / Relaxed = 3.2; model ≈ 3.3, twin 4.8).
+- Reading: the comparative advantage of the 4090 is flat (≈ 3.6–4.1×) for B1–B3 and jumps only at B4 under Strict, where the 5060's unloaded TTFT is close to the 0.5 s deadline. For planning this means "B4 goes to the 4090" matters much more than any ordering among B1–B3.
+- Files: the per-request CSVs (`b<bucket>_r<rate>.csv`) are committed gzipped (`.csv.gz`, 56 MB → about 12 MB); `gunzip` them before re-running `estimate.py` on single runs. `capacity.json` holds every run's p95, CI, backlog test and verdict.

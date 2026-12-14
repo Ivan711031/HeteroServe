@@ -72,6 +72,6 @@ networking fix.
 
 ## Status and next steps
 
-See `docs/status.md`. HAMi slicing P5–P7 are done (finding 8); P8 needs the full fleet. Next on the cluster: SLO capacities $C_{g,i}$ for both GPU types (tests S1, S2 and the twin's T4), then the
+See `docs/status.md`. HAMi slicing P5–P7 are done (finding 8); P8 needs the full fleet. SLO capacities $C_{g,i}$ were measured on 2026-12-14: the twin's blind test T4 passes (12/16 cells within 1.3×), S1b and S2 hold, and S1 fails (the 4090/5060 ratio is flat at about 4× for B1–B3 and jumps to 16× only for B4 under Strict). Next on the cluster: the
 fleet matrix (GPU ratios 1/12, 3/12, 3/6, 1/4; load 50–150 % of the LP capacity; 3 seeds) comparing round-robin,
 P2C, speed-weighted, LP, LP with admission control, and the stage-2 policy (tests S3).

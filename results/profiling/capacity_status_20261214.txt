@@ -1,0 +1,9 @@
+2026-12-14T11:42:06Z start: 5060=<node> 4090=<node> git=ad9e263
+2026-12-14T11:42:07Z trace ok
+2026-12-14T11:45:49Z ready: vllm-smoke-5060 vllm-smoke-4090
+2026-12-14T11:46:19Z capacity search running on both GPU types
+2026-12-14T12:14:21Z rtx5060 rerun (driver 2, git=e4a97d7)
+2026-12-14T15:33:23Z rtx5060 capacity done: exit=0 dir=results/profiling/20261214t121421z-capacity-rtx5060
+2026-12-14T15:33:23Z rtx4090 capacity done: dir=results/profiling/20261214t114619z-capacity-rtx4090 exit=exit code: 0
+2026-12-14T15:33:23Z cleanup: deleting this driver's pods / services
+2026-12-14T15:33:24Z FINISHED
