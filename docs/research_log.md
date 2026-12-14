@@ -716,3 +716,13 @@ Verdicts against criteria fixed before the data:
 - **S2**: 3.9 ≥ 1.5 × 1.21 → **holds** (Strict / Relaxed = 3.2; model ≈ 3.3, twin 4.8).
 - Reading: the comparative advantage of the 4090 is flat (≈ 3.6–4.1×) for B1–B3 and jumps only at B4 under Strict, where the 5060's unloaded TTFT is close to the 0.5 s deadline. For planning this means "B4 goes to the 4090" matters much more than any ordering among B1–B3.
 - Files: the per-request CSVs (`b<bucket>_r<rate>.csv`) are committed gzipped (`.csv.gz`, 56 MB → about 12 MB); `gunzip` them before re-running `estimate.py` on single runs. `capacity.json` holds every run's p95, CI, backlog test and verdict.
+
+## 2026-12-14 Stage 1.2 plans and stage 1.3 setup (fixed before measuring)
+
+1.2: `fleet_plan.py --capacity <the two 1.1 capacity.json> --slo strict` for the four HackMD configurations (`results/fleet/plan_strict_*.json`).
+LP capacity Λ_max (req/s) and the baselines' bounds: 12/1 77.7 (rr 36.2, p2c 39.5), 12/3 126.5 (41.7, 53.1), 6/3 95.2 (25.0, 40.1), 4/1 42.2 (13.9, 18.6).
+The plan is the same in shape for all four: B1 and B4 to the 4090, B2 to the 5060s, B3 split (4/1: 80% to the 5060s). Comparative-advantage order 3072 > 256 > 1536 > 768, not monotone in length (S1).
+
+1.3: only 10 5060 nodes are usable today (two are NotReady), so 12/1 and 12/3 cannot run. Order: **4/1 first** (4 × 5060 + 1 × 4090 + a load node), then 6/3 if three 4090s are free.
+Everything else as in `docs/status.md`: 11 policies (rr, p2c, prefix, lp, lp_rr, lp_p2c, lp_prefix, lp_admit, lp_admit_rr, lp_admit_p2c, lp_admit_prefix) × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max,
+one seed, 180 s per run + 60 s grace; reported with `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed). Descriptive comparison (HackMD 1.3 has no pass criterion); S3 (lp vs weighted, 3 seeds) is a separate experiment.
