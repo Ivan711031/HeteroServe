@@ -84,6 +84,20 @@ async def get_json(session, url: str) -> dict:
         return {}
 
 
+async def model_id(session, url: str, wait: float = 180.0) -> str:
+    """The served model's id. Retries for up to `wait` seconds: right after an overloaded run vLLM can take more
+    than get_json's 10 s to answer, and a single failed lookup used to end a whole capacity search."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + wait
+    while True:
+        data = (await get_json(session, f"{url}/v1/models")).get("data")
+        if data:
+            return data[0]["id"]
+        if loop.time() >= deadline:
+            raise RuntimeError(f"{url}/v1/models gave no model within {wait:.0f} s")
+        await asyncio.sleep(5)
+
+
 async def get_metrics_text(session, url: str) -> str:
     try:
         async with session.get(f"{url}/metrics", timeout=aiohttp.ClientTimeout(total=5)) as r:
@@ -272,7 +286,7 @@ async def main(argv=None):
     points_path = out.with_name(out.stem + "_points.csv")
     meta_path = out.with_name(out.stem + "_meta.json")
     async with aiohttp.ClientSession(connector=make_connector()) as session:
-        model = (await get_json(session, f"{args.url}/v1/models"))["data"][0]["id"]
+        model = await model_id(session, args.url)
         meta = dict(date_utc_start=utc_now(), argv=sys.argv if argv is None else ["sweep.py", *argv],
                     args=vars(args), model=model,
                     server_version=(await get_json(session, f"{args.url}/version")).get("version"),
