@@ -133,7 +133,7 @@ EXPERIMENT_JSON=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "
 kubectl -n $NS create configmap heteroserve-fleet-code --from-file=profiling/sweep.py --from-file=profiling/fleet.py \
   --from-file=serving/policy.py --from-file=analysis/upper_bound.py \
   --from-file=plan.json="$PLAN" ${SESSIONS:+--from-file=sessions.json="$SESSIONS"} \
-  --dry-run=client -o yaml | kubectl apply -f - || exit 1
+  --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts --field-manager=heteroserve -f - || exit 1  # sessions.json can exceed the 256 KiB annotation limit of client-side apply
 NAME=$LG NODE=$LOADGEN_NODE RUN_ID=$RUN_ID EXPERIMENT_JSON=$EXPERIMENT_JSON \
   envsubst '${NAME} ${NODE} ${RUN_ID} ${EXPERIMENT_JSON}' < k8s/fleet/loadgen-host.yaml.tmpl > "$out/$LG.yaml"
 kubectl apply -f "$out/$LG.yaml" || exit 1

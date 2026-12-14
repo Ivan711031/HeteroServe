@@ -135,7 +135,9 @@ kubectl -n $NS create configmap heteroserve-code \
   --from-file=analysis/estimate.py --from-file=analysis/kv_capacity.py --from-file=analysis/upper_bound.py \
   --dry-run=client -o yaml | kubectl apply -f - || exit 1
 if [[ -n "$TRACE" ]]; then
-  kubectl -n $NS create configmap "$TRACE_CM" --from-file="$TRACE" --dry-run=client -o yaml | kubectl apply -f - || exit 1
+  # server-side apply: client-side apply copies the whole trace (~0.7 MB) into an annotation, whose limit is 256 KiB
+  kubectl -n $NS create configmap "$TRACE_CM" --from-file="$TRACE" --dry-run=client -o yaml \
+    | kubectl apply --server-side --force-conflicts --field-manager=heteroserve -f - || exit 1
 fi
 kubectl -n $NS label pod "$TARGET" "heteroserve-target=$TARGET" --overwrite || exit 1
 kubectl apply -f "$out/svc-$TARGET.yaml" || exit 1
