@@ -785,3 +785,8 @@ Pre-registered (2026-12-10) verdicts, single seed:
 - **P23-1 fails**: sticky / (sticky + migrate) for hetero is 0.038 at 0.5× (interval [0.15, 0.40]); it does rise at 1.2× (0.41). Below capacity the router almost always migrates the prefix to the 4090, so the cost model's stay condition (cached share > 0.737) is rarely met, as the 12-10 estimate (20% of crossing turns) suggested it might be, but even less often.
 - **P23-2 fails, by a hair at 1.0×**: median TTFT of the B turns, hetero / hetero_nosticky = 0.0928 / 0.0842 s = **1.102** at 1.0× (criterion ≤ 1.10) and 2.54 / 7.63 = 0.33 at 1.2×. Staying clearly helps once the 4090 queues (1.2×); at 1.0× the two cannot be told apart with one seed.
 - **P23-3 holds**: vLLM prefix-cache hit rate hetero > hetero_noprefix at every load (0.55 vs 0.42, 0.53 vs 0.40, 0.36 vs 0.30, 0.28 vs 0.18, 0.17 vs 0.10) and prefix > p2c at every load (0.85 vs 0.32, 0.41 vs 0.27, 0.23 vs 0.21, 0.23 vs 0.19, 0.25 vs 0.17). The router-side LRU tracks the real cache.
+
+## 2026-12-15 S3 on configuration 4/1 (setup fixed before measuring)
+
+S3 exactly as written in `docs/model.md` 10.3 (lp vs weighted, loads 0.3 × 1.1^k × Λ_max for k = 0..15, 3 seeds, 180 s each, D18 per bucket, goodput = D2), on 4/1 only, the one configuration the cluster allows today
+(`plan_strict_nu_4x5060_1x4090.json`: the same LP split as 1.3, plus ν type weights 7.28 / 26.55 for weighted). S3's pass criterion needs all four configurations, so this run can only give the 4/1 part: goodput(lp) / goodput(weighted) here, not the verdict.
