@@ -854,3 +854,18 @@ A third free 4090 is available, so 6/3 runs now: 6 × 5060 + 3 × 4090 whole car
 - 1.3: exactly as on 4/1 (11 policies × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max, one seed, `fleet_report.py` Strict and Relaxed).
 - Then S3: exactly as on 4/1 (lp vs weighted, 0.3 × 1.1^k × Λ_max for k = 0..15, 3 seeds, D18 per bucket, D2). With 4/1 this makes 2 of the 4 configurations; the S3 verdict still needs 12/1 and 12/3.
 - **Aborted before any measurement (2026-12-15 18:47 UTC)**: the third 4090 node reported Ready with a free GPU, but kubelet could not create pod directories on it (`mkdir /var/lib/kubelet/pods/...: input/output error`, 140 retries in 34 min), so no pod can start there. The run was stopped during the image pre-pull; no vLLM was deployed and nothing was measured. 6/3 waits for a working third 4090.
+
+## 2026-12-16 Stage 2a with 3 seeds near Λ_max (setup fixed before measuring)
+
+Why: in 2a (one seed) hetero and hetero_nospill differed by one spilled request at 1.0× yet had worst-bucket attainment 0.79 vs 0.96, so one seed cannot tell whether spill or the gate costs SLO at capacity.
+6/3 still waits for a third working 4090, so this runs on 4/1 again.
+
+Setup: same fleet, plan and parameters as 2a (`plan_strict_4x5060_1x4090.json`, Λ_max = 42.18; 4 × 5060 + 1 × 4090 whole cards, load pod on a fifth 5060 node; `HETERO_ARGS="--deadline 0.5"`, 180 s + 60 s grace),
+policies lp_p2c, hetero, hetero_nospill, hetero_nogate, loads **0.9, 1.0, 1.1 × Λ_max** (37.96 / 42.18 / 46.40 req/s), **SEEDS = 3** (`fleet_compare.sh` seeds 100·i + s, seed loop outermost, so the three seeds are spread over the run). 36 runs, about 2.5 h.
+Reported with `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed).
+
+Criteria (fixed now):
+- **R1 (spill)**: at each load, compare the Strict worst-bucket attainment of the three hetero seeds with the three hetero_nospill seeds. "Spill hurts" if all three hetero values are below all three hetero_nospill values, "spill helps" if all are above, otherwise "cannot be told apart with 3 seeds". (Complete separation of 3 vs 3 has probability 1/20 per direction when the two policies are the same.)
+- **R2 (gate)**: the same rule for hetero vs hetero_nogate.
+- **R3 (pass)**: a policy passes a load when all three seeds pass every bucket (the S3 rule); reported per policy and load, Strict and Relaxed.
+- Descriptive: the spread (min–max over seeds) of worst-bucket attainment per policy and load, compared with the 2a single-seed gaps; spilled and gated requests per run.
