@@ -772,3 +772,16 @@ Run 20:40–21:56 UTC (`results/fleet/20261214t204030z-fleet`), 20 runs, no clie
   at exactly Λ_max a single seed cannot separate these policies (the run-to-run spread is larger than the policy effect). The 1.0× verdicts are therefore "cannot tell apart", not "spill hurts".
 - At 1.2× spill sends 454 requests (5%) to the 5060s, mostly B1, and the gate holds requests at the router (median wait 7.4 s), so nothing is cancelled (ok 100%) but TTFT rises to a median of 9.8 s; SLO-meeting rate 6.0 req/s.
   Without the gate (hetero_nogate) requests are cancelled instead and the SLO-meeting rate is 10.8; lp_p2c keeps 17.1. In overload, holding requests at the router does not help the SLO; admission (1.3: 27–34 req/s at 1.2×) does.
+
+### 2026-12-15 Stage 2b results (ShareGPT multi-turn, 4/1) and the 2.3 predictions
+
+Run 2026-12-14 21:59 – 12-15 00:48 UTC (`results/fleet/20261214t215858z-fleet`), sessions plan `plan_strict_sessions_4x5060_1x4090.json` (Λ_max = 51.8), THINK = 5 s, nominal loads 25.9 / 41.4 / 51.8 / 62.1 / 77.7 req/s.
+The load is closed-loop, so the real rate (`rate_real`) falls below nominal when a policy slows down: at 1.5× it is 49–50 req/s for the hetero variants and 68–71 for lp_p2c / lp_prefix / p2c / prefix. Overload comparisons are therefore not at equal offered load.
+
+Goodput rate (Strict and Relaxed alike): hetero, hetero_noprefix, hetero_nosticky, lp_p2c, lp_prefix **41.4 (0.8×)**; p2c and prefix 25.9 (0.5×). At 1.0× no policy passes every bucket;
+SLO-meeting rate at 1.0×: hetero_nosticky 38.9, hetero 37.4, lp_prefix 32.2, hetero_noprefix 31.7, p2c 23.7, lp_p2c 23.1, prefix 10.8.
+
+Pre-registered (2026-12-10) verdicts, single seed:
+- **P23-1 fails**: sticky / (sticky + migrate) for hetero is 0.038 at 0.5× (interval [0.15, 0.40]); it does rise at 1.2× (0.41). Below capacity the router almost always migrates the prefix to the 4090, so the cost model's stay condition (cached share > 0.737) is rarely met, as the 12-10 estimate (20% of crossing turns) suggested it might be, but even less often.
+- **P23-2 fails, by a hair at 1.0×**: median TTFT of the B turns, hetero / hetero_nosticky = 0.0928 / 0.0842 s = **1.102** at 1.0× (criterion ≤ 1.10) and 2.54 / 7.63 = 0.33 at 1.2×. Staying clearly helps once the 4090 queues (1.2×); at 1.0× the two cannot be told apart with one seed.
+- **P23-3 holds**: vLLM prefix-cache hit rate hetero > hetero_noprefix at every load (0.55 vs 0.42, 0.53 vs 0.40, 0.36 vs 0.30, 0.28 vs 0.18, 0.17 vs 0.10) and prefix > p2c at every load (0.85 vs 0.32, 0.41 vs 0.27, 0.23 vs 0.21, 0.23 vs 0.19, 0.25 vs 0.17). The router-side LRU tracks the real cache.

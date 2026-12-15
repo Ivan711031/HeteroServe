@@ -64,6 +64,15 @@ Single run per condition, one 4090. Conclusion: on this cluster HAMi slicing iso
 Figures: `docs/figures/hami_p6_throughput.png`, `docs/figures/hami_p7_tpot.png` (`analysis/hami_figures.py`). Rerun: `scripts/hami_p6_p7.sh`; verdicts: `analysis/estimate.py p6 / p7`.
 The 12-14 run used the driver now in `scripts/hami_p6_p7.sh` (run on the cluster host with `nohup` so it does not depend on a laptop; it now also passes `--start-at` to the P6 load generators); capped P6 is descriptive only because its load pods started 18–46 s apart (slow `pip install` in the pods).
 
+## Stage 2 on the cluster (4/1, 2026-12-14/15)
+
+| Item | Status | Result |
+|---|---|---|
+| 2a single-turn: lp_p2c vs hetero, hetero_nospill, hetero_nogate | ✅ | Goodput 42.2 (lp_p2c, hetero_nospill) vs 33.7 (hetero, hetero_nogate) under Strict; at 1.0× one seed cannot separate them (hetero and hetero_nospill differ by one spilled request). In overload the gate holds requests (median 7.4 s) and lowers the SLO-meeting rate. |
+| 2b multi-turn (ShareGPT): 2.3 A and B | ✅ | Goodput 41.4 for all LP and hetero variants, 25.9 for p2c and prefix. P23-1 fails (sticky share 0.04 at 0.5×), P23-2 fails by a hair at 1.0× (1.102 vs ≤ 1.10; 0.33 at 1.2×), P23-3 holds (router LRU raises vLLM's prefix-cache hit rate at every load). |
+
+Details: `docs/research_log.md` 2026-12-14 / 12-15.
+
 ## Blockers
 
 1. **Ray Serve across nodes**: node addresses are WireGuard, in a star topology routed through AWS (135 ms between nodes), and pod IPs are unreachable across nodes (`research/env_check.md`).
