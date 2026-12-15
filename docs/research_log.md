@@ -847,3 +847,9 @@ That predicts S3 (lp vs weighted, ≥ 1.2×) is plausible under Strict and that 
 ### 2026-12-15 Note: two independent 1.1 runs agree
 
 Stage 1.1 was measured twice, independently: 2026-12-14 (`results/profiling/20261214t121421z-capacity-rtx5060`, `20261214t114619z-capacity-rtx4090`; used for every 1.3 / 2a / 2b / S3 run above) and 2026-12-15 (`20261215t100045z-capacity-rtx5060`, `20261215t100130z-capacity-rtx4090`). 15 of 16 cells give the same $C$; the one difference is 5060 B3 Relaxed, 3.94 vs 4.04 (one step of the 5% grid). All verdicts (T4, S1, S1b, S2) are the same. The `plan_strict_*` files at `results/fleet/` are the 12-15 ones (same split `x`; their `type_weight` is ν, used only by `weighted`); each fleet run directory keeps the exact `plan.json` it used.
+
+## 2026-12-16 Stage 1.3 and S3 on configuration 6/3 (setup fixed before measuring)
+
+A third free 4090 is available, so 6/3 runs now: 6 × 5060 + 3 × 4090 whole cards, load pod on a seventh 5060 node. Plan `results/fleet/plan_strict_6x5060_3x4090.json` (Λ_max = 95.2; B1 and B4 to the 4090s, B2 to the 5060s, B3 52% to the 4090s; ν type weights for `weighted`).
+- 1.3: exactly as on 4/1 (11 policies × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max, one seed, `fleet_report.py` Strict and Relaxed).
+- Then S3: exactly as on 4/1 (lp vs weighted, 0.3 × 1.1^k × Λ_max for k = 0..15, 3 seeds, D18 per bucket, D2). With 4/1 this makes 2 of the 4 configurations; the S3 verdict still needs 12/1 and 12/3.
