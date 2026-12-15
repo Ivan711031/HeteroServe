@@ -854,6 +854,7 @@ A third free 4090 is available, so 6/3 runs now: 6 × 5060 + 3 × 4090 whole car
 - 1.3: exactly as on 4/1 (11 policies × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max, one seed, `fleet_report.py` Strict and Relaxed).
 - Then S3: exactly as on 4/1 (lp vs weighted, 0.3 × 1.1^k × Λ_max for k = 0..15, 3 seeds, D18 per bucket, D2). With 4/1 this makes 2 of the 4 configurations; the S3 verdict still needs 12/1 and 12/3.
 - **Aborted before any measurement (2026-12-15 18:47 UTC)**: the third 4090 node reported Ready with a free GPU, but kubelet could not create pod directories on it (`mkdir /var/lib/kubelet/pods/...: input/output error`, 140 retries in 34 min), so no pod can start there. The run was stopped during the image pre-pull; no vLLM was deployed and nothing was measured. 6/3 waits for a working third 4090.
+- **Restarted 2026-12-16**, queued right after the 2a 3-seed run below, with a different third 4090 (same driver 550 as the other 4090s). It was checked first with the real image: like every node with toolkit 1.17.5, it adds `00-compat-*.conf` to containers (Error 804 on GeForce, `research/env_check.md`), and with the template's existing removal of that file a bf16 matmul runs. Setup and criteria unchanged.
 
 ## 2026-12-16 Stage 2a with 3 seeds near Λ_max (setup fixed before measuring)
 
