@@ -1,0 +1,103 @@
+== pip install
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== 等待被測服務 http://vllm-smoke-4090:8000（最多 180 秒）
+target OK（0 秒）
+== start 2026-12-15T10:01:44Z
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+[rtx4090] 分桶 256：類別 [(256, 64, 6302), (256, 256, 1334), (256, 1024, 7)]
+model=Qwen/Qwen2.5-1.5B-Instruct requests=23362 clipped=0 mean_rate=77.87/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b256_r78.0000.csv, b256_r78.0000_metrics.csv, b256_r78.0000_meta.json
+  b256 r=78.0000 [strict] p95 TTFT=0.076s TPOT=0.0164s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=35083 clipped=0 mean_rate=116.94/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b256_r117.0000.csv, b256_r117.0000_metrics.csv, b256_r117.0000_meta.json
+  b256 r=117.0000 [strict] p95 TTFT=102.485s TPOT=0.0313s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=28638 clipped=0 mean_rate=95.46/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b256_r95.5301.csv, b256_r95.5301_metrics.csv, b256_r95.5301_meta.json
+  b256 r=95.5301 [strict] p95 TTFT=31.093s TPOT=0.0313s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=25849 clipped=0 mean_rate=86.16/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b256_r86.3212.csv, b256_r86.3212_metrics.csv, b256_r86.3212_meta.json
+  b256 r=86.3212 [strict] p95 TTFT=2.930s TPOT=0.0309s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=24561 clipped=0 mean_rate=81.87/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b256_r82.0552.csv, b256_r82.0552_metrics.csv, b256_r82.0552_meta.json
+  b256 r=82.0552 [strict] p95 TTFT=0.097s TPOT=0.0235s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=25214 clipped=0 mean_rate=84.05/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b256_r84.1612.csv, b256_r84.1612_metrics.csv, b256_r84.1612_meta.json
+  b256 r=84.1612 [strict] p95 TTFT=0.134s TPOT=0.0291s stable=True → 合格
+  b256：strict C=84.1612，relaxed C=84.1612
+[rtx4090] 分桶 768：類別 [(768, 64, 652), (768, 256, 1535), (768, 1024, 8)]
+model=Qwen/Qwen2.5-1.5B-Instruct requests=6888 clipped=0 mean_rate=22.96/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b768_r23.0000.csv, b768_r23.0000_metrics.csv, b768_r23.0000_meta.json
+  b768 r=23.0000 [strict] p95 TTFT=0.089s TPOT=0.0125s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=10180 clipped=0 mean_rate=33.93/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b768_r34.5000.csv, b768_r34.5000_metrics.csv, b768_r34.5000_meta.json
+  b768 r=34.5000 [strict] p95 TTFT=167.584s TPOT=0.0638s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=8414 clipped=0 mean_rate=28.05/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b768_r28.1691.csv, b768_r28.1691_metrics.csv, b768_r28.1691_meta.json
+  b768 r=28.1691 [strict] p95 TTFT=65.194s TPOT=0.0631s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=7616 clipped=0 mean_rate=25.39/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b768_r25.4537.csv, b768_r25.4537_metrics.csv, b768_r25.4537_meta.json
+  b768 r=25.4537 [strict] p95 TTFT=0.112s TPOT=0.0175s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=7999 clipped=0 mean_rate=26.66/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b768_r26.7770.csv, b768_r26.7770_metrics.csv, b768_r26.7770_meta.json
+  b768 r=26.7770 [strict] p95 TTFT=27.996s TPOT=0.0627s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=7799 clipped=0 mean_rate=26.00/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b768_r26.1070.csv, b768_r26.1070_metrics.csv, b768_r26.1070_meta.json
+  b768 r=26.1070 [strict] p95 TTFT=0.123s TPOT=0.0207s stable=True → 合格
+  b768：strict C=26.107，relaxed C=26.107
+[rtx4090] 分桶 1536：類別 [(1536, 64, 1473), (1536, 256, 5265), (1536, 1024, 87)]
+model=Qwen/Qwen2.5-1.5B-Instruct requests=3239 clipped=0 mean_rate=10.80/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b1536_r11.0000.csv, b1536_r11.0000_metrics.csv, b1536_r11.0000_meta.json
+  b1536 r=11.0000 [strict] p95 TTFT=0.116s TPOT=0.0117s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=4979 clipped=0 mean_rate=16.60/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b1536_r16.5000.csv, b1536_r16.5000_metrics.csv, b1536_r16.5000_meta.json
+  b1536 r=16.5000 [strict] p95 TTFT=177.419s TPOT=0.1162s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=4005 clipped=0 mean_rate=13.35/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b1536_r13.4722.csv, b1536_r13.4722_metrics.csv, b1536_r13.4722_meta.json
+  b1536 r=13.4722 [strict] p95 TTFT=0.162s TPOT=0.0171s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=4451 clipped=0 mean_rate=14.84/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b1536_r14.9094.csv, b1536_r14.9094_metrics.csv, b1536_r14.9094_meta.json
+  b1536 r=14.9094 [strict] p95 TTFT=90.504s TPOT=0.1156s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=4209 clipped=0 mean_rate=14.03/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b1536_r14.1726.csv, b1536_r14.1726_metrics.csv, b1536_r14.1726_meta.json
+  b1536 r=14.1726 [strict] p95 TTFT=0.187s TPOT=0.0205s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=4320 clipped=0 mean_rate=14.40/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b1536_r14.5363.csv, b1536_r14.5363_metrics.csv, b1536_r14.5363_meta.json
+  b1536 r=14.5363 [strict] p95 TTFT=0.217s TPOT=0.0280s stable=True → 合格
+  b1536：strict C=14.5363，relaxed C=14.5363
+[rtx4090] 分桶 3072：類別 [(3072, 64, 2567), (3072, 256, 133), (3072, 1024, 3)]
+model=Qwen/Qwen2.5-1.5B-Instruct requests=2017 clipped=0 mean_rate=6.72/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r6.9000.csv, b3072_r6.9000_metrics.csv, b3072_r6.9000_meta.json
+  b3072 r=6.9000 [strict] p95 TTFT=0.234s TPOT=0.0185s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=3035 clipped=0 mean_rate=10.12/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r10.3500.csv, b3072_r10.3500_metrics.csv, b3072_r10.3500_meta.json
+  b3072 r=10.3500 [strict] p95 TTFT=0.617s TPOT=0.0543s stable=True → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=2483 clipped=0 mean_rate=8.28/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r8.4507.csv, b3072_r8.4507_metrics.csv, b3072_r8.4507_meta.json
+  b3072 r=8.4507 [strict] p95 TTFT=0.311s TPOT=0.0260s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=2741 clipped=0 mean_rate=9.14/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r9.3523.csv, b3072_r9.3523_metrics.csv, b3072_r9.3523_meta.json
+  b3072 r=9.3523 [strict] p95 TTFT=0.378s TPOT=0.0373s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=2878 clipped=0 mean_rate=9.59/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r9.8385.csv, b3072_r9.8385_metrics.csv, b3072_r9.8385_meta.json
+  b3072 r=9.8385 [strict] p95 TTFT=0.463s TPOT=0.0450s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=2961 clipped=0 mean_rate=9.87/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r10.0910.csv, b3072_r10.0910_metrics.csv, b3072_r10.0910_meta.json
+  b3072 r=10.0910 [strict] p95 TTFT=0.524s TPOT=0.0496s stable=True → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=4653 clipped=0 mean_rate=15.51/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r15.5250.csv, b3072_r15.5250_metrics.csv, b3072_r15.5250_meta.json
+  b3072 r=15.5250 [relaxed] p95 TTFT=107.058s TPOT=0.0594s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=3758 clipped=0 mean_rate=12.53/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r12.6761.csv, b3072_r12.6761_metrics.csv, b3072_r12.6761_meta.json
+  b3072 r=12.6761 [relaxed] p95 TTFT=31.782s TPOT=0.0596s stable=False → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=3374 clipped=0 mean_rate=11.25/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r11.4542.csv, b3072_r11.4542_metrics.csv, b3072_r11.4542_meta.json
+  b3072 r=11.4542 [relaxed] p95 TTFT=3.044s TPOT=0.0589s stable=True → 不合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=3201 clipped=0 mean_rate=10.67/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r10.8881.csv, b3072_r10.8881_metrics.csv, b3072_r10.8881_meta.json
+  b3072 r=10.8881 [relaxed] p95 TTFT=1.153s TPOT=0.0586s stable=True → 合格
+model=Qwen/Qwen2.5-1.5B-Instruct requests=3285 clipped=0 mean_rate=10.95/s vllm=0.29.0
+done → /results/20261215t100130z-capacity-rtx4090/b3072_r11.1676.csv, b3072_r11.1676_metrics.csv, b3072_r11.1676_meta.json
+  b3072 r=11.1676 [relaxed] p95 TTFT=1.862s TPOT=0.0589s stable=True → 不合格
+  b3072：strict C=9.8385，relaxed C=10.8881
+done → /results/20261215t100130z-capacity-rtx4090/capacity.json
+== end 2026-12-15T12:42:46Z rc=0

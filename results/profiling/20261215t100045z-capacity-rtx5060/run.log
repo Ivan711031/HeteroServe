@@ -1,0 +1,174 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-12-15T10:00:46Z
+git: 75a3977ec365c2d18148ff180f7406222cbc280d（scripts / k8s / profiling 有未 commit 的修改）
+TARGET=vllm-smoke-5060 GPU=rtx5060 MODE=capacity TRACE=data/AzureLLMInferenceTrace_conv.csv
+experiment: pip install --no-cache-dir -q --disable-pip-version-check numpy==2.5.5 scipy==1.18.1 && python capacity.py --url http://vllm-smoke-5060:8000 --gpu rtx5060 --trace /data/AzureLLMInferenceTrace_conv.csv --slo strict=0.5,0.05 --slo relaxed=1.5,0.1 --duration 300 --start 256=16,768=5.5,1536=2.2,3072=0.32 --out /results/20261215t100045z-capacity-rtx5060
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+configmap/heteroserve-trace-azurellminferencetrace-conv serverside-applied
+pod/vllm-smoke-5060 labeled
+service/vllm-smoke-5060 created
+== 部署負載 pod loadgen-20261215t100045z-capacity-rtx5060
+pod/loadgen-20261215t100045z-capacity-rtx5060 created
+-- 300s（pod Running）
+    WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+    [rtx5060] 分桶 256：類別 [(256, 64, 6302), (256, 256, 1334), (256, 1024, 7)]
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=4817 clipped=0 mean_rate=16.06/s vllm=0.29.0
+-- 600s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b256_r16.0000.csv, b256_r16.0000_metrics.csv, b256_r16.0000_meta.json
+      b256 r=16.0000 [strict] p95 TTFT=0.139s TPOT=0.0263s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=7196 clipped=0 mean_rate=23.99/s vllm=0.29.0
+-- 900s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b256_r19.5959.csv, b256_r19.5959_metrics.csv, b256_r19.5959_meta.json
+      b256 r=19.5959 [strict] p95 TTFT=0.186s TPOT=0.0398s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=6496 clipped=0 mean_rate=21.65/s vllm=0.29.0
+-- 1200s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b256_r21.6864.csv, b256_r21.6864_metrics.csv, b256_r21.6864_meta.json
+      b256 r=21.6864 [strict] p95 TTFT=0.289s TPOT=0.0900s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=6189 clipped=0 mean_rate=20.63/s vllm=0.29.0
+-- 1500s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b256_r20.6147.csv, b256_r20.6147_metrics.csv, b256_r20.6147_meta.json
+      b256 r=20.6147 [strict] p95 TTFT=0.205s TPOT=0.0459s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=6323 clipped=0 mean_rate=21.08/s vllm=0.29.0
+-- 1800s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b256_r21.1438.csv, b256_r21.1438_metrics.csv, b256_r21.1438_meta.json
+      b256 r=21.1438 [strict] p95 TTFT=0.226s TPOT=0.0588s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=6823 clipped=0 mean_rate=22.74/s vllm=0.29.0
+-- 2100s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b256_r22.8139.csv, b256_r22.8139_metrics.csv, b256_r22.8139_meta.json
+      b256 r=22.8139 [relaxed] p95 TTFT=1.886s TPOT=0.1098s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=6647 clipped=0 mean_rate=22.16/s vllm=0.29.0
+-- 2400s（pod Running）
+      b256：strict C=20.6147，relaxed C=21.6864
+    [rtx5060] 分桶 768：類別 [(768, 64, 652), (768, 256, 1535), (768, 1024, 8)]
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1610 clipped=0 mean_rate=5.37/s vllm=0.29.0
+-- 2700s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b768_r5.5000.csv, b768_r5.5000_metrics.csv, b768_r5.5000_meta.json
+      b768 r=5.5000 [strict] p95 TTFT=0.228s TPOT=0.0262s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=2432 clipped=0 mean_rate=8.11/s vllm=0.29.0
+-- 3000s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b768_r8.2500.csv, b768_r8.2500_metrics.csv, b768_r8.2500_meta.json
+      b768 r=8.2500 [strict] p95 TTFT=7.339s TPOT=0.0661s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1971 clipped=0 mean_rate=6.57/s vllm=0.29.0
+-- 3300s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b768_r6.7361.csv, b768_r6.7361_metrics.csv, b768_r6.7361_meta.json
+      b768 r=6.7361 [strict] p95 TTFT=0.298s TPOT=0.0371s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=2188 clipped=0 mean_rate=7.29/s vllm=0.29.0
+-- 3600s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b768_r7.4547.csv, b768_r7.4547_metrics.csv, b768_r7.4547_meta.json
+      b768 r=7.4547 [strict] p95 TTFT=0.386s TPOT=0.0524s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=2065 clipped=0 mean_rate=6.88/s vllm=0.29.0
+-- 3900s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b768_r7.0863.csv, b768_r7.0863_metrics.csv, b768_r7.0863_meta.json
+      b768 r=7.0863 [strict] p95 TTFT=0.330s TPOT=0.0428s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=2126 clipped=0 mean_rate=7.09/s vllm=0.29.0
+-- 4200s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b768_r7.2682.csv, b768_r7.2682_metrics.csv, b768_r7.2682_meta.json
+      b768 r=7.2682 [strict] p95 TTFT=0.346s TPOT=0.0461s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=2317 clipped=0 mean_rate=7.72/s vllm=0.29.0
+-- 4500s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b768_r7.8423.csv, b768_r7.8423_metrics.csv, b768_r7.8423_meta.json
+      b768 r=7.8423 [relaxed] p95 TTFT=2.223s TPOT=0.0642s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=2253 clipped=0 mean_rate=7.51/s vllm=0.29.0
+-- 4800s（pod Running）
+      b768：strict C=7.2682，relaxed C=7.646
+    [rtx5060] 分桶 1536：類別 [(1536, 64, 1473), (1536, 256, 5265), (1536, 1024, 87)]
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=644 clipped=0 mean_rate=2.15/s vllm=0.29.0
+-- 5100s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r2.2000.csv, b1536_r2.2000_metrics.csv, b1536_r2.2000_meta.json
+      b1536 r=2.2000 [strict] p95 TTFT=0.300s TPOT=0.0183s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=983 clipped=0 mean_rate=3.28/s vllm=0.29.0
+-- 5400s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r3.3000.csv, b1536_r3.3000_metrics.csv, b1536_r3.3000_meta.json
+      b1536 r=3.3000 [strict] p95 TTFT=0.403s TPOT=0.0361s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1447 clipped=0 mean_rate=4.82/s vllm=0.29.0
+-- 5700s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r4.9500.csv, b1536_r4.9500_metrics.csv, b1536_r4.9500_meta.json
+      b1536 r=4.9500 [strict] p95 TTFT=33.234s TPOT=0.0607s stable=False → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1170 clipped=0 mean_rate=3.90/s vllm=0.29.0
+-- 6000s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r4.0417.csv, b1536_r4.0417_metrics.csv, b1536_r4.0417_meta.json
+      b1536 r=4.0417 [strict] p95 TTFT=1.494s TPOT=0.0519s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1075 clipped=0 mean_rate=3.58/s vllm=0.29.0
+-- 6300s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r3.6521.csv, b1536_r3.6521_metrics.csv, b1536_r3.6521_meta.json
+      b1536 r=3.6521 [strict] p95 TTFT=0.535s TPOT=0.0460s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1022 clipped=0 mean_rate=3.41/s vllm=0.29.0
+-- 6600s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r3.4716.csv, b1536_r3.4716_metrics.csv, b1536_r3.4716_meta.json
+      b1536 r=3.4716 [strict] p95 TTFT=0.431s TPOT=0.0401s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1043 clipped=0 mean_rate=3.48/s vllm=0.29.0
+-- 6900s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r3.5607.csv, b1536_r3.5607_metrics.csv, b1536_r3.5607_meta.json
+      b1536 r=3.5607 [strict] p95 TTFT=0.469s TPOT=0.0428s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1315 clipped=0 mean_rate=4.38/s vllm=0.29.0
+-- 7200s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r4.4729.csv, b1536_r4.4729_metrics.csv, b1536_r4.4729_meta.json
+      b1536 r=4.4729 [relaxed] p95 TTFT=6.073s TPOT=0.0588s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1245 clipped=0 mean_rate=4.15/s vllm=0.29.0
+-- 7500s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b1536_r4.2518.csv, b1536_r4.2518_metrics.csv, b1536_r4.2518_meta.json
+      b1536 r=4.2518 [relaxed] p95 TTFT=3.150s TPOT=0.0621s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=1209 clipped=0 mean_rate=4.03/s vllm=0.29.0
+-- 7800s（pod Running）
+      b1536：strict C=3.5607，relaxed C=4.0417
+    [rtx5060] 分桶 3072：類別 [(3072, 64, 2567), (3072, 256, 133), (3072, 1024, 3)]
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=88 clipped=0 mean_rate=0.29/s vllm=0.29.0
+-- 8100s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r0.3200.csv, b3072_r0.3200_metrics.csv, b3072_r0.3200_meta.json
+      b3072 r=0.3200 [strict] p95 TTFT=0.415s TPOT=0.0169s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=145 clipped=0 mean_rate=0.48/s vllm=0.29.0
+-- 8400s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r0.4800.csv, b3072_r0.4800_metrics.csv, b3072_r0.4800_meta.json
+      b3072 r=0.4800 [strict] p95 TTFT=0.470s TPOT=0.0169s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=208 clipped=0 mean_rate=0.69/s vllm=0.29.0
+-- 8700s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r0.7200.csv, b3072_r0.7200_metrics.csv, b3072_r0.7200_meta.json
+      b3072 r=0.7200 [strict] p95 TTFT=0.529s TPOT=0.0209s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=174 clipped=0 mean_rate=0.58/s vllm=0.29.0
+-- 9000s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r0.5879.csv, b3072_r0.5879_metrics.csv, b3072_r0.5879_meta.json
+      b3072 r=0.5879 [strict] p95 TTFT=0.481s TPOT=0.0170s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=191 clipped=0 mean_rate=0.64/s vllm=0.29.0
+-- 9300s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r0.6506.csv, b3072_r0.6506_metrics.csv, b3072_r0.6506_meta.json
+      b3072 r=0.6506 [strict] p95 TTFT=0.507s TPOT=0.0171s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=183 clipped=0 mean_rate=0.61/s vllm=0.29.0
+-- 9600s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r0.6185.csv, b3072_r0.6185_metrics.csv, b3072_r0.6185_meta.json
+      b3072 r=0.6185 [strict] p95 TTFT=0.495s TPOT=0.0170s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=190 clipped=0 mean_rate=0.63/s vllm=0.29.0
+-- 9900s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r0.6343.csv, b3072_r0.6343_metrics.csv, b3072_r0.6343_meta.json
+      b3072 r=0.6343 [strict] p95 TTFT=0.502s TPOT=0.0171s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=320 clipped=0 mean_rate=1.07/s vllm=0.29.0
+-- 10200s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r1.0800.csv, b3072_r1.0800_metrics.csv, b3072_r1.0800_meta.json
+      b3072 r=1.0800 [relaxed] p95 TTFT=0.572s TPOT=0.0249s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=491 clipped=0 mean_rate=1.64/s vllm=0.29.0
+-- 10500s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r1.6200.csv, b3072_r1.6200_metrics.csv, b3072_r1.6200_meta.json
+      b3072 r=1.6200 [relaxed] p95 TTFT=0.797s TPOT=0.0377s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=704 clipped=0 mean_rate=2.35/s vllm=0.29.0
+-- 10800s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r2.4300.csv, b3072_r2.4300_metrics.csv, b3072_r2.4300_meta.json
+      b3072 r=2.4300 [relaxed] p95 TTFT=1.292s TPOT=0.1079s stable=True → 不合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=587 clipped=0 mean_rate=1.96/s vllm=0.29.0
+-- 11100s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r1.9841.csv, b3072_r1.9841_metrics.csv, b3072_r1.9841_meta.json
+      b3072 r=1.9841 [relaxed] p95 TTFT=0.878s TPOT=0.0547s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=643 clipped=0 mean_rate=2.14/s vllm=0.29.0
+-- 11400s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r2.1958.csv, b3072_r2.1958_metrics.csv, b3072_r2.1958_meta.json
+      b3072 r=2.1958 [relaxed] p95 TTFT=0.985s TPOT=0.0802s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=675 clipped=0 mean_rate=2.25/s vllm=0.29.0
+-- 11700s（pod Running）
+    done → /results/20261215t100045z-capacity-rtx5060/b3072_r2.3099.csv, b3072_r2.3099_metrics.csv, b3072_r2.3099_meta.json
+      b3072 r=2.3099 [relaxed] p95 TTFT=1.116s TPOT=0.0919s stable=True → 合格
+    model=Qwen/Qwen2.5-1.5B-Instruct requests=687 clipped=0 mean_rate=2.29/s vllm=0.29.0
+== 實驗結束（11730s），結束碼 0
+== 複製結果到 results/profiling/20261215t100045z-capacity-rtx5060
+pod "loadgen-20261215t100045z-capacity-rtx5060" deleted
+service "vllm-smoke-5060" deleted
+結果在 results/profiling/20261215t100045z-capacity-rtx5060（沒有叢集資訊）
+exit code: 0

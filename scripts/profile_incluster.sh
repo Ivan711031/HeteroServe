@@ -135,7 +135,8 @@ kubectl -n $NS create configmap heteroserve-code \
   --from-file=analysis/estimate.py --from-file=analysis/kv_capacity.py --from-file=analysis/upper_bound.py \
   --dry-run=client -o yaml | kubectl apply -f - || exit 1
 if [[ -n "$TRACE" ]]; then
-  kubectl -n $NS create configmap "$TRACE_CM" --from-file="$TRACE" --dry-run=client -o yaml | kubectl apply -f - || exit 1
+  # trace 有 700 KB：用 server-side apply，否則 client-side apply 的 last-applied annotation 會超過 256 KB 上限
+  kubectl -n $NS create configmap "$TRACE_CM" --from-file="$TRACE" --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f - || exit 1
 fi
 kubectl -n $NS label pod "$TARGET" "heteroserve-target=$TARGET" --overwrite || exit 1
 kubectl apply -f "$out/svc-$TARGET.yaml" || exit 1
