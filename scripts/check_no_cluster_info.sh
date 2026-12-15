@@ -10,6 +10,11 @@ hits=$(
     grep -rnoIiE 'worker-node|ctai|vastai|mainserver' "$@"
     grep -rnoIE 'certificate-authority-data|client-(key|certificate)-data|-----BEGIN [A-Z ]+-----' "$@"
     grep -rnoIE 'eyJhbGciOi|GPU-[0-9a-fA-F]{8}-|hf_[A-Za-z0-9]{30,}' "$@"
+    # grep -I 跳過二進位檔，壓縮過的逐筆 CSV（*.csv.gz 的 error 欄會有連線位址）要解開來查
+    find "$@" -type f -name '*.gz' 2>/dev/null | while IFS= read -r z; do
+      zcat "$z" | grep -noE '([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -vE ':(127\.[0-9.]+|0\.0\.0\.0)$' | sed "s|^|$z:|"
+      zcat "$z" | grep -noiE 'worker-node|ctai|vastai|mainserver|eyJhbGciOi|GPU-[0-9a-fA-F]{8}-|hf_[A-Za-z0-9]{30,}' | sed "s|^|$z:|"
+    done
   } 2>/dev/null | cut -d: -f1,2 | sort -u
 )
 if [[ -n "$hits" ]]; then

@@ -870,3 +870,30 @@ Criteria (fixed now):
 - **R2 (gate)**: the same rule for hetero vs hetero_nogate.
 - **R3 (pass)**: a policy passes a load when all three seeds pass every bucket (the S3 rule); reported per policy and load, Strict and Relaxed.
 - Descriptive: the spread (min–max over seeds) of worst-bucket attainment per policy and load, compared with the 2a single-seed gaps; spilled and gated requests per run.
+
+### 2026-12-16 Stage 2a with 3 seeds: results
+
+Run 19:43–21:52 UTC (`results/fleet/20261215t193954z-fleet`), 36 runs (4 policies × 3 loads × 3 seeds; the policy order is shuffled per seed, and within a seed all policies get the same arrival sequence). No cancelled requests.
+Worst-bucket attainment under Strict, seeds s0 / s1 / s2 (`report_strict.txt`; at 1.0× the seeds are 100, 101, 102):
+
+| policy | 0.9× (37.96) | 1.0× (42.18) | 1.1× (46.39) |
+|---|---|---|---|
+| lp_p2c | 0.980 / 0.982 / 0.980 | **0.175** / 0.974 / 0.983 | 0.123 / 0.159 / 0.219 |
+| hetero | 0.982 / 0.987 / 0.992 | **0.275** / 0.979 / 0.979 | 0.107 / 0.046 / 0.229 |
+| hetero_nospill | 0.991 / 0.988 / 0.991 | **0.182** / 0.975 / 0.979 | 0.118 / 0.090 / 0.232 |
+| hetero_nogate | 0.984 / 0.993 / 0.984 | **0.184** / 0.413 / 0.971 | 0.093 / 0.048 / 0.232 |
+
+Pre-registered verdicts:
+- **R1 (spill): cannot be told apart with 3 seeds** at 0.9×, 1.0× and 1.1× (the hetero and hetero_nospill values overlap at every load). Spill is almost unused at ≤ 1.0× (0–12 spilled requests per run); at 1.1× hetero spills 228–546.
+- **R2 (gate): cannot be told apart with 3 seeds** at all three loads.
+- **R3 (pass)**: every policy passes 0.9× (all seeds, Strict and Relaxed); no policy passes 1.0× or 1.1×. At 1.0× seed s0 fails for **all four** policies (Strict and Relaxed), and hetero_nogate also fails s1.
+  So with 3 seeds the Strict goodput of all four policies is 37.96 (0.9×). The 42.2 (1.0×) of lp_p2c and hetero_nospill in the one-seed 2a run, and of the LP variants in the one-seed 1.3 run, is not robust across arrival sequences.
+
+Exploratory (not pre-registered): is the s0 failure at 1.0× caused by the arrival sequence or by the cluster at that time?
+The four s0 runs started 3.5 min apart (20:24–20:35) but share the arrival sequence. Per 20-s window of scheduled send time, TTFT p95 leaves 0.3–0.5 s at the **same point in all four runs** (40–60 s into the run, after windows with 150 and 140 B4 arrivals against about 120 on average) and then keeps growing to 11–18 s: the backlog never drains at 1.0×.
+With s1 the same windows stay at 0.3–0.4 s for lp_p2c, hetero and hetero_nospill. So the failure follows the arrival sequence, not the time. Interpretation (not tested): at exactly Λ_max there is no headroom, so a burst of long prompts starts a backlog that cannot drain. The gate (hetero) delays it (TTFT p95 0.88 s at 60 s vs 6.25 s for lp_p2c) but does not prevent it.
+This also explains the one-seed 2a gap at 1.0× (hetero 0.79 vs hetero_nospill 0.96): here the spread within one policy at 1.0× is 0.18–0.98, far larger.
+
+Other observations:
+- At 1.1× the gate holds requests at the router instead of letting them fail (hetero 2306–4472 and hetero_nospill 2422–4462 gated requests, 0 failures); without a gate some connections to the backends fail (`ClientConnectorError`: lp_p2c 143 and 46, hetero_nogate 122 and 279 requests, 1.5–3.3%).
+- Data hygiene: the `error` column of per-request CSVs records the backend address of failed connections. These addresses were in 50 committed `*.csv.gz` files of the 12-14/15 runs, missed because `scripts/check_no_cluster_info.sh` used `grep -I`, which skips binary files. All result `*.csv.gz` now have the addresses replaced by `<ip>` (error column only), and the check now also scans `*.gz`. The addresses remain in the git history.

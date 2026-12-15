@@ -6,8 +6,8 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 
 ## Where we are
 
-- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configuration **4/1**. 6/3 is queued; 12/1 and 12/3 need 12 working 5060s (10 today).
-- **Stage 2** code is complete; on the cluster 2a (single-turn) and 2b (multi-turn ShareGPT) ran on 4/1. 2a is being repeated with 3 seeds near capacity (2026-12-16).
+- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configuration **4/1**. 6/3 is running; 12/1 and 12/3 need 12 working 5060s (10 today).
+- **Stage 2** code is complete; on the cluster 2a (single-turn) and 2b (multi-turn ShareGPT) ran on 4/1. 2a was repeated with 3 seeds near capacity (2026-12-16): spill and gate cannot be told apart, and no policy passes exactly 1.0× on every seed.
 - **S3** (`docs/model.md` 10.3, not in HackMD) passes on 4/1 (lp / weighted = 1.95 under Strict); the verdict needs all four configurations.
 - **HAMi slicing**: P5–P7 done (memory isolation only); P8 blocked.
 
@@ -20,8 +20,8 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 | 1.2 LP (no rejection) | ✅ | `analysis/upper_bound.solve`, `analysis/fleet_plan.py --capacity ... --slo strict` → `results/fleet/plan_{strict,relaxed}_*x5060_*x4090.json`. Order of comparative advantage 3072 > 256 > 1536 > 768 (not a single length threshold). Λ_max Strict: 12/1 77.7, 12/3 126.5, 6/3 95.2, 4/1 42.2 req/s. |
 | 1.2 LP (with rejection) | ✅ | `upper_bound.solve_admission` (max accepted requests or tokens; a second LP picks the least-utilized optimal split, fix `c124c86`) and `fair_admission`. |
 | 1.3 Baselines: RR, P2C, PrefixCacheAffinity, LP, LP + rejection (each LP variant × random / rr / p2c / prefix within a GPU type) | ✅ code | `profiling/fleet.py` policies `rr`, `p2c`, `prefix`, `lp`, `lp_admit` with `--intra`; names in `scripts/fleet_compare.sh`: `lp_rr`, `lp_p2c`, `lp_prefix`, `lp_admit_*`. |
-| 1.3 configuration 4/1 (4 × 5060 + 1 × 4090) | ✅ 2026-12-14 | 11 policies × 0.5–1.5 × Λ_max (`results/fleet/20261214t154953z-fleet`, lp_admit* rerun `20261214t192001z-fleet`). Strict goodput: LP with rr / p2c / prefix inside a type **42.2** (1.0×), LP with random 33.7, rr / p2c / prefix **21.1**. Above Λ_max nothing passes; admission keeps 27–34 SLO-meeting req/s at 1.2× (10–17 without). |
-| 1.3 configuration 6/3 | ⏳ queued 2026-12-16 | Starts automatically after the 2a 3-seed run (1.3, then S3). The first attempt (12-15) was aborted before measuring because the third 4090 node could not start pods; a different third 4090 is used now. |
+| 1.3 configuration 4/1 (4 × 5060 + 1 × 4090) | ✅ 2026-12-14 | 11 policies × 0.5–1.5 × Λ_max (`results/fleet/20261214t154953z-fleet`, lp_admit* rerun `20261214t192001z-fleet`). Strict goodput: LP with rr / p2c / prefix inside a type **42.2** (1.0×), LP with random 33.7, rr / p2c / prefix **21.1**. Above Λ_max nothing passes; admission keeps 27–34 SLO-meeting req/s at 1.2× (10–17 without). One seed: the 2a 3-seed run shows that a pass at exactly 1.0× depends on the arrival sequence, so read 42.2 as "between 0.8× and 1.0×". |
+| 1.3 configuration 6/3 | ⏳ running since 2026-12-15 21:52 UTC | Started automatically after the 2a 3-seed run (1.3, then S3, about 10 h). The first attempt (12-15) was aborted before measuring because the third 4090 node could not start pods; a different third 4090 is used now. |
 | 1.3 configurations 12/1 and 12/3 | ⛔ | Need 12 5060s; 2 of the 12 nodes are NotReady. |
 | 1.3 metrics: goodput, token goodput, SLO attainment, p50/p95/p99 | ✅ | `analysis/fleet_report.py <run> --hackmd 0.5,0.05` (Strict) / `1.5,0.1` (Relaxed); with several seeds a rate passes only if every seed passes. |
 
@@ -43,8 +43,8 @@ One policy (`serving/policy.py`), two entry points: the load generator as router
 
 | Run | Status | Result |
 |---|---|---|
-| 2a single-turn Azure: lp_p2c vs hetero, hetero_nospill, hetero_nogate | ✅ 2026-12-14 (one seed) | Strict goodput 42.2 (lp_p2c, hetero_nospill) vs 33.7 (hetero, hetero_nogate). Below Λ_max hetero behaves like the LP split and adds nothing over lp_p2c. At 1.0× hetero and hetero_nospill differ by one spilled request but 0.79 vs 0.96 worst-bucket attainment: one seed cannot separate them. In overload the gate holds requests (median 7.4 s) and lowers the SLO-meeting rate; admission does better. |
-| 2a with 3 seeds at 0.9 / 1.0 / 1.1 × Λ_max | ⏳ running 2026-12-16 | Criteria R1–R3 fixed in research_log 2026-12-16. |
+| 2a single-turn Azure: lp_p2c vs hetero, hetero_nospill, hetero_nogate | ✅ 2026-12-14 (one seed; superseded at 0.9–1.1× by the 3-seed run below) | Strict goodput 42.2 (lp_p2c, hetero_nospill) vs 33.7 (hetero, hetero_nogate). Below Λ_max hetero behaves like the LP split and adds nothing over lp_p2c. At 1.0× hetero and hetero_nospill differ by one spilled request but 0.79 vs 0.96 worst-bucket attainment: one seed cannot separate them. In overload the gate holds requests (median 7.4 s) and lowers the SLO-meeting rate; admission does better. |
+| 2a with 3 seeds at 0.9 / 1.0 / 1.1 × Λ_max | ✅ 2026-12-16 | `results/fleet/20261215t193954z-fleet`. Spill (R1) and gate (R2) cannot be told apart with 3 seeds at any of the three loads. All four policies pass 0.9× and none passes 1.0×: one seed fails at 1.0× for every policy, because of its arrival sequence (the backlog starts at the same point in all four runs). With 3 seeds the Strict goodput of every policy is 37.96 (0.9×). |
 | 2b multi-turn ShareGPT: 2.3 A and B | ✅ 2026-12-15 | Goodput 41.4 (0.8×) for hetero, hetero_noprefix, hetero_nosticky, lp_p2c, lp_prefix; 25.9 for p2c and prefix. P23-1 fails (sticky share 0.04 at 0.5×), P23-2 fails by a hair at 1.0× (1.102 vs ≤ 1.10; 0.33 at 1.2×), P23-3 holds (router LRU raises vLLM's prefix-cache hit rate at every load). |
 
 ## S3: lp vs speed-weighted (`docs/model.md` 10.3; not in HackMD)
@@ -52,7 +52,7 @@ One policy (`serving/policy.py`), two entry points: the load generator as router
 | Configuration | Status | Result |
 |---|---|---|
 | 4/1 | ✅ 2026-12-15 | 0.3 × 1.1^k × Λ_max, k = 0..15, 3 seeds (`results/fleet/20261215t012728z-fleet`). Strict goodput lp 36.1 vs weighted 18.5 = **1.95** (criterion ≥ 1.2); Relaxed 39.7 = 39.7. |
-| 6/3 | ⏳ queued after 1.3 on 6/3 | |
+| 6/3 | ⏳ queued after 1.3 on 6/3 (same chain) | |
 | 12/1, 12/3 | ⛔ | Need 12 5060s. The S3 verdict needs all four, so S3 stays undecided. |
 
 The 12/03 multi-GPU run (2 × 5060 + 1 × 4090, LP solved with ν, one run) that motivated S3 is a post-hoc recomputation, kept as the source of the hypothesis only: `results/fleet/20261203t063125z-fleet`, research_log 2026-12-03.
@@ -97,7 +97,7 @@ for n in 12:1 12:3 6:3 4:1; do a=${n%:*}; b=${n#*:}
     --nu results/profiling/20261125t120618z-sweep-rtx4090/nu_merged_both_gpus.txt --out results/fleet/plan_strict_${a}x5060_${b}x4090.json
 done
 
-# 1.3 per configuration (done: 4/1; queued: 6/3): 11 policies × 5 loads, about 3.5 h
+# 1.3 per configuration (done: 4/1; running: 6/3): 11 policies × 5 loads, about 3.5 h
 PLAN=results/fleet/plan_strict_6x5060_3x4090.json LOADS=0.5,0.8,1,1.2,1.5 \
   POLICIES=rr,p2c,prefix,lp,lp_rr,lp_p2c,lp_prefix,lp_admit,lp_admit_rr,lp_admit_p2c,lp_admit_prefix \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
