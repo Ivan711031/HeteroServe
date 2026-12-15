@@ -93,10 +93,10 @@
     }
   },
   "type_weight": {
-    "rtx5060": 2.7826,
-    "rtx4090": 21.0696
+    "rtx5060": 7.2762,
+    "rtx4090": 26.5541
   },
-  "type_weight_source": "capacity:strict",
+  "type_weight_source": "nu",
   "x": {
     "rtx5060": {
       "256": 1.0,

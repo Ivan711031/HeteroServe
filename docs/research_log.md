@@ -805,3 +805,45 @@ Run 01:27–07:01 UTC (`results/fleet/20261215t012728z-fleet`), 96 runs (16 load
 - Strict: goodput(lp) / goodput(weighted) = **1.95 ≥ 1.2**, so 4/1 meets S3's criterion. The S3 verdict itself needs the other three configurations (12/1, 3/12, 3/6), which the cluster cannot run today; S3 stays **undecided** (1 of 4 configurations, passing).
 - Relaxed: the two tie (39.7 = 39.7), as in the 12/03 data. The gap appears only under the strict deadline, which is the mechanism of `docs/model.md` 10.2 (the slow GPU's unloaded latency approaches the deadline).
 - weighted passes again at 24.7 after failing at 20.4 and 22.4; D2 counts the first failure, as fixed before the data.
+## 2026-12-15 HackMD 1.1: SLO capacity $C$ on the cluster; 1.2: LP plans from $C$
+
+**1.1 run.** One vLLM pod per GPU type (5060 and 4090 smoke pods, Qwen2.5-1.5B, vLLM 0.29.0), load pod on the same node, both GPU types measured in parallel, 10:00–13:24 UTC.
+Commands exactly as in `docs/status.md` (`MODE=capacity`, Azure conv trace, the published `--start`). Results: `results/profiling/20261215t100045z-capacity-rtx5060`, `20261215t100130z-capacity-rtx4090` (`capacity.json` + every run's CSV; no cluster info per `check_no_cluster_info.sh`).
+Incident: the first launch failed because the 700 KB trace ConfigMap exceeded the 256 KB `last-applied` annotation limit of client-side `kubectl apply`; `scripts/profile_incluster.sh` now uses server-side apply. Nothing was measured in the failed launch.
+
+All 16 cells converged (bracket ≤ 5%), none censored, none non-monotone. $C$ in req/s (twin prediction from `docs/twin.md` Section 5 in parentheses):
+
+| Bucket | 5060 Strict | 5060 Relaxed | 4090 Strict | 4090 Relaxed | $r$ Strict | $r$ Relaxed |
+|---|---|---|---|---|---|---|
+| B1 (256) | 20.6 (23.4) | 21.7 (26.6) | 84.2 (114.1) | 84.2 (117.0) | 4.08 | 3.88 |
+| B2 (768) | 7.27 (7.65) | 7.65 (8.04) | 26.1 (33.6) | 26.1 (34.5) | 3.59 | 3.41 |
+| B3 (1536) | 3.56 (2.83) | 4.04 (3.84) | 14.5 (16.5) | 14.5 (17.4) | 4.08 | 3.60 |
+| B4 (3072) | 0.619 (0.328) | 2.31 (2.04) | 9.84 (10.35) | 10.9 (12.05) | 15.9 | 4.71 |
+
+- On the 4090, Strict = Relaxed for B1–B3: beyond $C$ the backlog grows (TTFT tens to hundreds of seconds, `stable=False`), i.e. the 4090 hits a throughput cliff before either latency threshold. The twin does not reproduce this cliff and overestimates the 4090 at short lengths by 30–40%.
+- On the 5060, B1 and B2 first fail on **TPOT** (B1: 58.8 ms at 21.1 req/s; B2: 52.4 ms at 7.45 req/s), B3 and B4 on **TTFT** (B3: 0.535 s at 3.65; B4: 0.502 s at 0.634), as the twin predicted.
+
+**Pre-registered verdicts** (criteria from `docs/model.md` 10.3 and `docs/twin.md` T4, unchanged):
+- **T4 passes, at the threshold**: twin within ×1.3 in 12/16 cells (75% ≥ 75%), control $0.7\hat\nu$ 10/16 (strictly less ✓). Misses: 5060 B4 Strict (twin ×0.53, the cell flagged in advance as most unstable), 4090 B1 both SLOs (×1.36, ×1.39), 4090 B2 Relaxed (×1.32).
+- **S1 fails**: $r_{B4}/r_{B1}$ = 3.90 ≥ 2.0 ✓, but B1→B2 drops 12% (> 5%) ✗ — the failure the twin predicted (it predicted −9.8%).
+- **S1b holds**: 5060 B3 and B4 fail first on TTFT.
+- **S2 holds**: $(r_{B4}/r_{B1})_\text{Strict}$ = 3.90 ≥ 1.5 × 1.215 (Relaxed); the ratio of the two is 3.2 (model predicted about 3.3).
+
+So comparative advantage is not monotone in length: B4 stands far apart under Strict (15.9), while B1–B3 are 3.6–4.1 with B2 the lowest. The LP's optimal cut is therefore not a single length threshold.
+
+**1.2 plans.** `fleet_plan.py --capacity <both> --nu results/profiling/20261125t120618z-sweep-rtx4090/nu_merged_both_gpus.txt --slo {strict,relaxed} --n ...` (`--nu` only sets the `weighted` speed ratio, as required by S3), files `results/fleet/plan_{strict,relaxed}_{a}x5060_{b}x4090.json`.
+Order of comparative advantage (both SLOs): 3072 > 256 > 1536 > 768 (`monotone: false`; under Strict 256 and 1536 tie at 4.083 vs 4.082, so the order between them is not meaningful).
+
+| Config (5060 : 4090) | 4090 share Strict (256 / 768 / 1536 / 3072) | $\Lambda$ Strict: LP / pool / P2C / RR | 4090 share Relaxed | $\Lambda$ Relaxed: LP / pool / P2C / RR |
+|---|---|---|---|---|
+| 12 : 1 | 0 / 0 / 0 / 0.91 | 77.7 / 54.5 / 39.5 / 36.2 | 0 / 0 / 0 / 0.84 | 92.5 / 88.1 / 78.5 / 72.0 |
+| 12 : 3 | 1 / 0 / 0.20 / 1 | 126.5 / 96.6 / 53.1 / 41.7 | 1 / 0 / 0.17 / 1 | 138.1 / 131.5 / 105.7 / 83.0 |
+| 6 : 3 | 1 / 0 / 0.52 / 1 | 95.2 / 79.9 / 40.1 / 25.0 | 1 / 0 / 0.49 / 1 | 101.8 / 98.3 / 79.7 / 49.8 |
+| 4 : 1 | 1 / 0 / 0.20 / 1 | 42.2 / 32.2 / 18.6 / 13.9 | 1 / 0 / 0.17 / 1 | 46.0 / 43.8 / 36.9 / 27.7 |
+
+These are model upper bounds (additivity of $C$ assumed, Q1/Q2 untested). Under Strict the LP bound is 1.2–1.4× the pooled bound and 2–3.8× RR; under Relaxed the LP gains over pooling only 3.5–5%.
+That predicts S3 (lp vs weighted, ≥ 1.2×) is plausible under Strict and that Relaxed will show little difference. Next: 1.3 needs 13–15 nodes (one 5060 is NotReady).
+
+### 2026-12-15 Note: two independent 1.1 runs agree
+
+Stage 1.1 was measured twice, independently: 2026-12-14 (`results/profiling/20261214t121421z-capacity-rtx5060`, `20261214t114619z-capacity-rtx4090`; used for every 1.3 / 2a / 2b / S3 run above) and 2026-12-15 (`20261215t100045z-capacity-rtx5060`, `20261215t100130z-capacity-rtx4090`). 15 of 16 cells give the same $C$; the one difference is 5060 B3 Relaxed, 3.94 vs 4.04 (one step of the 5% grid). All verdicts (T4, S1, S1b, S2) are the same. The `plan_strict_*` files at `results/fleet/` are the 12-15 ones (same split `x`; their `type_weight` is ν, used only by `weighted`); each fleet run directory keeps the exact `plan.json` it used.
