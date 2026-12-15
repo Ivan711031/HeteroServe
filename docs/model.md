@@ -4,7 +4,16 @@
 
 - The old version (v2, whose main line was the saturated throughput ν, which ignores the SLO) is kept in [model_v2_nu.md](model_v2_nu.md). The algebraic properties of the LP (the ordering of the three rates, the threshold structure) still hold when the coefficients are replaced by μ, and are reused here (Appendix A); but the conclusions in v2 about "what it is an upper bound of" depend on v2's assumptions A1a and A1b, and do not hold for μ. Its predictions P1–P8 are kept as they were (Appendix B).
 - The predictions in Section 6 were fixed **before any μ data existed**, and their criteria will not be changed afterwards.
-- The numbers in Sections 0–5 and 7 are all **descriptive**: they are observations from Ivan's smoke test and sweeps (`results/smoke/20261124T085017Z/`, `results/profiling/2026112*-sweep-*`), or are computed from them together with the Azure trace. The predictions judged so far are P1, P5, P6 and P7 (Appendix B); P6 and P7 were measured on 2026-12-14 (`results/profiling/20261214t*`), and Section 7 now reports them.
+- The numbers in Sections 0–5 and 7 are all **descriptive**: they are observations from Ivan's smoke test and sweeps (`results/smoke/20261124T085017Z/`, `results/profiling/2026112*-sweep-*`), or are computed from them together with the Azure trace. The v2 predictions judged so far are P1, P2, P5, P6 and P7 (Appendix B); P6 and P7 were measured on 2026-12-14 (`results/profiling/20261214t*`), and Section 7 now reports them. Section 10 has the HackMD 12/06 predictions S1–S3 and their results.
+
+
+> **Outcomes since this text was written (2026-11-25; updated 2026-12-16).** Sections 0–9 are kept as written before the data; where they say "wait for μ" or "no data yet", the answers are:
+> - **μ / SLO capacity**: measured as $C$ per GPU type and bucket on 2026-12-14 (and again 12-15) with the D19 search, which replaces the method of 5.4. Strict ratio 4090 / 5060 = 4.08, 3.59, 4.08, 15.9 for B1–B4. Results and verdicts (S1 fails, S1b, S2 and T4 hold) are in Section 10 and `docs/research_log.md` 2026-12-14 / 12-15.
+> - **ν**: all 15 classes saturated on both GPU types on 2026-11-25; ratio 3.37–4.10 (so the Lemma R5 bound in Appendix A is 4.10 / 3.37 = 1.22, not 1.168). P2 failed.
+> - **SLO**: the HackMD's p95-per-bucket thresholds, Strict (0.5 s / 50 ms) and Relaxed (1.5 s / 100 ms), are used everywhere (Section 10.1, `estimate.py` D18); the HackMD still calls the standard unconfirmed. `docs/slo_proposal.md` is historical.
+> - **Ray Serve's own latency (Q4)**: measured 2026-11-25: TTFT +7 to +38 ms (stream batching on a 50 ms grid), E2E about +4 ms. **GPU power**: measured 2026-11-25 (`analysis/gpu_power.py`).
+> - **Factors marked "not used yet" in Section 1** (remaining KV, token-level load, prefix cache): all used by the stage-2 router (`serving/policy.py`); prefix-cache effect measured in stage 2b.
+> - **Q3** (routers under the SLO): answered on configuration 4/1 by stage 1.3; **S3** passes on 4/1 (lp / weighted = 1.95 under Strict). Q5 is answered only for the request-count objective (`lp_admit*` in 1.3; the token-count and same-fraction variants were not run). Q1 and Q2 are not tested as written. Cross-node networking was bypassed with hostNetwork for the fleet runs but still blocks Ray Serve (`docs/status.md` Blockers).
 
 ---
 
@@ -276,7 +285,7 @@ But the conclusions in v2 about "what it is an upper bound of" (Lemmas 1, 1b, 3,
 | Prediction | Content | Status |
 |---|---|---|
 | P1 | The KV transition point can be computed in advance | 5060 passed; 4090 failed (9 misjudged points: 5 points where prefill compute saturated first, 4 points that were metrics-sampling artifacts) |
-| P2 | Comparative advantage increases with input length (ν) | Waiting for supplementary measurements (7 classes on the 4090 not saturated, `docs/router.md` Section 10); a secondary explanation in the new version |
+| P2 | Comparative advantage increases with input length (ν) | **Failed** (2026-11-25): all 15 classes saturated, r per input interval 3.91, 3.88, 3.51, 3.80, 3.77, not monotone, longest / shortest 0.96 (threshold ≥ 1.2); `results/profiling/20261125t120618z-sweep-rtx4090/p2.txt` |
 | P3 | Mixed load follows time sharing (ν) | Not done; Q1 is its version under the SLO |
 | C1 | Check before using $\Lambda^*(\mu)$ | Replaced by Q1 |
 | P4, P4b | Stability thresholds of round-robin and P2C (ν) | Not done; the comparison under the SLO is answered by Q3 instead |

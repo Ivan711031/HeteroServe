@@ -1,4 +1,6 @@
-# SLO threshold proposal (pending team decision)
+# SLO threshold proposal (historical)
+
+> **Historical (2026-11-24)**: proposal A was used only for the 12/03 fleet run. All later work uses the HackMD's p95-per-bucket thresholds, Strict (TTFT 0.5 s / TPOT 50 ms) and Relaxed (1.5 s / 100 ms) (`docs/model.md` 10.1, `analysis/estimate.py` D18, `fleet_report.py --hackmd`). Kept for the record; the body is unchanged.
 
 Proposed 2026-11-24. **Please decide before anyone looks at the sweep latency numbers**; once decided, record it in `docs/research_log.md` and in Section 5.4 of `docs/model.md`, and do not change it afterwards.
 

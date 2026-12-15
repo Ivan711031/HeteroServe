@@ -1,6 +1,8 @@
 # Deepening the project: the distributed systems angle (survey of 2026-11-24)
 
 > **HackMD is authoritative**: the project's problem and goals are correctly defined by [vincentCH's HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe) (mirrored in the repo as `research/survey_vincentCH.md`). This document moves the focus to distributed systems, which departs from the HackMD's core problem; it is only a side topic (2026-11-25, see `research/notes_1124_response.md`).
+>
+> **Outcome (2026-12-16)**: directions 1 and 2 became the stage-2 router (`serving/policy.py`) and the multi-router analysis (`docs/router.md` 11); direction 5 (energy) was measured on 2026-11-25 (`analysis/gpu_power.py`); directions 3, 4 and 6 were not pursued.
 
 This follows Phase 0 of the research process: "list alternative directions and compare them with the closest prior work". The three surveys (SLO, ecosystem, academic prior work) were done by different agents; key claims were spot-checked against the source code or arXiv (marked ✔). **There is no measurement data yet.**
 

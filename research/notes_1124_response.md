@@ -1,5 +1,7 @@
 # Response to the 11/24 notes (2026-11-25)
 
+> **Historical**: the answers here were carried into `docs/model.md` v3. Items it leaves open ("μ̂ has to wait", KV / token load / prefix not done, P6/P7, Ray Serve latency) were all done later; outcomes are in `docs/research_log.md` and `docs/status.md`. Kept for the record; the body is unchanged.
+
 Original notes: [survey_vincentCH.md](survey_vincentCH.md) (HackMD captured 2026-11-25).
 **The HackMD is the authoritative definition of the project**; where content in the repo conflicts with it (the old `docs/model.md`, now `docs/model_v2_nu.md`; `docs/router.md`, `research/directions.md`), the HackMD takes precedence, and it is the repo that has to change.
 All numbers below come from Ivan's sweep and smoke tests; there are no new measurements.

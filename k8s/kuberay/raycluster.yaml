@@ -123,7 +123,7 @@ spec:
             - {name: shm, emptyDir: {medium: Memory, sizeLimit: 8Gi}}
     # HAMi 把 4090 切成 3 份（每份 33% ≈ 8106 MiB，跟 5060 的 8151 MiB 相近），每份一個 Ray worker。
     # gpucores 0 = 不限算力（同卡 3 個 worker 靠 time-slicing 搶）；改成 33 = HAMi-core 節流。
-    # 要用哪一種，看 docs/model_v2_nu.md 的 P6、P7 結果決定。
+    # P6、P7（2026-12-14，docs/model_v2_nu.md）：gpucores=33 量不到效果，兩種模式的延遲與吞吐一樣。
     - groupName: gpu-4090-slice
       replicas: 0
       minReplicas: 0

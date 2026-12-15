@@ -2,7 +2,10 @@
 
 > **HackMD is authoritative**: the project's problem and goals are correctly defined by [vincentCH's HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe) (mirrored in the repo at `research/survey_vincentCH.md`). This document computes the routing fractions with ν, which does not match HackMD; until it switches to the capacity μ under the SLO, the predictions in Section 5 are not executed (2026-11-25, see `research/notes_1124_response.md`).
 
-Drafted 2026-11-24, revised the same day after an independent review (see `docs/research_log.md`). For the directions see directions 1 and 2 in `research/directions.md`. Notation follows `docs/model_v2_nu.md`. **No measurement data at all.**
+Drafted 2026-11-24, revised the same day after an independent review (see `docs/research_log.md`). For the directions see directions 1 and 2 in `research/directions.md`. Notation follows `docs/model_v2_nu.md`.
+
+> **Status (2026-12-16)**: live parts are Section 1 (Ray Serve 2.60 routing internals), Section 9 (simulator vs real Ray Serve) and Section 11 (multiple routers; used by `serving/policy.py`). Sections 2–8 and 10 are the ν-based model of 11-24/25, kept for the record: R-P1 to R-P4 were never run on the cluster.
+> The follow-up sweep in Section 10 was done on 2026-11-25: all 15 classes saturated, ratio 3.37–4.10, so the Lemma R5 bound is 4.10 / 3.37 = 1.22 < 1.235 and R-P1 is indistinguishable from WRR by the rule below; P2 failed. Router comparisons under the SLO were run instead as HackMD 1.3 and stage 2 (`docs/status.md`).
 
 ## 1. How Ray Serve 2.60 actually routes (from reading the source, `ray-2.60.0`)
 
@@ -275,7 +278,7 @@ $$\frac{\Lambda_{\text{thr}}}{\Lambda_{\text{pool}}}\le\frac{N_s+r_{\text{hi}}N_
 **Descriptive (not predictions): the 8 classes saturated on both sides**
 - The 4090-to-5060 speed ratio (dividing the ν̂ from `estimate.py nu`) lies in 3.375–3.941, $r_{\text{hi}}/r_{\text{lo}}=1.168$.
 - If all classes are still in this range after the supplementary measurements, then by R5, $\Lambda_{\text{thr}}/\Lambda_{\text{pool}}\le1.168<1.235$, and **R-P1 is declared indistinguishable from WRR before running** (the non-triviality in Section 5).
-- The speed ratios of these 8 classes do not grow with input length (in=1024: 3.94, 3.49; in=3072: 3.80, 3.38, 3.75). P2 is not judged: there is no data yet for in ≤ 512.
+- The speed ratios of these 8 classes do not grow with input length (in=1024: 3.94, 3.49; in=3072: 3.80, 3.38, 3.75). P2 is not judged: there is no data yet for in ≤ 512 (judged 2026-11-25: failed, see the status note at the top).
 - Meaning: for Qwen2.5-1.5B on these two GPU types, the 4090 is about 3.4–3.9x faster for every class, so comparative advantage is small. It may still be distinguishable from Ray's default P2C: P2C's loss comes from picking only 2 at random out of all replicas (Section 7), and is unrelated to comparative advantage.
 - Implication for the contribution claims (for the team to decide): if R-P1 is indistinguishable from WRR, the focus of the router part is "the loss of Ray's default P2C on heterogeneous GPUs and its remedy" and stale state (Sections 4 and 9), not the threshold itself.
 
@@ -283,11 +286,11 @@ $$\frac{\Lambda_{\text{thr}}}{\Lambda_{\text{pool}}}\le\frac{N_s+r_{\text{hi}}N_
 - 5060 median 0.098 (12 classes, 0.036–0.373), 4090 median 0.084 (8 classes, 0.043–0.243).
 - Close to κ = 1/8 in `test_routesim.py`; in that case the P99 ratio of T=10 to T=0 is about 1.3, so the R-P3 effect on the cluster may be smaller than the 1.83 of the toy example in Section 9.
 
-**Cluster network (`research/env_check.md` 2026-11-24)**:
+**Cluster network (`research/env_check.md` 2026-11-24; superseded by its 2026-12-03 entry: WireGuard star topology, experiments use hostNetwork on physical IPs)**:
 - Pod IPs are unreachable across nodes. The 5060 and the 4090 are on different nodes, so the cluster experiments R-P1 to R-P4 (one deployment's replicas span both GPU types) and KubeRay itself (head and workers across nodes) all have to wait until this is fixed. The cause has not been determined and the administrator needs to look into it (e.g., whether flannel's VXLAN packets between nodes are blocked; this is only a common cause, not verified).
 - The kubelet `clusterDNS` on node-29 and node-10 is misconfigured: KubeRay workers by default connect to the head via the head Service's DNS name (KubeRay v1.7.3 `pod.go`: the worker's init container waiting for GCS and `ray start --address` both use the head's FQDN; not tried on the cluster), so workers scheduled onto these two nodes cannot connect. Until this is fixed, Ray pods must specify kube-dns like the load pods do, or avoid these two nodes.
 
-## 11. Token load with multiple routers (extension of HackMD 12/06 2.2 / 2.4, 2026-12-07, no experiments yet)
+## 11. Token load with multiple routers (extension of HackMD 12/06 2.2 / 2.4, 2026-12-07; simulation only, no cluster experiment)
 
 **Problem**: the `inflight_tokens` of HackMD 2.2 / 2.4 is incremented and decremented by the router itself on send and on completion, without querying the replicas, hence "zero extra latency".
 But in Ray Serve every ingress replica (and every proxy) has its own router. When $R$ routers split the traffic evenly, each sees only the $1/R$ it sent itself:

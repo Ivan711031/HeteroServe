@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """整理 scripts/fleet_compare.sh 的結果：每個 (策略, 速率) 一列。
 
-SLO 用 docs/slo_proposal.md 的提案 A（**團隊還沒決定，暫用**）：
+預設 SLO 是 docs/slo_proposal.md 的提案 A（歷史，只有 12/03 那次用過）：
   TTFT ≤ max(1 s, L / 1536)、TPOT ≤ 100 ms，同時滿足才算達標；失敗、取消的請求算不達標；α = 0.9，每個輸入長度分開算。
+之後的報告都用 --hackmd（HackMD 每個桶的 p95：Strict 0.5,0.05、Relaxed 1.5,0.1）。
 欄位：
   n / ok        送出的請求數 / 成功數
   att_all       全部請求的達標比例

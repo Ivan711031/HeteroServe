@@ -191,14 +191,14 @@ the Azure conv bucket mix, seed 0, 300 seconds per rate; `--start` is the set in
 | B4 (3072) | 0.328 | 2.04 | 10.35 | 12.05 | 2.11 | 7.93 | 31.5 | 5.92 |
 
 Control = $0.7\,\hat\nu$ (the same for both SLOs). All 16 cells converged. Difference from the v1 predictions (`capacity_v1.json`): 5060 B4 Strict 0.434 → 0.328 (−24%), all others ≤ 10%.
-**5060 B4 Strict is especially unstable**: the c=1 TTFT is already 55% of the threshold, so $C$ is very sensitive to the per-step time (the "deadline slack" of 10.2), and this cell is expected to have the largest prediction error.
+**5060 B4 Strict is especially unstable**: the c=1 TTFT is already 55% of the threshold, so $C$ is very sensitive to the per-step time (the "deadline slack" of `docs/model.md` 10.2), and this cell is expected to have the largest prediction error.
 
-**The twin's verdicts on 10.3 (descriptive, not counted)**:
+**The twin's verdicts on `docs/model.md` 10.3 (descriptive, not counted)**:
 - S1: $r_{B4}/r_{B1}$ = 6.46 ≥ 2.0, but B1→B2 drops 9.8% (> the 5% allowed) → **the twin predicts that S1's monotonicity will fail**.
   Cause: the 5060's B1 and B2 under Strict exceed on **TPOT** first (at the first failing rate, TPOT 54.5 and 50.1 ms, TTFT 0.21 and 0.44 s); the 4090's B1 and B2 reach throughput saturation (TTFT jumps to 1.4 s).
 - S1b: the 5060's B3 and B4 both fail first on TTFT (0.503 and 0.501 s; TPOT 31 and 15 ms) → holds.
 - S2: Strict 6.46 ≥ 1.5 × Relaxed 1.34 → holds.
-- The M/D/1 closed-form model of 10.2 predicted in advance $r_{B4}/r_{B1}$ ≈ 4.1 (Strict) and ≈ 1.25 (Relaxed); twin v2 gives 6.46 and 1.34 (v1 gives 4.78 and 1.41). The direction and order of magnitude agree.
+- The M/D/1 closed-form model of `docs/model.md` 10.2 predicted in advance $r_{B4}/r_{B1}$ ≈ 4.1 (Strict) and ≈ 1.25 (Relaxed); twin v2 gives 6.46 and 1.34 (v1 gives 4.78 and 1.41). The direction and order of magnitude agree.
 
 **Cluster measurement time**: the twin's search needs 43 runs for the 5060 and 39 runs for the 4090 (about 5.5 minutes each); running both GPU types at the same time takes about 4 hours.
 

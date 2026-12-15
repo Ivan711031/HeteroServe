@@ -1,5 +1,7 @@
 # Evaluation of vincentCH's survey: its usefulness for HeteroServe
 
+> **Historical (2026-11-22)**: of its suggested steps, the Azure trace, trace replay (`loadgen.py --trace`) and the fixed-fleet LP bound were done; inter-node bandwidth was not measured. The project later switched from Qwen2.5-3B to 1.5B. Kept for the record; the body is unchanged.
+
 Original: [survey_vincentCH.md](survey_vincentCH.md) (source https://hackmd.io/@vincentCH/rkkw56bpfe)
 Evaluation date: 2026-11-22. Paper information was confirmed from abstracts and search results; the full texts were not read.
 

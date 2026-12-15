@@ -1,5 +1,7 @@
 # HeteroServe: LLM Inference on a Consumer-Grade Heterogeneous GPU Cluster — Measurement, Routing, and Capacity
 
+> **Historical (2026-11-20)**: superseded by the [HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe) plan and `docs/model.md`; current progress is in `docs/status.md`. Since then: the design moved to KubeRay, which needs the operator its "install no operator" rule excluded (not installed on the cluster as of 2026-12-16, so cluster runs use `profiling/fleet.py` as the router); vLLM runs on the 5060 (sm_120), and the routing comparisons use the LP bounds of `analysis/upper_bound.py` instead of an offline simulation. Kept for the record; the body is unchanged.
+
 **Project Proposal v2**
 Experimental platform: AI Maker Kubernetes cluster (actually available: 12 × RTX 5060 8 GB, 3 × RTX 4090 24 GB)
 Date: 2026-11-20
