@@ -790,3 +790,18 @@ Pre-registered (2026-12-10) verdicts, single seed:
 
 S3 exactly as written in `docs/model.md` 10.3 (lp vs weighted, loads 0.3 × 1.1^k × Λ_max for k = 0..15, 3 seeds, 180 s each, D18 per bucket, goodput = D2), on 4/1 only, the one configuration the cluster allows today
 (`plan_strict_nu_4x5060_1x4090.json`: the same LP split as 1.3, plus ν type weights 7.28 / 26.55 for weighted). S3's pass criterion needs all four configurations, so this run can only give the 4/1 part: goodput(lp) / goodput(weighted) here, not the verdict.
+
+### 2026-12-15 S3 results on 4/1
+
+Run 01:27–07:01 UTC (`results/fleet/20261215t012728z-fleet`), 96 runs (16 loads × 2 policies × 3 seeds), no cancelled requests below Λ_max. A rate passes when all 3 seeds pass D18 in every bucket; goodput = D2 (the grid point before the first failing one).
+
+| | grid 12.7 → 52.9 req/s (0.3–1.25 × 42.18) | goodput |
+|---|---|---|
+| Strict, lp | `PPPPPPPPPPPP....` | **36.1** (0.86×) |
+| Strict, weighted | `PPPPP..P........` | **18.5** (0.44×) |
+| Relaxed, lp | `PPPPPPPPPPPPP...` | 39.7 |
+| Relaxed, weighted | `PPPPPPPPPPPPP...` | 39.7 |
+
+- Strict: goodput(lp) / goodput(weighted) = **1.95 ≥ 1.2**, so 4/1 meets S3's criterion. The S3 verdict itself needs the other three configurations (12/1, 3/12, 3/6), which the cluster cannot run today; S3 stays **undecided** (1 of 4 configurations, passing).
+- Relaxed: the two tie (39.7 = 39.7), as in the 12/03 data. The gap appears only under the strict deadline, which is the mechanism of `docs/model.md` 10.2 (the slow GPU's unloaded latency approaches the deadline).
+- weighted passes again at 24.7 after failing at 20.4 and 22.4; D2 counts the first failure, as fixed before the data.
