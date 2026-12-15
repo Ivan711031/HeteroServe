@@ -668,6 +668,143 @@ Untested explanations: vLLM decodes through CUDA graphs, which may bypass HAMi-c
 because `pip install aiohttp` in the load pods took 11–47 s (network), so capped P6 does not meet the 10 s rule and is descriptive only (its common-window ratios agree within 0.02).
 To start load pods together in future, have loadgen wait for an agreed wall-clock start instead of relying on pod start-up time.
 
+## 2026-12-14 Exploratory: does `gpucores` work without CUDA graphs? (fixed before measuring)
+
+P7 found that `gpucores=33` changes nothing (capped = free, idle and loaded). Candidate explanation: vLLM decodes through CUDA graphs, and a graph launch
+may bypass HAMi-core's throttling of individual kernel launches. Check: repeat P7 in both modes with `vllm serve --enforce-eager` (no CUDA graphs),
+everything else as on 12-14 (same 4090 node if free, K = 3, victim (128, 512) c=1 via `sweep.py`, neighbours (128, 1024) at 12 req/s for 600 s with `--timeout 120`, victim starts after 60 s of load).
+Eager mode is slower by itself, so the comparison is eager-capped vs eager-free, not vs the 12-14 numbers. **Exploratory, one run per condition; it does not change the P7 verdict.**
+- **E1 (throttling engages without graphs)**: eager-capped idle TPOT p50 ≥ 1.10 × eager-free idle, **or** eager-capped loaded/idle ratio ≤ 0.8 × the eager-free ratio.
+- If E1 holds: graphs are the likely reason `gpucores` had no effect on 12-14. If not: graphs are not the (only) reason; the next suspect is the NVML-feedback limiter.
+- Also reported: eager-free idle and loaded TPOT vs the 12-14 graph-mode numbers (4.20 / 16.98 ms), descriptive.
+
+### 2026-12-14 Results: E1 does not hold (CUDA graphs are not why `gpucores` has no effect)
+
+Run 10:51–11:33 UTC on the same 4090 node, `scripts/render_slices.sh` output plus `--enforce-eager`, 3 slices (`results/profiling/20261214t1*eager*`, status `eager_status_20261214.txt`).
+All four victim runs: 32 requests, 0 failed; victim windows at neighbour t0 + 96–384 s (free) and + 85–373 s (capped), inside the load. Neighbour runs pass D12.
+
+| mode (eager) | victim TPOT p50 idle | loaded | loaded / idle | neighbour completion rate (req/s) |
+|---|---|---|---|---|
+| free (`gpucores: 0`) | 5.45 ms | 17.69 ms | 3.25 | 3.24, 3.23 |
+| capped (`gpucores: 33`) | 5.76 ms | 17.66 ms | 3.07 | 3.18, 3.19 |
+
+- **E1**: capped idle / free idle = 1.056 (< 1.10) and capped ratio / free ratio = 0.945 (> 0.8) → **does not hold**. Without CUDA graphs `gpucores=33` still has almost no effect on latency or throughput (at most ~6% slower idle, ~2% lower neighbour throughput, within what one run can resolve).
+- Eager vs graph mode (descriptive): idle 5.45 vs 4.20 ms (graphs save ~23%); loaded about the same (17.69 vs 16.98 ms), so contention, not launch overhead, dominates the loaded case.
+- For reference, the 12-14 graph-mode neighbour rates were free 3.04 / 3.20, capped 2.96 / 2.71 req/s.
+- Next suspect (not tested): HAMi-core's limiter itself, which throttles from utilization feedback and may not hold back a process when the card is shared with only other capped processes. Checking it needs HAMi-core logs (`LIBCUDA_LOG_LEVEL`) or a pure-CUDA microbenchmark, outside this project's scope.
+
+## 2026-12-14 Stage 1.1: SLO capacity C on both GPU types
+
+Commands as in `docs/status.md` (whole-card `vllm-smoke-5060` / `-4090`, load pod on the same node, Azure conv trace, 300 s per rate, Strict 0.5 s / 50 ms, Relaxed 1.5 s / 100 ms).
+Two tool bugs stopped the first attempts before any valid data and were fixed first (no measurement was discarded for its result):
+1. The trace ConfigMap (0.7 MB) exceeded the 256 KiB last-applied annotation of client-side `kubectl apply` → server-side apply (`ad9e263`).
+2. `/v1/models` was asked once with a 10 s timeout; after an overloaded run vLLM answered too late and the 5060 search ended with a `KeyError` after 5 runs → retry for up to 3 min (`e4a97d7`). The 5060 search was restarted from scratch; the 4090 search ran through unaffected.
+
+Results (`results/profiling/20261214t121421z-capacity-rtx5060`, `20261214t114619z-capacity-rtx4090`; 39 + 29 runs, 0 invalid, all cells converged, none censored or non-monotone):
+
+| Bucket | 5060 Strict | 5060 Relaxed | 4090 Strict | 4090 Relaxed | r Strict | r Relaxed |
+|---|---|---|---|---|---|---|
+| B1 (256) | 20.6 | 21.7 | 84.2 | 84.2 | 4.08 | 3.88 |
+| B2 (768) | 7.27 | 7.65 | 26.1 | 26.1 | 3.59 | 3.41 |
+| B3 (1536) | 3.56 | 3.94 | 14.5 | 14.5 | 4.08 | 3.69 |
+| B4 (3072) | 0.619 | 2.31 | 9.84 | 10.9 | 15.9 | 4.71 |
+
+Verdicts against criteria fixed before the data:
+- **T4 (twin.md 3)**: twin 12/16 cells within 1.3× (= 0.75, threshold ≥ 0.75), control 0.7 ν̂ 10/16 → **passes**, at the threshold. Misses: 4090 B1 both SLOs, 4090 B2 Relaxed (twin +29–39%), 5060 B4 Strict (−47%).
+- **S1 (model.md 10.3)**: r_B4 / r_B1 = 3.9 ≥ 2.0, but B1→B2 drops 12% (> 5%) → **fails**; the twin predicted this failure (it predicted −9.8%).
+- **S1b**: 5060 at the first failing Strict rate fails on TTFT in B3 (0.540 s, TPOT 45.8 ms) and B4 (0.509 s, 17.0 ms) → **holds**.
+- **S2**: 3.9 ≥ 1.5 × 1.21 → **holds** (Strict / Relaxed = 3.2; model ≈ 3.3, twin 4.8).
+- Reading: the comparative advantage of the 4090 is flat (≈ 3.6–4.1×) for B1–B3 and jumps only at B4 under Strict, where the 5060's unloaded TTFT is close to the 0.5 s deadline. For planning this means "B4 goes to the 4090" matters much more than any ordering among B1–B3.
+- Files: the per-request CSVs (`b<bucket>_r<rate>.csv`) are committed gzipped (`.csv.gz`, 56 MB → about 12 MB); `gunzip` them before re-running `estimate.py` on single runs. `capacity.json` holds every run's p95, CI, backlog test and verdict.
+
+## 2026-12-14 Stage 1.2 plans and stage 1.3 setup (fixed before measuring)
+
+1.2: `fleet_plan.py --capacity <the two 1.1 capacity.json> --slo strict` for the four HackMD configurations (`results/fleet/plan_strict_*.json`).
+LP capacity Λ_max (req/s) and the baselines' bounds: 12/1 77.7 (rr 36.2, p2c 39.5), 12/3 126.5 (41.7, 53.1), 6/3 95.2 (25.0, 40.1), 4/1 42.2 (13.9, 18.6).
+The plan is the same in shape for all four: B1 and B4 to the 4090, B2 to the 5060s, B3 split (4/1: 80% to the 5060s). Comparative-advantage order 3072 > 256 > 1536 > 768, not monotone in length (S1).
+
+1.3: only 10 5060 nodes are usable today (two are NotReady), so 12/1 and 12/3 cannot run. Order: **4/1 first** (4 × 5060 + 1 × 4090 + a load node), then 6/3 if three 4090s are free.
+Everything else as in `docs/status.md`: 11 policies (rr, p2c, prefix, lp, lp_rr, lp_p2c, lp_prefix, lp_admit, lp_admit_rr, lp_admit_p2c, lp_admit_prefix) × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max,
+one seed, 180 s per run + 60 s grace; reported with `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed). Descriptive comparison (HackMD 1.3 has no pass criterion); S3 (lp vs weighted, 3 seeds) is a separate experiment.
+
+### 2026-12-14 Stage 1.3 results, configuration 4/1
+
+Run 15:50–19:14 UTC (`results/fleet/20261214t154953z-fleet`), 4 × 5060 + 1 × 4090 whole cards, load pod on a fifth 5060 node, rates 21.1 / 33.7 / 42.2 / 50.6 / 63.3 req/s (0.5–1.5 × Λ_max = 42.18).
+All runs: lag p99 ≤ 4 ms; requests cancelled only above Λ_max.
+
+**lp_admit bug found and rerun**: below Λ_max the first run's lp_admit* sent 100% (0.5×) and 75% (0.8×) of requests to the 4090 and failed. Cause: the admission LP (max accepted) has many optimal splits below capacity, and HiGHS returned a vertex that fills the 4090 exactly to C while the 5060s idle.
+Fixed in `upper_bound.solve_admission` (second LP: least max-utilization among the optimal splits; `c124c86`), then all lp_admit* × 5 loads were rerun 19:20–20:34 (`results/fleet/20261214t192001z-fleet`). The first lp_admit* runs are kept under `invalid_degenerate_admission/`, not used.
+
+Goodput rate (highest load at which every bucket passes; `fleet_report.py`), req/s:
+
+| policy | Strict | Relaxed |
+|---|---|---|
+| rr, prefix | 21.1 (0.5×) | 21.1 |
+| p2c | 21.1 | 33.7 (0.8×) |
+| lp, lp_admit (random within a type) | 33.7 (0.8×) | 42.2 |
+| lp_rr, lp_p2c, lp_prefix, lp_admit_rr, lp_admit_p2c, lp_admit_prefix | **42.2 (1.0×)** | 42.2 |
+
+- The LP split doubles the Strict goodput of every class-unaware baseline (42.2 vs 21.1). The plan's own bounds for rr (13.9) and p2c (18.6) were conservative: both passed at 21.1.
+- Within a GPU type, random choice is the weak point: lp and lp_admit fail at exactly Λ_max (worst bucket attainment 0.92), while rr / p2c / prefix inside the type pass (≥ 0.97).
+- rr and prefix send 20% of requests to the 4090 (its share of the 5 cards); p2c 31–39%; the LP variants 60%. rr and prefix collapse at 0.8× (TTFT p50 4.5–5 s), p2c degrades more slowly.
+- Above Λ_max no policy meets the SLO in every bucket. Admission (rejects 7% at 1.2×, 16% at 1.5×, all from B4 first) keeps 27–34 SLO-meeting req/s at 1.2× and 17–26 at 1.5×; without admission lp* falls to 10–17 and < 1. Rejecting until each type sits exactly at C leaves no margin, so admission alone does not restore SLO compliance.
+- Files: per-request CSVs gzipped; `report_strict.txt` / `report_relaxed.txt` and `summary_*.csv` in each run directory.
+
+## 2026-12-14 Stage 2a setup (fixed before measuring)
+
+Single-turn Azure load on the same 4/1 fleet and plan as 1.3 (the third 4090 is still in use by someone else, so 6/3 waits).
+Policies lp_p2c (control, the best 1.3 baseline), hetero, hetero_nospill, hetero_nogate; loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max; `HETERO_ARGS="--deadline 0.5"` (Strict TTFT), other hetero parameters at `DEFAULT_PROFILE`.
+HackMD gives no experiment design or criterion for stage 2, so this is descriptive: goodput rate and SLO-meeting rate per policy, and what spill / gate change relative to hetero.
+
+### 2026-12-14 Stage 2a results (single-turn Azure, 4/1)
+
+Run 20:40–21:56 UTC (`results/fleet/20261214t204030z-fleet`), 20 runs, no client lag except hetero / hetero_nospill at 1.5× (lag p99 60 ms, from gating).
+
+| policy | goodput Strict | Relaxed | worst-bucket attainment at 1.0× | SLO-meeting req/s at 1.2× |
+|---|---|---|---|---|
+| lp_p2c (control) | **42.2** | 42.2 | 0.978 | 17.1 |
+| hetero_nospill | **42.2** | 42.2 | 0.963 | 4.6 |
+| hetero | 33.7 | 33.7 | 0.788 | 6.0 |
+| hetero_nogate | 33.7 | 33.7 | 0.742 | 10.8 |
+
+- Below Λ_max the stage-2 router behaves like the LP split (60% to the 4090) and passes; it does not add goodput over lp_p2c on this single-turn load.
+- Spill is almost never used at ≤ 1.0× (4 and 1 spilled requests at 0.8× and 1.0×). hetero and hetero_nospill differ by **one** spilled request at 1.0×, yet their worst-bucket attainment is 0.79 vs 0.96:
+  at exactly Λ_max a single seed cannot separate these policies (the run-to-run spread is larger than the policy effect). The 1.0× verdicts are therefore "cannot tell apart", not "spill hurts".
+- At 1.2× spill sends 454 requests (5%) to the 5060s, mostly B1, and the gate holds requests at the router (median wait 7.4 s), so nothing is cancelled (ok 100%) but TTFT rises to a median of 9.8 s; SLO-meeting rate 6.0 req/s.
+  Without the gate (hetero_nogate) requests are cancelled instead and the SLO-meeting rate is 10.8; lp_p2c keeps 17.1. In overload, holding requests at the router does not help the SLO; admission (1.3: 27–34 req/s at 1.2×) does.
+
+### 2026-12-15 Stage 2b results (ShareGPT multi-turn, 4/1) and the 2.3 predictions
+
+Run 2026-12-14 21:59 – 12-15 00:48 UTC (`results/fleet/20261214t215858z-fleet`), sessions plan `plan_strict_sessions_4x5060_1x4090.json` (Λ_max = 51.8), THINK = 5 s, nominal loads 25.9 / 41.4 / 51.8 / 62.1 / 77.7 req/s.
+The load is closed-loop, so the real rate (`rate_real`) falls below nominal when a policy slows down: at 1.5× it is 49–50 req/s for the hetero variants and 68–71 for lp_p2c / lp_prefix / p2c / prefix. Overload comparisons are therefore not at equal offered load.
+
+Goodput rate (Strict and Relaxed alike): hetero, hetero_noprefix, hetero_nosticky, lp_p2c, lp_prefix **41.4 (0.8×)**; p2c and prefix 25.9 (0.5×). At 1.0× no policy passes every bucket;
+SLO-meeting rate at 1.0×: hetero_nosticky 38.9, hetero 37.4, lp_prefix 32.2, hetero_noprefix 31.7, p2c 23.7, lp_p2c 23.1, prefix 10.8.
+
+Pre-registered (2026-12-10) verdicts, single seed:
+- **P23-1 fails**: sticky / (sticky + migrate) for hetero is 0.038 at 0.5× (interval [0.15, 0.40]); it does rise at 1.2× (0.41). Below capacity the router almost always migrates the prefix to the 4090, so the cost model's stay condition (cached share > 0.737) is rarely met, as the 12-10 estimate (20% of crossing turns) suggested it might be, but even less often.
+- **P23-2 fails, by a hair at 1.0×**: median TTFT of the B turns, hetero / hetero_nosticky = 0.0928 / 0.0842 s = **1.102** at 1.0× (criterion ≤ 1.10) and 2.54 / 7.63 = 0.33 at 1.2×. Staying clearly helps once the 4090 queues (1.2×); at 1.0× the two cannot be told apart with one seed.
+- **P23-3 holds**: vLLM prefix-cache hit rate hetero > hetero_noprefix at every load (0.55 vs 0.42, 0.53 vs 0.40, 0.36 vs 0.30, 0.28 vs 0.18, 0.17 vs 0.10) and prefix > p2c at every load (0.85 vs 0.32, 0.41 vs 0.27, 0.23 vs 0.21, 0.23 vs 0.19, 0.25 vs 0.17). The router-side LRU tracks the real cache.
+
+## 2026-12-15 S3 on configuration 4/1 (setup fixed before measuring)
+
+S3 exactly as written in `docs/model.md` 10.3 (lp vs weighted, loads 0.3 × 1.1^k × Λ_max for k = 0..15, 3 seeds, 180 s each, D18 per bucket, goodput = D2), on 4/1 only, the one configuration the cluster allows today
+(`plan_strict_nu_4x5060_1x4090.json`: the same LP split as 1.3, plus ν type weights 7.28 / 26.55 for weighted). S3's pass criterion needs all four configurations, so this run can only give the 4/1 part: goodput(lp) / goodput(weighted) here, not the verdict.
+
+### 2026-12-15 S3 results on 4/1
+
+Run 01:27–07:01 UTC (`results/fleet/20261215t012728z-fleet`), 96 runs (16 loads × 2 policies × 3 seeds), no cancelled requests below Λ_max. A rate passes when all 3 seeds pass D18 in every bucket; goodput = D2 (the grid point before the first failing one).
+
+| | grid 12.7 → 52.9 req/s (0.3–1.25 × 42.18) | goodput |
+|---|---|---|
+| Strict, lp | `PPPPPPPPPPPP....` | **36.1** (0.86×) |
+| Strict, weighted | `PPPPP..P........` | **18.5** (0.44×) |
+| Relaxed, lp | `PPPPPPPPPPPPP...` | 39.7 |
+| Relaxed, weighted | `PPPPPPPPPPPPP...` | 39.7 |
+
+- Strict: goodput(lp) / goodput(weighted) = **1.95 ≥ 1.2**, so 4/1 meets S3's criterion. The S3 verdict itself needs the other three configurations (12/1, 3/12, 3/6), which the cluster cannot run today; S3 stays **undecided** (1 of 4 configurations, passing).
+- Relaxed: the two tie (39.7 = 39.7), as in the 12/03 data. The gap appears only under the strict deadline, which is the mechanism of `docs/model.md` 10.2 (the slow GPU's unloaded latency approaches the deadline).
+- weighted passes again at 24.7 after failing at 20.4 and 22.4; D2 counts the first failure, as fixed before the data.
 ## 2026-12-15 HackMD 1.1: SLO capacity $C$ on the cluster; 1.2: LP plans from $C$
 
 **1.1 run.** One vLLM pod per GPU type (5060 and 4090 smoke pods, Qwen2.5-1.5B, vLLM 0.29.0), load pod on the same node, both GPU types measured in parallel, 10:00–13:24 UTC.
@@ -706,3 +843,7 @@ Order of comparative advantage (both SLOs): 3072 > 256 > 1536 > 768 (`monotone: 
 
 These are model upper bounds (additivity of $C$ assumed, Q1/Q2 untested). Under Strict the LP bound is 1.2–1.4× the pooled bound and 2–3.8× RR; under Relaxed the LP gains over pooling only 3.5–5%.
 That predicts S3 (lp vs weighted, ≥ 1.2×) is plausible under Strict and that Relaxed will show little difference. Next: 1.3 needs 13–15 nodes (one 5060 is NotReady).
+
+### 2026-12-15 Note: two independent 1.1 runs agree
+
+Stage 1.1 was measured twice, independently: 2026-12-14 (`results/profiling/20261214t121421z-capacity-rtx5060`, `20261214t114619z-capacity-rtx4090`; used for every 1.3 / 2a / 2b / S3 run above) and 2026-12-15 (`20261215t100045z-capacity-rtx5060`, `20261215t100130z-capacity-rtx4090`). 15 of 16 cells give the same $C$; the one difference is 5060 B3 Relaxed, 3.94 vs 4.04 (one step of the 5% grid). All verdicts (T4, S1, S1b, S2) are the same. The `plan_strict_*` files at `results/fleet/` are the 12-15 ones (same split `x`; their `type_weight` is ν, used only by `weighted`); each fleet run directory keeps the exact `plan.json` it used.

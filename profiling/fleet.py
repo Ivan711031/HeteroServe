@@ -54,8 +54,8 @@ from pathlib import Path
 import aiohttp
 
 sys.path.insert(0, str(Path(__file__).parent))
-from sweep import (METRICS, cache_config, get_json, get_metrics_text, make_connector, one_request,  # noqa: E402
-                   parse_metrics, sample_metrics, utc_now)
+from sweep import (METRICS, cache_config, get_json, get_metrics_text, make_connector, model_id,  # noqa: E402
+                   one_request, parse_metrics, sample_metrics, utc_now)
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "analysis"))
 sys.path.insert(0, str(Path(__file__).parents[1] / "serving"))
@@ -274,7 +274,7 @@ async def main(argv=None):
     out.parent.mkdir(parents=True, exist_ok=True)
     meta_path = out.with_name(out.stem + "_meta.json")
     async with aiohttp.ClientSession(connector=make_connector()) as session:
-        models = [(await get_json(session, f"{u}/v1/models"))["data"][0]["id"] for u in urls]
+        models = [await model_id(session, u) for u in urls]
         if len(set(models)) != 1:
             raise SystemExit(f"backend 的模型不一樣：{models}")
         model = models[0]

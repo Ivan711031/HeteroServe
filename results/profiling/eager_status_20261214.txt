@@ -1,0 +1,17 @@
+2026-12-14T10:51:25Z start: git=edee811
+2026-12-14T10:58:17Z ready: vllm-slice-k3-eagerfree-1 vllm-slice-k3-eagerfree-2 vllm-slice-k3-eagerfree-3
+2026-12-14T10:58:17Z P7 eagerfree alone
+2026-12-14T11:00:25Z P7 eagerfree alone done: exit=0
+2026-12-14T11:00:25Z P7 eagerfree loaded: neighbours 2, 3 at 12 req/s 128:1024 for 600 s
+2026-12-14T11:07:10Z P7 eagerfree loaded done: exit=0 victim took 315s (must be < ~540 s)
+2026-12-14T11:12:43Z P7 eagerfree neighbours done
+2026-12-14T11:12:45Z deleted: vllm-slice-k3-eagerfree-1 vllm-slice-k3-eagerfree-2 vllm-slice-k3-eagerfree-3
+2026-12-14T11:18:41Z ready: vllm-slice-k3-eagercapped-1 vllm-slice-k3-eagercapped-2 vllm-slice-k3-eagercapped-3
+2026-12-14T11:18:41Z P7 eagercapped alone
+2026-12-14T11:20:49Z P7 eagercapped alone done: exit=0
+2026-12-14T11:20:49Z P7 eagercapped loaded: neighbours 2, 3 at 12 req/s 128:1024 for 600 s
+2026-12-14T11:27:18Z P7 eagercapped loaded done: exit=0 victim took 299s (must be < ~540 s)
+2026-12-14T11:33:08Z P7 eagercapped neighbours done
+2026-12-14T11:33:09Z deleted: vllm-slice-k3-eagercapped-1 vllm-slice-k3-eagercapped-2 vllm-slice-k3-eagercapped-3
+2026-12-14T11:33:09Z cleanup: deleting this driver's pods / services
+2026-12-14T11:33:10Z FINISHED

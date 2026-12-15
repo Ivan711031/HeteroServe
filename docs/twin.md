@@ -202,6 +202,19 @@ Control = $0.7\,\hat\nu$ (the same for both SLOs). All 16 cells converged. Diffe
 
 **Cluster measurement time**: the twin's search needs 43 runs for the 5060 and 39 runs for the 4090 (about 5.5 minutes each); running both GPU types at the same time takes about 4 hours.
 
+### 5.1 T4 result (cluster, 2026-12-14): **passes, at the threshold**
+
+All 16 cells converged on both sides. Hits ($|\ln(C_{\text{twin}}/C)|\le\ln 1.3$): twin **12/16 = 0.75** (needed ≥ 0.75), control 10/16 = 0.62 (needed strictly fewer) → passes.
+
+| Bucket | 5060 Strict | 5060 Relaxed | 4090 Strict | 4090 Relaxed |
+|---|---|---|---|---|
+| B1 (256) | 20.6 (twin +13%) | 21.7 (+22%) | 84.2 (**+36%** ✗) | 84.2 (**+39%** ✗) |
+| B2 (768) | 7.27 (+5%) | 7.65 (+5%) | 26.1 (+29%) | 26.1 (**+32%** ✗) |
+| B3 (1536) | 3.56 (−20%) | 3.94 (−3%) | 14.5 (+14%) | 14.5 (+19%) |
+| B4 (3072) | 0.619 (**−47%** ✗) | 2.31 (−12%) | 9.84 (+5%) | 10.9 (+11%) |
+
+Misses: the 4090 at short inputs and high rates (the twin overestimates C by 29–39%, consistent with the underestimated 4090 TTFT at high concurrency in T1/T2 and the missing API-server CPU cost, Section 6), and 5060 B4 Strict, which Section 5 flagged as the most sensitive cell. Search length: 39 runs (5060) and 29 (4090) vs the twin's 43 and 39.
+
 ## 6. Limitations
 
 - The model has only the GPU step time; the API server's CPU overhead, the network, and Ray Serve's stream batching are not in it. The underestimated 4090 TTFT at high concurrency (T1, T2) may be exactly this.

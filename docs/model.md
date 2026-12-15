@@ -235,7 +235,7 @@ All measurements on one 4090 split into $K=3$ (`gpumem-percentage: 33`, about 81
   | free (`gpucores: 0`) | 4.20 ms | 16.98 ms | **4.04** | ≥ 1.5 ✓ |
   | capped (`gpucores: 33`) | 4.20 ms | 16.92 ms | **4.03** | ≤ 1.2 ✗ |
 
-  and capped is not slower than free when idle (4.2024 vs 4.2036 ms; predicted strictly slower ✗). HAMi did apply the limit (`CUDA_DEVICE_SM_LIMIT=33` and `libvgpu.so` inside the pod), but it changed neither latency nor throughput (capped P6, descriptive: 0.781 / 0.930, the same as free). Why is untested; one candidate is that vLLM decodes through CUDA graphs, which may bypass HAMi-core's throttling of individual kernel launches (check: capped with `--enforce-eager`).
+  and capped is not slower than free when idle (4.2024 vs 4.2036 ms; predicted strictly slower ✗). HAMi did apply the limit (`CUDA_DEVICE_SM_LIMIT=33` and `libvgpu.so` inside the pod), but it changed neither latency nor throughput (capped P6, descriptive: 0.781 / 0.930, the same as free). CUDA graphs are not the reason: an exploratory repeat with `--enforce-eager` (research_log.md 2026-12-14) gave free 5.45 → 17.69 ms (3.25×) and capped 5.76 → 17.66 ms (3.07×), so `gpucores=33` still had almost no effect (pre-registered E1 not met). Why the limiter does not engage is untested.
 - **Theoretical benefit** (unchanged, not measured; P8 needs the fleet): it makes class-unaware schedulers less affected by the difference between small and large GPUs.
   - Even distribution: v2 Lemma 5.
   - The Ray default P2C as well: for a single class, looking only at throughput, the upper bound rises from 19.1 to 20.1–23.8 (`p2c_bound`; capacity per slice = 1/3 of the whole GPU minus a 0–20% loss, speed ratio 3.375–3.941; descriptive). With the measured loss (slices at 0.78–0.93 of the whole card in total) this range applies.
@@ -252,7 +252,7 @@ All measurements on one 4090 split into $K=3$ (`gpumem-percentage: 33`, about 81
 
 1. Objective: A (maximum request rate, recommended) or B (minimum power), or both.
 2. SLO thresholds (`docs/slo_proposal.md`). μ has to wait for this.
-3. ~~Whether to continue measuring P6 and P7 for HAMi slicing.~~ Measured on 2026-12-14 (Section 7); still open: whether to look into why `gpucores` has no effect, and P8.
+3. ~~Whether to continue measuring P6 and P7 for HAMi slicing.~~ Measured on 2026-12-14 (Section 7); CUDA graphs ruled out as the reason `gpucores` has no effect (Section 7); still open: what does cause it, and P8.
 4. Whether to do output-length prediction: the upper limit in Proposition R3 needs the capacity for each (input, output) (Section 4); in the trace only two intervals have a mix of outputs, so the value may be limited.
 5. Scope: the HackMD says "model the various factors as a linear program"; this document puts only input length into the LP and the rest into real-time rules (Section 4). Agree with this split, or also write KV and other factors into the LP.
 6. The data does not support "the two GPU generations have a structural gap in different phases" (Section 2). If μ is the same, the project's focus will be "speed weighting + real-time state", rather than splitting traffic by request length.
@@ -357,6 +357,7 @@ What this adds: (1) attributing this phenomenon to "the slow GPU's unloaded late
   - **Pass**: goodput(lp) ≥ 1.2 × goodput(weighted) in all 4 configurations. The grid step is 1.1x, so in practice they must differ by two or more grid points.
   - Non-trivial: under Relaxed, the two tied in the 12/03 results (36 = 36).
   - Cost: 16 rates × 2 policies × 3 seeds × about 195 seconds ≈ 5.2 hours per configuration, about 21 hours for 4 configurations. The other policies (rr, p2c, lp_admit, hetero) are run on a coarser grid, as descriptive results.
+- **Results (2026-12-14, `docs/research_log.md`)**: Strict $r_i$ = 4.08, 3.59, 4.08, 15.9 (B1→B4), Relaxed 3.88, 3.41, 3.69, 4.71. **S1 fails** on monotonicity (B1→B2 −12% > 5%; $r_{B4}/r_{B1}$ = 3.9 ≥ 2.0 holds); the twin had predicted this failure (5060 B1, B2 fail on TPOT first, the 4090 saturates). **S1b holds** (5060 first failing rate, Strict: B3 TTFT 0.540 s / TPOT 45.8 ms, B4 0.509 s / 17.0 ms). **S2 holds** (3.9 ≥ 1.5 × 1.21; ratio 3.2, model ≈ 3.3). **S3 on 4/1 (2026-12-15)**: Strict goodput lp 36.1 vs weighted 18.5 req/s (1.95 ≥ 1.2), Relaxed tie 39.7 = 39.7; the other three configurations cannot run on today's cluster, so S3 is undecided (1 of 4, passing).
 - **Q5 (descriptive)**: for the three objectives with rejection (request count, token count, same fraction per class), compare goodput (req/s) and token goodput at load ≥ $\Lambda_{\max}$.
   Rejected requests count as failing in D18, so these do not use the S3 criterion.
 - Q1 (linear additivity) and Q2 (accuracy of the LP prediction) follow Section 6, with the SLO replaced by the definition in 10.1.

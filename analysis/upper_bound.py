@@ -135,7 +135,19 @@ def solve_admission(cap, n, lam, weight=None) -> tuple[np.ndarray, np.ndarray]:
     res = linprog(obj, A_ub=np.vstack([a_cap, a_dem]), b_ub=np.concatenate([n, lam]), bounds=bounds, method="highs")
     if res.status != 0:
         raise RuntimeError(res.message)
-    y = res.x.reshape(G, C)
+    # Second stage: the accepted amount has many optimal splits (below capacity, any feasible split accepts everything),
+    # and HiGHS returns a vertex that can fill one GPU type exactly to C while the others idle (stage 1.3, 2026-12-14).
+    # Among the optimal splits take the one with the lowest max utilization θ (Σ_c y[g,c]/cap[g,c] ≤ θ·N[g]);
+    # below capacity this is the no-rejection LP's split scaled down, above it θ = 1.
+    best = -res.fun
+    obj2 = np.zeros(G * C + 1)
+    obj2[-1] = 1.0
+    a2 = np.vstack([np.hstack([a_cap, -np.asarray(n, float)[:, None]]),
+                    np.hstack([a_dem, np.zeros((C, 1))]),
+                    np.concatenate([-np.tile(w, G), [0.0]])[None, :]])
+    b2 = np.concatenate([np.zeros(G), lam, [-best * (1 - 1e-9)]])
+    res2 = linprog(obj2, A_ub=a2, b_ub=b2, bounds=bounds + [(0.0, 1.0)], method="highs")
+    y = (res2.x[:-1] if res2.status == 0 else res.x).reshape(G, C)
     x = np.divide(y, lam, out=np.zeros_like(y), where=lam > 0)
     return x, np.where(lam > 0, np.clip(1.0 - x.sum(axis=0), 0.0, 1.0), 0.0)  # λ = 0 的類別不算退回
 

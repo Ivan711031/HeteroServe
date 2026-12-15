@@ -1,0 +1,17 @@
+command: scripts/profile_incluster.sh
+date_utc: 2026-12-14T11:22:20Z
+git: edee811e2b980376eccb0989d368f623b9b5fa72
+TARGET=vllm-slice-k3-eagercapped-1 GPU=rtx4090-eagercapped-v-loaded MODE=sweep TRACE=無
+experiment: python sweep.py --url http://vllm-slice-k3-eagercapped-1:8000 --gpu rtx4090-eagercapped-v-loaded --in-lens 128 --out-lens 512 --concurrency 1 --out /results/20261214t112219z-sweep-rtx4090-eagercapped-v-loaded/profile_rtx4090-eagercapped-v-loaded.csv
+== ConfigMap / Service / label
+configmap/heteroserve-code configured
+pod/vllm-slice-k3-eagercapped-1 not labeled
+service/vllm-slice-k3-eagercapped-1 created
+== 部署負載 pod loadgen-20261214t112219z-sweep-rtx4090-eagercapped-v-loaded
+pod/loadgen-20261214t112219z-sweep-rtx4090-eagercapped-v-loaded created
+== 實驗結束（285s），結束碼 0
+== 複製結果到 results/profiling/20261214t112219z-sweep-rtx4090-eagercapped-v-loaded
+pod "loadgen-20261214t112219z-sweep-rtx4090-eagercapped-v-loaded" deleted
+service "vllm-slice-k3-eagercapped-1" deleted
+結果在 results/profiling/20261214t112219z-sweep-rtx4090-eagercapped-v-loaded（沒有叢集資訊）
+exit code: 0
