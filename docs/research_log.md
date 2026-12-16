@@ -904,3 +904,25 @@ This also explains the one-seed 2a gap at 1.0× (hetero 0.79 vs hetero_nospill 0
 Other observations:
 - At 1.1× the gate holds requests at the router instead of letting them fail (hetero 2306–4472 and hetero_nospill 2422–4462 gated requests, 0 failures); without a gate some connections to the backends fail (`ClientConnectorError`: lp_p2c 143 and 46, hetero_nogate 122 and 279 requests, 1.5–3.3%).
 - Data hygiene: the `error` column of per-request CSVs records the backend address of failed connections. These addresses were in 50 committed `*.csv.gz` files of the 12-14/15 runs, missed because `scripts/check_no_cluster_info.sh` used `grep -I`, which skips binary files. All result `*.csv.gz` now have the addresses replaced by `<ip>` (error column only), and the check now also scans `*.gz`. The addresses remain in the git history.
+
+### 2026-12-16 Stage 1.3 results, configuration 6/3
+
+Third attempt, run 04:19–07:25 UTC (`results/fleet/20261216t040839z-fleet`), 6 × 5060 + 3 × 4090 whole cards, load pod on a seventh 5060 node, 11 policies × 0.5 / 0.8 / 1.0 / 1.2 / 1.5 × Λ_max = 47.6 / 76.2 / 95.2 / 114.3 / 142.8 req/s, one seed (all policies get the same arrival sequence at a given load). No vLLM failed; client lag p99 ≤ 5 ms.
+
+Goodput rate (highest load at which every bucket passes; `fleet_report.py`), req/s:
+
+| policy | Strict | Relaxed |
+|---|---|---|
+| rr | < 47.6 (fails at 0.5×: worst bucket 0.85) | 47.6 |
+| p2c | < 47.6 (0.945) | 76.2 |
+| prefix | 47.6 (0.5×) | 47.6 |
+| lp, lp_admit (random within a type) | 76.2 (0.8×) | 76.2 |
+| lp_rr, lp_admit_rr | 76.2 (0.8×) | 76.2 |
+| lp_p2c, lp_prefix, lp_admit_p2c, lp_admit_prefix | **95.2 (1.0×)** | 95.2 |
+
+- As on 4/1, the LP split with load-aware choice inside a type (p2c, prefix) meets the strict SLO up to Λ_max, **twice** the best class-unaware policy (prefix 47.6); rr and p2c fail already at 0.5×. The plan's bounds for rr (25.0) and p2c (40.1) are consistent with that (on 4/1 they were conservative).
+- Unlike 4/1, rr inside a type fails at 1.0× (worst bucket 0.864, TTFT p99 10 s), while p2c and prefix inside a type pass on the same arrival sequence. The comparison within one arrival sequence is reproducible here: lp_rr and lp_admit_rr route identically below capacity (no rejection) and give 0.864 both; lp and lp_admit give 0.812 and 0.811. Across arrival sequences a pass at exactly 1.0× is not robust (2a with 3 seeds), so the 1.0× verdicts are for this sequence.
+- Share sent to the 4090s: LP variants 0.72 (plan: B1 and B4 to the 4090s, B3 52%), rr and prefix 0.33 (3 of 9 cards), p2c 0.49–0.58.
+- Above Λ_max no policy passes. SLO-meeting rate (good/s): with admission 45–104 at 1.2× and 75–101 at 1.5× (rejecting 7–8% and 16%); LP without admission 28–36 and 19–26; p2c 64–65 at both.
+- Failure mode in overload (descriptive): failed requests are connection errors to the overloaded GPU type (`ClientConnectorError`), not cancellations (`n_cancelled` = 0 in every run). rr and prefix lose 12% of requests on the 5060s already at 0.8× (they put two thirds of the load on the 5060s); LP without admission loses 21–38% at 1.2–1.5×, mostly on the 4090s. On 4/1 overload showed up as cancellations instead; the cause of the difference was not investigated.
+- Files: per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>`; `report_strict.txt` / `report_relaxed.txt` and `summary_*.csv`.
