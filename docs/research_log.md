@@ -847,3 +847,101 @@ That predicts S3 (lp vs weighted, ≥ 1.2×) is plausible under Strict and that 
 ### 2026-12-15 Note: two independent 1.1 runs agree
 
 Stage 1.1 was measured twice, independently: 2026-12-14 (`results/profiling/20261214t121421z-capacity-rtx5060`, `20261214t114619z-capacity-rtx4090`; used for every 1.3 / 2a / 2b / S3 run above) and 2026-12-15 (`20261215t100045z-capacity-rtx5060`, `20261215t100130z-capacity-rtx4090`). 15 of 16 cells give the same $C$; the one difference is 5060 B3 Relaxed, 3.94 vs 4.04 (one step of the 5% grid). All verdicts (T4, S1, S1b, S2) are the same. The `plan_strict_*` files at `results/fleet/` are the 12-15 ones (same split `x`; their `type_weight` is ν, used only by `weighted`); each fleet run directory keeps the exact `plan.json` it used.
+
+## 2026-12-16 Stage 1.3 and S3 on configuration 6/3 (setup fixed before measuring)
+
+A third free 4090 is available, so 6/3 runs now: 6 × 5060 + 3 × 4090 whole cards, load pod on a seventh 5060 node. Plan `results/fleet/plan_strict_6x5060_3x4090.json` (Λ_max = 95.2; B1 and B4 to the 4090s, B2 to the 5060s, B3 52% to the 4090s; ν type weights for `weighted`).
+- 1.3: exactly as on 4/1 (11 policies × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max, one seed, `fleet_report.py` Strict and Relaxed).
+- Then S3: exactly as on 4/1 (lp vs weighted, 0.3 × 1.1^k × Λ_max for k = 0..15, 3 seeds, D18 per bucket, D2). With 4/1 this makes 2 of the 4 configurations; the S3 verdict still needs 12/1 and 12/3.
+- **Aborted before any measurement (2026-12-15 18:47 UTC)**: the third 4090 node reported Ready with a free GPU, but kubelet could not create pod directories on it (`mkdir /var/lib/kubelet/pods/...: input/output error`, 140 retries in 34 min), so no pod can start there. The run was stopped during the image pre-pull; no vLLM was deployed and nothing was measured. 6/3 waits for a working third 4090.
+- **Restarted 2026-12-16**, queued right after the 2a 3-seed run below, with a different third 4090 (same driver 550 as the other 4090s). It was checked first with the real image: like every node with toolkit 1.17.5, it adds `00-compat-*.conf` to containers (Error 804 on GeForce, `research/env_check.md`), and with the template's existing removal of that file a bf16 matmul runs. Setup and criteria unchanged.
+- **Second attempt aborted (2026-12-15 22:15 UTC, after 4 of 55 runs)**: all 9 vLLM pods became Ready and rr, p2c, prefix and lp at 0.5× completed (`results/fleet/20261215t215312z-fleet` on the cluster, not committed: incomplete).
+  170 s into the lp run the vLLM on the third 4090 stopped serving (99 failed requests, all on that backend: connection refused, and one response cut off mid-stream); the other 8 backends were normal throughout, at 0.5× load. Its `/v1/models` then gave no answer for 180 s and `fleet_compare.sh` stopped.
+  Cause unknown: the node stayed Ready with no other pods on it, and the vLLM pod (with its log) was deleted at cleanup. `fleet_compare.sh` now saves each vLLM pod's status and log tail before deleting the pods when a run fails.
+  **Cause (checked on the node by the user, 2026-12-16)**: the GPU is fine (`nvidia-smi` normal, no Xid or OOM in the kernel log). The node's unattended-upgrade started at 22:09:59 UTC, upgraded dpkg at 22:10:19 and reloaded systemd at 22:10:20; container shims disconnected at 22:11:09 and 22:11:30. Presumed: after the daemon reload, running containers lost access to the GPU devices and vLLM crashed.
+  In our data (load-generator node's clock) the vLLM answered its last request at 22:11:17.0 and refused connections from 22:11:17.4, so it stopped about 8 s after the first shim disconnect; the two nodes' clocks were not compared.
+  The node's automatic updates run between 06:00 and 07:00 (+08), so fleet runs on it must not span that window.
+- **Third attempt started 2026-12-16 04:08 UTC** (12:08 +08, expected to end around 13:30 UTC, well before the update window), same setup.
+
+## 2026-12-16 Stage 2a with 3 seeds near Λ_max (setup fixed before measuring)
+
+Why: in 2a (one seed) hetero and hetero_nospill differed by one spilled request at 1.0× yet had worst-bucket attainment 0.79 vs 0.96, so one seed cannot tell whether spill or the gate costs SLO at capacity.
+6/3 still waits for a third working 4090, so this runs on 4/1 again.
+
+Setup: same fleet, plan and parameters as 2a (`plan_strict_4x5060_1x4090.json`, Λ_max = 42.18; 4 × 5060 + 1 × 4090 whole cards, load pod on a fifth 5060 node; `HETERO_ARGS="--deadline 0.5"`, 180 s + 60 s grace),
+policies lp_p2c, hetero, hetero_nospill, hetero_nogate, loads **0.9, 1.0, 1.1 × Λ_max** (37.96 / 42.18 / 46.40 req/s), **SEEDS = 3** (`fleet_compare.sh` seeds 100·i + s, seed loop outermost, so the three seeds are spread over the run). 36 runs, about 2.5 h.
+Reported with `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed).
+
+Criteria (fixed now):
+- **R1 (spill)**: at each load, compare the Strict worst-bucket attainment of the three hetero seeds with the three hetero_nospill seeds. "Spill hurts" if all three hetero values are below all three hetero_nospill values, "spill helps" if all are above, otherwise "cannot be told apart with 3 seeds". (Complete separation of 3 vs 3 has probability 1/20 per direction when the two policies are the same.)
+- **R2 (gate)**: the same rule for hetero vs hetero_nogate.
+- **R3 (pass)**: a policy passes a load when all three seeds pass every bucket (the S3 rule); reported per policy and load, Strict and Relaxed.
+- Descriptive: the spread (min–max over seeds) of worst-bucket attainment per policy and load, compared with the 2a single-seed gaps; spilled and gated requests per run.
+
+### 2026-12-16 Stage 2a with 3 seeds: results
+
+Run 19:43–21:52 UTC (`results/fleet/20261215t193954z-fleet`), 36 runs (4 policies × 3 loads × 3 seeds; the policy order is shuffled per seed, and within a seed all policies get the same arrival sequence). No cancelled requests.
+Worst-bucket attainment under Strict, seeds s0 / s1 / s2 (`report_strict.txt`; at 1.0× the seeds are 100, 101, 102):
+
+| policy | 0.9× (37.96) | 1.0× (42.18) | 1.1× (46.39) |
+|---|---|---|---|
+| lp_p2c | 0.980 / 0.982 / 0.980 | **0.175** / 0.974 / 0.983 | 0.123 / 0.159 / 0.219 |
+| hetero | 0.982 / 0.987 / 0.992 | **0.275** / 0.979 / 0.979 | 0.107 / 0.046 / 0.229 |
+| hetero_nospill | 0.991 / 0.988 / 0.991 | **0.182** / 0.975 / 0.979 | 0.118 / 0.090 / 0.232 |
+| hetero_nogate | 0.984 / 0.993 / 0.984 | **0.184** / 0.413 / 0.971 | 0.093 / 0.048 / 0.232 |
+
+Pre-registered verdicts:
+- **R1 (spill): cannot be told apart with 3 seeds** at 0.9×, 1.0× and 1.1× (the hetero and hetero_nospill values overlap at every load). Spill is almost unused at ≤ 1.0× (0–12 spilled requests per run); at 1.1× hetero spills 228–546.
+- **R2 (gate): cannot be told apart with 3 seeds** at all three loads.
+- **R3 (pass)**: every policy passes 0.9× (all seeds, Strict and Relaxed); no policy passes 1.0× or 1.1×. At 1.0× seed s0 fails for **all four** policies (Strict and Relaxed), and hetero_nogate also fails s1.
+  So with 3 seeds the Strict goodput of all four policies is 37.96 (0.9×). The 42.2 (1.0×) of lp_p2c and hetero_nospill in the one-seed 2a run, and of the LP variants in the one-seed 1.3 run, is not robust across arrival sequences.
+
+Exploratory (not pre-registered): is the s0 failure at 1.0× caused by the arrival sequence or by the cluster at that time?
+The four s0 runs started 3.5 min apart (20:24–20:35) but share the arrival sequence. Per 20-s window of scheduled send time, TTFT p95 leaves 0.3–0.5 s at the **same point in all four runs** (40–60 s into the run, after windows with 150 and 140 B4 arrivals against about 120 on average) and then keeps growing to 11–18 s: the backlog never drains at 1.0×.
+With s1 the same windows stay at 0.3–0.4 s for lp_p2c, hetero and hetero_nospill. So the failure follows the arrival sequence, not the time. Interpretation (not tested): at exactly Λ_max there is no headroom, so a burst of long prompts starts a backlog that cannot drain. The gate (hetero) delays it (TTFT p95 0.88 s at 60 s vs 6.25 s for lp_p2c) but does not prevent it.
+This also explains the one-seed 2a gap at 1.0× (hetero 0.79 vs hetero_nospill 0.96): here the spread within one policy at 1.0× is 0.18–0.98, far larger.
+
+Other observations:
+- At 1.1× the gate holds requests at the router instead of letting them fail (hetero 2306–4472 and hetero_nospill 2422–4462 gated requests, 0 failures); without a gate some connections to the backends fail (`ClientConnectorError`: lp_p2c 143 and 46, hetero_nogate 122 and 279 requests, 1.5–3.3%).
+- Data hygiene: the `error` column of per-request CSVs records the backend address of failed connections. These addresses were in 50 committed `*.csv.gz` files of the 12-14/15 runs, missed because `scripts/check_no_cluster_info.sh` used `grep -I`, which skips binary files. All result `*.csv.gz` now have the addresses replaced by `<ip>` (error column only), and the check now also scans `*.gz`. The addresses remain in the git history.
+
+### 2026-12-16 Stage 1.3 results, configuration 6/3
+
+Third attempt, run 04:19–07:25 UTC (`results/fleet/20261216t040839z-fleet`), 6 × 5060 + 3 × 4090 whole cards, load pod on a seventh 5060 node, 11 policies × 0.5 / 0.8 / 1.0 / 1.2 / 1.5 × Λ_max = 47.6 / 76.2 / 95.2 / 114.3 / 142.8 req/s, one seed (all policies get the same arrival sequence at a given load). No vLLM failed; client lag p99 ≤ 5 ms.
+
+Goodput rate (highest load at which every bucket passes; `fleet_report.py`), req/s:
+
+| policy | Strict | Relaxed |
+|---|---|---|
+| rr | < 47.6 (fails at 0.5×: worst bucket 0.85) | 47.6 |
+| p2c | < 47.6 (0.945) | 76.2 |
+| prefix | 47.6 (0.5×) | 47.6 |
+| lp, lp_admit (random within a type) | 76.2 (0.8×) | 76.2 |
+| lp_rr, lp_admit_rr | 76.2 (0.8×) | 76.2 |
+| lp_p2c, lp_prefix, lp_admit_p2c, lp_admit_prefix | **95.2 (1.0×)** | 95.2 |
+
+- As on 4/1, the LP split with load-aware choice inside a type (p2c, prefix) meets the strict SLO up to Λ_max, **twice** the best class-unaware policy (prefix 47.6); rr and p2c fail already at 0.5×. The plan's bounds for rr (25.0) and p2c (40.1) are consistent with that (on 4/1 they were conservative).
+- Unlike 4/1, rr inside a type fails at 1.0× (worst bucket 0.864, TTFT p99 10 s), while p2c and prefix inside a type pass on the same arrival sequence. The comparison within one arrival sequence is reproducible here: lp_rr and lp_admit_rr route identically below capacity (no rejection) and give 0.864 both; lp and lp_admit give 0.812 and 0.811. Across arrival sequences a pass at exactly 1.0× is not robust (2a with 3 seeds), so the 1.0× verdicts are for this sequence.
+- Share sent to the 4090s: LP variants 0.72 (plan: B1 and B4 to the 4090s, B3 52%), rr and prefix 0.33 (3 of 9 cards), p2c 0.49–0.58.
+- Above Λ_max no policy passes. SLO-meeting rate (good/s): with admission 45–104 at 1.2× and 75–101 at 1.5× (rejecting 7–8% and 16%); LP without admission 28–36 and 19–26; p2c 64–65 at both.
+- Failure mode in overload (descriptive): failed requests are connection errors to the overloaded GPU type (`ClientConnectorError`), not cancellations (`n_cancelled` = 0 in every run). rr and prefix lose 12% of requests on the 5060s already at 0.8× (they put two thirds of the load on the 5060s); LP without admission loses 21–38% at 1.2–1.5×, mostly on the 4090s. On 4/1 overload showed up as cancellations instead; the cause of the difference was not investigated.
+- Files: per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>`; `report_strict.txt` / `report_relaxed.txt` and `summary_*.csv`.
+
+### 2026-12-16 S3 results on 6/3
+
+Run 07:26–12:58 UTC (`results/fleet/20261216t072653z-fleet`), 96 runs (16 loads × 2 policies × 3 seeds), plan `plan_strict_6x5060_3x4090.json` (Λ_max = 95.22; ν type weights 7.28 / 26.55 for weighted). No vLLM failed, no unsent requests, client lag p99 ≤ 4.5 ms. Same rule as on 4/1: a rate passes when all 3 seeds pass D18 in every bucket; goodput = D2.
+
+| | grid 28.6 → 119.3 req/s (0.3–1.25 × 95.22) | goodput |
+|---|---|---|
+| Strict, lp | `PPPPPPPPPPPP....` | **81.5** (0.86×) |
+| Strict, weighted | `PPPPPPPPPP......` | **67.3** (0.71×) |
+| Relaxed, lp | `PPPPPPPPPPPPP...` | 89.7 |
+| Relaxed, weighted | `PPPPPPPPPPPPP...` | 89.7 |
+
+- Strict: goodput(lp) / goodput(weighted) = 81.5 / 67.3 = **1.21 ≥ 1.2**, so 6/3 meets S3's criterion, **with no margin**: the two are exactly two grid points apart, the smallest difference the criterion accepts. The grid only bounds the true ratio between 81.5 / 74.1 = 1.10 and 89.7 / 67.3 = 1.33. With 4/1 (1.95) S3 now passes on 2 of 4 configurations; the verdict still needs 12/1 and 12/3.
+- How close each edge is: lp at 81.5 passes comfortably (worst bucket B4, p95 TTFT 0.23–0.26 s against 0.5 s) and at 89.7 passes in 2 of 3 seeds (seed 2 fails: worst bucket attainment 0.89). weighted passes 67.3 just inside the deadline (B4 p95 TTFT 0.48–0.50 s) and fails 74.1 in all 3 seeds on B4 TTFT (0.56, 0.51, 0.55 s).
+- weighted fails on the longest prompts: speed weighting sends about a third of the B4 requests to the 5060s, where their TTFT is close to the deadline even at the lowest load (seed 0, B4 TTFT on the 5060s p50 / p95: 0.29 / 0.45 s at 0.3×, 0.31 / 0.63 s at 67.3, 0.32 / 0.71 s at 74.1; on the 4090s p95 0.12–0.20 s); lp sends no B4 request to a 5060 (B4 p95 0.22 s at 74.1). This is the mechanism of `docs/model.md` 10.2, the same one as on 4/1.
+- The gap is smaller than on 4/1 (1.21 vs 1.95). Descriptive, not tested: on 6/3 the two policies differ less in where they send the load (share to the 4090s, median over runs: lp 0.72, weighted 0.65; on 4/1 0.61 and 0.48), because three 4090s carry two thirds of the ν-weighted load already.
+- Relaxed: the two tie (89.7 = 89.7), as on 4/1 and in the 12/03 data.
+- Consistent with 1.3 on 6/3 (different arrival sequences): lp passed 0.8× and failed 1.0× there; here it passes 0.86× and passes 0.94× in 2 of 3 seeds.
+- Files: per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>`; `report_strict.txt` / `report_relaxed.txt`, `summary_strict.csv` / `summary_relaxed.csv` (one row per policy, seed and load).

@@ -1,6 +1,6 @@
 # HeteroServe: System Model, Derivations, and Predictions (Phase 1)
 
-> **Superseded (2026-11-25)**: The project's problem and goals follow [HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe); the new version is [model.md](model.md). This document takes the SLO-agnostic saturated throughput ν as its main thread, which does not match HackMD; the original text is kept because P1–P8 were written down before the data (P1 and P5 have been decided), and the derivations (Sections 2–3) are carried over into the new version. For the current status of each prediction, see model.md Appendix B.
+> **Superseded (2026-11-25)**: The project's problem and goals follow [HackMD](https://hackmd.io/@vincentCH/rkkw56bpfe); the new version is [model.md](model.md). This document takes the SLO-agnostic saturated throughput ν as its main thread, which does not match HackMD; the original text is kept because P1–P8 were written down before the data (P1, P2, P5, P6 and P7 have been decided; outcomes are noted under each prediction), and the derivations (Sections 2–3) are carried over into the new version. For the current status of each prediction, see model.md Appendix B.
 
 **v2, 2026-11-23**: Revised following an independent review. The review found 4 errors (W1–W4) and 12 gaps; how each item was handled is recorded in [research_log.md](research_log.md).
 
@@ -229,6 +229,8 @@ The output length is not known at routing time. Let $q_{o|i}$ be the fractions o
 
 ### P1: The KV knee can be computed in advance
 
+> **Outcome (2026-11-24/25)**: 5060 passed; 4090 failed (9 misjudged points). `docs/research_log.md` 2026-11-24 / 11-25.
+
 **Prediction**: for each GPU type and each sweep point (in, out, c) with $c\le$ `max_num_seqs`:
 - Predicted saturation: $S_{\text{pred}}=[\,c\lceil(\text{in}+\text{out})/\text{bs}\rceil>\text{num\_gpu\_blocks}\,]$.
 - Observed saturation: $S_{\text{obs}}=[\,\text{preemptions}>0\ \lor\ \text{running\_max}<c\,]$, with values taken from `_points.csv`.
@@ -239,6 +241,8 @@ The output length is not known at routing time. Let $q_{o|i}$ be the fractions o
 **Non-triviality**: use the length-agnostic threshold $[\,c\ge c_0\,]$ as a control, with $c_0$ set to its best value on the same data. If the control also reaches $\ge90\%$, P1 is judged unable to discriminate.
 
 ### P2: Comparative advantage increases with input length
+
+> **Outcome (2026-11-25)**: failed. r per input interval 3.91, 3.88, 3.51, 3.80, 3.77, not monotone (`results/profiling/20261125t120618z-sweep-rtx4090/p2.txt`).
 
 **Prediction**:
 - Use the merged capacity of Corollary 1 ($\kappa=\hat\nu$). The output fractions $q_{o|i}$ are taken from the output distribution within each input interval of the Azure conv trace, with output lengths mapped to the nearest sweep grid point (64 / 256 / 1024).
@@ -313,7 +317,7 @@ There are two compute modes:
 
 - **free** (`gpucores: 0`): compute is not limited. The kernels of the $K$ processes are executed by the driver in turn, and kernels from different processes do not run concurrently (HAMi-core does not use MPS).
 - **capped** (`gpucores:` $\lfloor100/K\rfloor$): HAMi-core throttles with tokens, using feedback from the utilization reported by NVML (HAMi-core README: "SM utilization is limited with a self-implemented time-sharing scheme").
-  - Under the default policy, the limit takes effect when it is 1–99: `utilization_switch` in `src/multiprocess/multiprocess_memory_limit.c` defaults to 1.
+  - Under the default policy, the limit takes effect when it is 1–99: `utilization_switch` in `src/multiprocess/multiprocess_memory_limit.c` defaults to 1. (In practice it had no measurable effect on vLLM: P7 and E1, 2026-12-14.)
   - This was obtained by reading HAMi-core master (2026-11-21, `4314e0a`); the version shipped with HAMi 2.9 on the cluster may differ.
 
 In either mode, HAMi **neither partitions SMs nor isolates memory bandwidth**; it only limits memory **capacity**.
@@ -356,6 +360,8 @@ Both are the values of the unsliced cluster.
 
 **P5: The KV wasted by slicing can be computed in advance**
 
+> **Outcome (2026-11-24)**: failed, the formula missed by +10.05% (threshold ±10%); measured value used.
+
 - **Prediction**: let $W$ be the weight size and $b$ the KV bytes per token, and infer $O$ from the whole-GPU measurement: $O = 0.85\,M - W - K_{\text{whole}}\cdot b$. Then the total KV capacity of the $K$ slices is approximately
   $$K_{\text{whole}} - (K-1)(W+O)/b$$
 - **Pass condition**: the measured value is within ±10% of the predicted value.
@@ -364,6 +370,8 @@ Both are the values of the unsliced cluster.
 - **Dependency**: HAMi must make the total memory that vLLM sees equal the slice size. If vLLM sees the whole GPU, P5 will fail clearly, and this itself must also be recorded.
 
 **P6: The throughput loss from slicing is larger for decode-heavy than for prefill-heavy requests**
+
+> **Outcome (2026-12-14)**: passed: decode-heavy 0.778, prefill-heavy 0.929.
 
 - **Measurement**: $\nu^{(K)}_{\text{sum}}$ = the sum of the saturated completion rates (Section 4) of the slices while all $K$ slices are fully loaded at the same time. Each slice has its own `loadgen.py`, and they start at the same time.
 - **Prediction** (free mode, $K=3$):
@@ -377,6 +385,8 @@ Both are the values of the unsliced cluster.
 - **A ratio $>1.05$ for any class** means A4 does not hold, and then Lemma 4 does not hold either.
 
 **P7: Isolation**
+
+> **Outcome (2026-12-14)**: failed: free 4.04×, capped 4.03×; `gpucores` had no measurable effect, also without CUDA graphs (E1). `docs/research_log.md` 2026-12-14.
 
 - **Measurement**: the victim slice runs `sweep.py` with (128, 512), c=1; the other $K-1$ slices are fully loaded with `loadgen.py`. Compare the victim's TPOT p50 (with neighbors / without neighbors).
 - **Prediction**:

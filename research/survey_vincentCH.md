@@ -1,5 +1,7 @@
 <!-- Source: https://hackmd.io/@vincentCH/rkkw56bpfe (re-captured 2026-11-25, content not modified; adds the 11/24 notes and FlexLLM. For the 2026-11-22 version see the git history). For the evaluation of the survey see survey_vincentCH_review.md; for the response to the 11/24 notes see notes_1124_response.md -->
 
+> **Scope of this mirror**: captured 2026-11-25. It does **not** contain the HackMD's "12/06 notes: implementation and experiment plan" (stages 1.1–2.4), which defines the current experiments; for that, see the HackMD itself and the item-by-item mapping in `docs/status.md`.
+
 # Virtualization Project
 
 

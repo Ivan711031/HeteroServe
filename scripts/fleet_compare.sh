@@ -54,6 +54,13 @@ cp "$PLAN" "$OUT_LOCAL/plan.json"
 pods=()
 LG="fleet-loadgen-$RUN_ID"
 cleanup() {
+  local rc=$?
+  if [[ $rc != 0 ]]; then  # 異常結束：刪 pod 前留下每台 vLLM 的狀態與 log 尾段（2026-12-15 6/3 有一台 vLLM 中途掛掉，pod 刪了就查不到原因）
+    for p in "${pods[@]}"; do
+      { kubectl -n $NS get pod "$p" -o jsonpath='{.status.phase} {.status.containerStatuses[0].state}{"\n"}'; kubectl -n $NS logs "$p" --tail=300; } 2>&1 \
+        | LC_ALL=C sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<ip>/g; s/worker-node-[0-9A-Za-z-]+/<node>/g' > "$OUT_LOCAL/vllm_$p.log"
+    done
+  fi
   kubectl -n $NS delete pod "$LG" --ignore-not-found --wait=false
   if [[ "${KEEP_VLLM:-0}" != 1 ]]; then
     for p in "${pods[@]}"; do kubectl -n $NS delete pod "$p" --ignore-not-found --wait=false; done

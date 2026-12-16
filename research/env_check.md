@@ -27,10 +27,10 @@ All checks used only read-only commands (`kubectl get`, `kubectl auth can-i`, Pr
 
 ## Still to confirm (needs the cluster administrator or an actual deployment to answer)
 
-- Whether the GPU nodes can reach the outside to download Hugging Face models
-- Whether `nvidia.com/gpumem-percentage: 100` under HAMi lets vLLM see the whole GPU
-- Whether the official vLLM image can run on the RTX 5060 (sm_120) (see survey Section 6; the community has reported problems)
-- How the two webhooks rewrite pods
+- ~~Whether the GPU nodes can reach the outside to download Hugging Face models~~ yes (2026-11-24, below)
+- ~~Whether `nvidia.com/gpumem-percentage: 100` under HAMi lets vLLM see the whole GPU~~ yes (2026-11-24, below)
+- ~~Whether the official vLLM image can run on the RTX 5060 (sm_120)~~ yes, vLLM 0.29 cu129 (2026-11-24, below)
+- How the two webhooks rewrite pods (still not checked)
 
 ## 2026-11-24 First deployment on the cluster (smoke test and two debugging runs)
 
@@ -43,7 +43,7 @@ Result files: `results/smoke/20261124T065931Z/`, `results/debug/20261124T072336Z
   Cause: the node's nvidia-container-toolkit detects that the driver is too old and automatically writes the image's `/usr/local/cuda-12.9/compat` (libcuda 575)
   into `/etc/ld.so.conf.d/00-compat-*.conf`; forward compatibility is supported only on data-center GPUs.
   Fix: at container startup, delete this configuration and rerun `ldconfig` so that the node's libcuda 550 is used instead → torch.cuda initializes, and bf16 matmul works correctly.
-  This is already in `k8s/smoke/vllm-smoke.yaml.tmpl`. **Whether the full vLLM stack runs under this condition still needs to be tested again.**
+  This is already in `k8s/smoke/vllm-smoke.yaml.tmpl`. Confirmed later: the full vLLM stack runs on the 4090 with this fix (smoke test 2026-11-24, every 4090 run since). A bare test pod without the fix still gets Error 804 on every 4090 (seen again 2026-12-16): test nodes with the template's startup line.
 - **`kubectl port-forward` does not work**: the GPU nodes do not have `socat` (required by the Docker runtime). `kubectl exec`, `logs`, and `cp` work.
 - **Pod networking**: pod-to-pod on the same node ✅; Service (API server) ✅; DNS (fully qualified names) ✅; external network ✅;
   **pod IP across nodes ❌** (node-30 → the vLLM pod IP on node-29 returns 000). The cause has not been found (flannel cross-node routing? NetworkPolicy is unlikely, since flannel does not enforce it).
@@ -68,3 +68,10 @@ Result files: `results/smoke/20261124T065931Z/`, `results/debug/20261124T072336Z
 - Impact: in the multi-GPU experiments, both the vLLM pods and the load pods use hostNetwork and connect directly to the physical IPs (`scripts/fleet_compare.sh`).
   If KubeRay is used later, Ray nodes will communicate over pod IPs or node addresses; which path is taken must be confirmed first.
 - node-29 (5060) was NotReady on 2026-12-03, so node-30 and node-31 were used instead.
+
+## 2026-12-16 Node availability (for the fleet configurations)
+
+- 5060: nodes 28 and 29 NotReady since about 12-03; the other ten are usable, so configurations with 12 5060s (HackMD 12/1, 12/3) and HAMi P8 cannot run.
+- 4090: four nodes are usable in principle. One of them reports Ready with a free GPU, but its kubelet cannot create pod directories (`mkdir /var/lib/kubelet/pods/...: input/output error`), so no pod starts there (found 2026-12-15, 6/3 aborted before measuring).
+- The two 4090 nodes checked on 2026-12-16 have the same driver (550.144.03), the same nvidia-container-toolkit (1.17.5) with identical config, and the same vLLM image digest; both need the Error 804 fix above.
+- Nodes run unattended-upgrade between 06:00 and 07:00 (+08; timer at 06:00 plus up to 60 min random delay). On 2026-12-15 22:10 UTC it reloaded systemd on a 4090 node, container shims disconnected and the vLLM running there crashed. Long runs must not span this window.

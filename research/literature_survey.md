@@ -1,5 +1,7 @@
 # HeteroServe Literature Survey
 
+> **Historical (2026-11-20)**: written for the first proposal (calibrated SLO-violation probability); the project then followed the HackMD plan (`docs/status.md`). Still useful as a reference list. Kept for the record; the body is unchanged.
+
 Survey date: 2026-11-20
 Scope: SLO-aware LLM inference scheduling, heterogeneous GPU serving, multi-replica routing and latency prediction, tail latency / risk estimation, engineering implementation topics (Ray Serve, vLLM, HAMi, Blackwell).
 

@@ -4,7 +4,16 @@
 
 - The old version (v2, whose main line was the saturated throughput ν, which ignores the SLO) is kept in [model_v2_nu.md](model_v2_nu.md). The algebraic properties of the LP (the ordering of the three rates, the threshold structure) still hold when the coefficients are replaced by μ, and are reused here (Appendix A); but the conclusions in v2 about "what it is an upper bound of" depend on v2's assumptions A1a and A1b, and do not hold for μ. Its predictions P1–P8 are kept as they were (Appendix B).
 - The predictions in Section 6 were fixed **before any μ data existed**, and their criteria will not be changed afterwards.
-- The numbers in Sections 0–5 and 7 are all **descriptive**: they are observations from Ivan's smoke test and sweeps (`results/smoke/20261124T085017Z/`, `results/profiling/2026112*-sweep-*`), or are computed from them together with the Azure trace. The predictions judged so far are P1, P5, P6 and P7 (Appendix B); P6 and P7 were measured on 2026-12-14 (`results/profiling/20261214t*`), and Section 7 now reports them.
+- The numbers in Sections 0–5 and 7 are all **descriptive**: they are observations from Ivan's smoke test and sweeps (`results/smoke/20261124T085017Z/`, `results/profiling/2026112*-sweep-*`), or are computed from them together with the Azure trace. The v2 predictions judged so far are P1, P2, P5, P6 and P7 (Appendix B); P6 and P7 were measured on 2026-12-14 (`results/profiling/20261214t*`), and Section 7 now reports them. Section 10 has the HackMD 12/06 predictions S1–S3 and their results.
+
+
+> **Outcomes since this text was written (2026-11-25; updated 2026-12-16).** Sections 0–9 are kept as written before the data; where they say "wait for μ" or "no data yet", the answers are:
+> - **μ / SLO capacity**: measured as $C$ per GPU type and bucket on 2026-12-14 (and again 12-15) with the D19 search, which replaces the method of 5.4. Strict ratio 4090 / 5060 = 4.08, 3.59, 4.08, 15.9 for B1–B4. Results and verdicts (S1 fails, S1b, S2 and T4 hold) are in Section 10 and `docs/research_log.md` 2026-12-14 / 12-15.
+> - **ν**: all 15 classes saturated on both GPU types on 2026-11-25; ratio 3.37–4.10 (so the Lemma R5 bound in Appendix A is 4.10 / 3.37 = 1.22, not 1.168). P2 failed.
+> - **SLO**: the HackMD's p95-per-bucket thresholds, Strict (0.5 s / 50 ms) and Relaxed (1.5 s / 100 ms), are used everywhere (Section 10.1, `estimate.py` D18); the HackMD still calls the standard unconfirmed. `docs/slo_proposal.md` is historical.
+> - **Ray Serve's own latency (Q4)**: measured 2026-11-25: TTFT +7 to +38 ms (stream batching on a 50 ms grid), E2E about +4 ms. **GPU power**: measured 2026-11-25 (`analysis/gpu_power.py`).
+> - **Factors marked "not used yet" in Section 1** (remaining KV, token-level load, prefix cache): all used by the stage-2 router (`serving/policy.py`); prefix-cache effect measured in stage 2b.
+> - **Q3** (routers under the SLO): answered on configuration 4/1 by stage 1.3; **S3** passes on 4/1 and 6/3 (lp / weighted = 1.95 and 1.21 under Strict; 12/1 and 12/3 not run). Q5 is answered only for the request-count objective (`lp_admit*` in 1.3; the token-count and same-fraction variants were not run). Q1 and Q2 are not tested as written. Cross-node networking was bypassed with hostNetwork for the fleet runs but still blocks Ray Serve (`docs/status.md` Blockers).
 
 ---
 
@@ -276,7 +285,7 @@ But the conclusions in v2 about "what it is an upper bound of" (Lemmas 1, 1b, 3,
 | Prediction | Content | Status |
 |---|---|---|
 | P1 | The KV transition point can be computed in advance | 5060 passed; 4090 failed (9 misjudged points: 5 points where prefill compute saturated first, 4 points that were metrics-sampling artifacts) |
-| P2 | Comparative advantage increases with input length (ν) | Waiting for supplementary measurements (7 classes on the 4090 not saturated, `docs/router.md` Section 10); a secondary explanation in the new version |
+| P2 | Comparative advantage increases with input length (ν) | **Failed** (2026-11-25): all 15 classes saturated, r per input interval 3.91, 3.88, 3.51, 3.80, 3.77, not monotone, longest / shortest 0.96 (threshold ≥ 1.2); `results/profiling/20261125t120618z-sweep-rtx4090/p2.txt` |
 | P3 | Mixed load follows time sharing (ν) | Not done; Q1 is its version under the SLO |
 | C1 | Check before using $\Lambda^*(\mu)$ | Replaced by Q1 |
 | P4, P4b | Stability thresholds of round-robin and P2C (ν) | Not done; the comparison under the SLO is answered by Q3 instead |
@@ -357,7 +366,7 @@ What this adds: (1) attributing this phenomenon to "the slow GPU's unloaded late
   - **Pass**: goodput(lp) ≥ 1.2 × goodput(weighted) in all 4 configurations. The grid step is 1.1x, so in practice they must differ by two or more grid points.
   - Non-trivial: under Relaxed, the two tied in the 12/03 results (36 = 36).
   - Cost: 16 rates × 2 policies × 3 seeds × about 195 seconds ≈ 5.2 hours per configuration, about 21 hours for 4 configurations. The other policies (rr, p2c, lp_admit, hetero) are run on a coarser grid, as descriptive results.
-- **Results (2026-12-14, `docs/research_log.md`)**: Strict $r_i$ = 4.08, 3.59, 4.08, 15.9 (B1→B4), Relaxed 3.88, 3.41, 3.69, 4.71. **S1 fails** on monotonicity (B1→B2 −12% > 5%; $r_{B4}/r_{B1}$ = 3.9 ≥ 2.0 holds); the twin had predicted this failure (5060 B1, B2 fail on TPOT first, the 4090 saturates). **S1b holds** (5060 first failing rate, Strict: B3 TTFT 0.540 s / TPOT 45.8 ms, B4 0.509 s / 17.0 ms). **S2 holds** (3.9 ≥ 1.5 × 1.21; ratio 3.2, model ≈ 3.3). **S3 on 4/1 (2026-12-15)**: Strict goodput lp 36.1 vs weighted 18.5 req/s (1.95 ≥ 1.2), Relaxed tie 39.7 = 39.7; the other three configurations cannot run on today's cluster, so S3 is undecided (1 of 4, passing).
+- **Results (2026-12-14, `docs/research_log.md`)**: Strict $r_i$ = 4.08, 3.59, 4.08, 15.9 (B1→B4), Relaxed 3.88, 3.41, 3.69, 4.71. **S1 fails** on monotonicity (B1→B2 −12% > 5%; $r_{B4}/r_{B1}$ = 3.9 ≥ 2.0 holds); the twin had predicted this failure (5060 B1, B2 fail on TPOT first, the 4090 saturates). **S1b holds** (5060 first failing rate, Strict: B3 TTFT 0.540 s / TPOT 45.8 ms, B4 0.509 s / 17.0 ms). **S2 holds** (3.9 ≥ 1.5 × 1.21; ratio 3.2, model ≈ 3.3). **S3 on 4/1 (2026-12-15)**: Strict goodput lp 36.1 vs weighted 18.5 req/s (1.95 ≥ 1.2), Relaxed tie 39.7 = 39.7. **S3 on 6/3 (2026-12-16)**: Strict lp 81.5 vs weighted 67.3 (1.21 ≥ 1.2, exactly two grid points, no margin), Relaxed tie 89.7 = 89.7. 12/1 and 12/3 cannot run on today's cluster, so S3 is undecided (2 of 4, both passing).
 - **Q5 (descriptive)**: for the three objectives with rejection (request count, token count, same fraction per class), compare goodput (req/s) and token goodput at load ≥ $\Lambda_{\max}$.
   Rejected requests count as failing in D18, so these do not use the S3 criterion.
 - Q1 (linear additivity) and Q2 (accuracy of the LP prediction) follow Section 6, with the SLO replaced by the definition in 10.1.
