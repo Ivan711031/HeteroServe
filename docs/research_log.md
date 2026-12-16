@@ -926,3 +926,22 @@ Goodput rate (highest load at which every bucket passes; `fleet_report.py`), req
 - Above Λ_max no policy passes. SLO-meeting rate (good/s): with admission 45–104 at 1.2× and 75–101 at 1.5× (rejecting 7–8% and 16%); LP without admission 28–36 and 19–26; p2c 64–65 at both.
 - Failure mode in overload (descriptive): failed requests are connection errors to the overloaded GPU type (`ClientConnectorError`), not cancellations (`n_cancelled` = 0 in every run). rr and prefix lose 12% of requests on the 5060s already at 0.8× (they put two thirds of the load on the 5060s); LP without admission loses 21–38% at 1.2–1.5×, mostly on the 4090s. On 4/1 overload showed up as cancellations instead; the cause of the difference was not investigated.
 - Files: per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>`; `report_strict.txt` / `report_relaxed.txt` and `summary_*.csv`.
+
+### 2026-12-16 S3 results on 6/3
+
+Run 07:26–12:58 UTC (`results/fleet/20261216t072653z-fleet`), 96 runs (16 loads × 2 policies × 3 seeds), plan `plan_strict_6x5060_3x4090.json` (Λ_max = 95.22; ν type weights 7.28 / 26.55 for weighted). No vLLM failed, no unsent requests, client lag p99 ≤ 4.5 ms. Same rule as on 4/1: a rate passes when all 3 seeds pass D18 in every bucket; goodput = D2.
+
+| | grid 28.6 → 119.3 req/s (0.3–1.25 × 95.22) | goodput |
+|---|---|---|
+| Strict, lp | `PPPPPPPPPPPP....` | **81.5** (0.86×) |
+| Strict, weighted | `PPPPPPPPPP......` | **67.3** (0.71×) |
+| Relaxed, lp | `PPPPPPPPPPPPP...` | 89.7 |
+| Relaxed, weighted | `PPPPPPPPPPPPP...` | 89.7 |
+
+- Strict: goodput(lp) / goodput(weighted) = 81.5 / 67.3 = **1.21 ≥ 1.2**, so 6/3 meets S3's criterion, **with no margin**: the two are exactly two grid points apart, the smallest difference the criterion accepts. The grid only bounds the true ratio between 81.5 / 74.1 = 1.10 and 89.7 / 67.3 = 1.33. With 4/1 (1.95) S3 now passes on 2 of 4 configurations; the verdict still needs 12/1 and 12/3.
+- How close each edge is: lp at 81.5 passes comfortably (worst bucket B4, p95 TTFT 0.23–0.26 s against 0.5 s) and at 89.7 passes in 2 of 3 seeds (seed 2 fails: worst bucket attainment 0.89). weighted passes 67.3 just inside the deadline (B4 p95 TTFT 0.48–0.50 s) and fails 74.1 in all 3 seeds on B4 TTFT (0.56, 0.51, 0.55 s).
+- weighted fails on the longest prompts: speed weighting sends about a third of the B4 requests to the 5060s, where their TTFT is close to the deadline even at the lowest load (seed 0, B4 TTFT on the 5060s p50 / p95: 0.29 / 0.45 s at 0.3×, 0.31 / 0.63 s at 67.3, 0.32 / 0.71 s at 74.1; on the 4090s p95 0.12–0.20 s); lp sends no B4 request to a 5060 (B4 p95 0.22 s at 74.1). This is the mechanism of `docs/model.md` 10.2, the same one as on 4/1.
+- The gap is smaller than on 4/1 (1.21 vs 1.95). Descriptive, not tested: on 6/3 the two policies differ less in where they send the load (share to the 4090s, median over runs: lp 0.72, weighted 0.65; on 4/1 0.61 and 0.48), because three 4090s carry two thirds of the ν-weighted load already.
+- Relaxed: the two tie (89.7 = 89.7), as on 4/1 and in the 12/03 data.
+- Consistent with 1.3 on 6/3 (different arrival sequences): lp passed 0.8× and failed 1.0× there; here it passes 0.86× and passes 0.94× in 2 of 3 seeds.
+- Files: per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>`; `report_strict.txt` / `report_relaxed.txt`, `summary_strict.csv` / `summary_relaxed.csv` (one row per policy, seed and load).

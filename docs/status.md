@@ -6,7 +6,7 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 
 ## Where we are
 
-- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configurations **4/1** and **6/3**. 6/3 is measured too (S3 on 6/3 running); 12/1 and 12/3 need 12 working 5060s (10 today).
+- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configurations **4/1** and **6/3**. 6/3 is measured too (1.3 and S3); 12/1 and 12/3 need 12 working 5060s (10 today).
 - **Stage 2** code is complete; on the cluster 2a (single-turn) and 2b (multi-turn ShareGPT) ran on 4/1. 2a was repeated with 3 seeds near capacity (2026-12-16): spill and gate cannot be told apart, and no policy passes exactly 1.0× on every seed.
 - **S3** (`docs/model.md` 10.3, not in HackMD) passes on 4/1 (lp / weighted = 1.95 under Strict); the verdict needs all four configurations.
 - **HAMi slicing**: P5–P7 done (memory isolation only); P8 blocked.
@@ -52,8 +52,8 @@ One policy (`serving/policy.py`), two entry points: the load generator as router
 | Configuration | Status | Result |
 |---|---|---|
 | 4/1 | ✅ 2026-12-15 | 0.3 × 1.1^k × Λ_max, k = 0..15, 3 seeds (`results/fleet/20261215t012728z-fleet`). Strict goodput lp 36.1 vs weighted 18.5 = **1.95** (criterion ≥ 1.2); Relaxed 39.7 = 39.7. |
-| 6/3 | ⏳ running since 2026-12-16 07:26 UTC | |
-| 12/1, 12/3 | ⛔ | Need 12 5060s. The S3 verdict needs all four, so S3 stays undecided. |
+| 6/3 | ✅ 2026-12-16 | Same grid and seeds (`results/fleet/20261216t072653z-fleet`). Strict goodput lp 81.5 vs weighted 67.3 = **1.21** (exactly two grid points apart, the smallest gap the criterion accepts); Relaxed 89.7 = 89.7. |
+| 12/1, 12/3 | ⛔ | Need 12 5060s. The S3 verdict needs all four, so S3 stays undecided (2 of 4, both passing). |
 
 The 12/03 multi-GPU run (2 × 5060 + 1 × 4090, LP solved with ν, one run) that motivated S3 is a post-hoc recomputation, kept as the source of the hypothesis only: `results/fleet/20261203t063125z-fleet`, research_log 2026-12-03.
 
@@ -113,7 +113,7 @@ PLAN=results/fleet/plan_strict_sessions_4x5060_1x4090.json SESSIONS=profiling/sh
   LOADS=0.5,0.8,1,1.2,1.5 POLICIES=p2c,prefix,lp_p2c,lp_prefix,hetero_noprefix,hetero_nosticky,hetero \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 
-# S3 (done on 4/1; running on 6/3): about 5.5 h per configuration
+# S3 (done on 4/1, 6/3): about 5.5 h per configuration
 PLAN=... SEEDS=3 POLICIES=lp,weighted LOADS=$(python3 -c 'print(",".join(f"{0.3*1.1**k:.3f}" for k in range(16)))') \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 ```
