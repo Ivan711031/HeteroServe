@@ -945,3 +945,32 @@ Run 07:26–12:58 UTC (`results/fleet/20261216t072653z-fleet`), 96 runs (16 load
 - Relaxed: the two tie (89.7 = 89.7), as on 4/1 and in the 12/03 data.
 - Consistent with 1.3 on 6/3 (different arrival sequences): lp passed 0.8× and failed 1.0× there; here it passes 0.86× and passes 0.94× in 2 of 3 seeds.
 - Files: per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>`; `report_strict.txt` / `report_relaxed.txt`, `summary_strict.csv` / `summary_relaxed.csv` (one row per policy, seed and load).
+
+## 2026-12-16 S3 on 10/1 in place of 12/1 (setup fixed before measuring; a deviation from `docs/model.md` 10.3)
+
+The two remaining 5060 nodes are powered off, so only 10 of the 12 5060s that 12/1 and 12/3 need exist. This entry changes which configurations S3 uses. It is written before any 10/1 data.
+
+**Why the number of cards can be replaced by the ratio.** The LP plan depends only on the ratio of 5060s to 4090s. Regenerating the plans (`fleet_plan.py`, Strict $C$ from `20261215t1000*`, the same command as 1.2; the regenerated 4/1, 6/3, 12/1 and 12/3 plans are identical to the committed ones) gives:
+
+| 5060 / 4090 | ratio | Λ_max | per card | share of each bucket sent to the 4090s (B1, B2, B3, B4) | share of all load to the 4090s, lp / weighted |
+|---|---|---|---|---|---|
+| 4/1, 8/2, 12/3 | 4 | 42.2 / 84.4 / 126.5 | 8.44 | 1, 0, 0.20, 1 | 0.61 / 0.48 |
+| 6/3 | 2 | 95.2 | 10.58 | 1, 0, 0.52, 1 | 0.72 / 0.65 |
+| 8/1 | 8 | 63.1 | 7.01 | 0.36, 0, 0, 1 | 0.28 / 0.31 |
+| 9/1 | 9 | 68.3 | 6.83 | 0.10, 0, 0, 1 | 0.18 / 0.29 |
+| 10/1 | 10 | 72.1 | 6.55 | 0, 0, 0, 0.98 | 0.14 / 0.27 |
+| 12/1 | 12 | 77.7 | 5.97 | 0, 0, 0, 0.91 | 0.13 / 0.23 |
+
+- **12/3 is 4/1 at three times the size**: the same plan, Λ_max × 3. `fleet.py` sends Poisson arrivals and both lp and weighted pick a card at random within a GPU type, so at the same multiple of Λ_max every card receives a Poisson stream of the same rate as on 4/1. What 12/3 adds is three times as many requests per p95 (less noise) and a router at three times the rate; it is a replication of 4/1, not a new case. It is **not run and not counted as passing**; this argument is recorded as an explanation only.
+- **12/1 is a different case**: the 4090 takes only the longest bucket, and weighted sends more load to the 4090 than lp (the opposite of 4/1 and 6/3). **10/1 has the same plan structure** (the 4090 takes 98% of B4 and nothing else; 12/1: 91%) and nearly the same split between the types; 9/1 already sends part of B1 to the 4090. 10/1 replaces 12/1.
+
+**Setup (10/1).** 10 × 5060 + 1 × 4090, whole cards; the 10 Ready 5060 nodes and one of the 4090 nodes used in 6/3. All ten 5060s carry a vLLM, so the load pod runs on a second 4090 node that has no vLLM (as on 6/3 the load pod's node runs no vLLM; here its GPU type differs, which the load pod does not use). Plan `results/fleet/plan_strict_10x5060_1x4090.json`: Λ_max = 72.09, B4 97.8% to the 4090, everything else to the 5060s; bounds rr 30.6, p2c 34.0; ν type weights 7.28 / 26.55 for weighted.
+
+**S3 on 10/1**: exactly as on 4/1 and 6/3: lp vs weighted, 0.3 × 1.1^k × Λ_max for k = 0..15 (21.6 → 90.3 req/s), 3 seeds per point, 180 s per run, D18 per bucket, D2; Strict for the criterion, Relaxed reported. 10/1 passes when goodput(lp) ≥ 1.2 × goodput(weighted) under Strict. 1.3 is not run on 10/1.
+
+**How S3 will be reported.**
+- *S3 as registered in 10.3* (4/1, 6/3, 12/1, 12/3): stays **undecided** while 12/1 and 12/3 are not run.
+- *S3 with this deviation* (4/1, 6/3, 10/1 in place of 12/1; 12/3 covered by the argument above only): passes when all three pass, fails when any fails.
+- If the two 5060 nodes return, 12/1 is run as registered and reported next to 10/1; neither result replaces the other.
+
+**Schedule.** Start 2026-12-16 23:15 UTC (07:15 +08, after the nodes' 06:00–07:00 +08 automatic-update window), about 5.5 h, so the run ends around 04:45 UTC. The start checks first that the ten 5060s and both 4090s are Ready and have no GPU pods and that the namespace is empty, and does not start otherwise.
