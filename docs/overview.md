@@ -76,5 +76,5 @@ networking fix.
 ## Status and next steps
 
 See `docs/status.md`. Done: throughput ν, SLO capacity $C$, LP plans, the fleet comparison and stage 2 on 4/1, S3 on 4/1, HAMi P5–P7.
-2a was repeated with 3 seeds near capacity: spill and gate cannot be told apart, and a pass at exactly the planned capacity depends on the arrival sequence. Running on the cluster: 1.3 and S3 on 6/3. 12/1, 12/3 and HAMi P8 wait for 12 working 5060s;
+2a was repeated with 3 seeds near capacity: spill and gate cannot be told apart, and a pass at exactly the planned capacity depends on the arrival sequence. 1.3 and S3 on 6/3 were aborted twice by the third 4090 (a node that could not start pods, then a vLLM that stopped mid-run). 12/1, 12/3 and HAMi P8 wait for 12 working 5060s;
 Ray Serve as the data plane waits for cross-node networking; a multi-router cluster run needs new code.

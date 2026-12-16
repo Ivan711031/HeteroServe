@@ -855,6 +855,9 @@ A third free 4090 is available, so 6/3 runs now: 6 × 5060 + 3 × 4090 whole car
 - Then S3: exactly as on 4/1 (lp vs weighted, 0.3 × 1.1^k × Λ_max for k = 0..15, 3 seeds, D18 per bucket, D2). With 4/1 this makes 2 of the 4 configurations; the S3 verdict still needs 12/1 and 12/3.
 - **Aborted before any measurement (2026-12-15 18:47 UTC)**: the third 4090 node reported Ready with a free GPU, but kubelet could not create pod directories on it (`mkdir /var/lib/kubelet/pods/...: input/output error`, 140 retries in 34 min), so no pod can start there. The run was stopped during the image pre-pull; no vLLM was deployed and nothing was measured. 6/3 waits for a working third 4090.
 - **Restarted 2026-12-16**, queued right after the 2a 3-seed run below, with a different third 4090 (same driver 550 as the other 4090s). It was checked first with the real image: like every node with toolkit 1.17.5, it adds `00-compat-*.conf` to containers (Error 804 on GeForce, `research/env_check.md`), and with the template's existing removal of that file a bf16 matmul runs. Setup and criteria unchanged.
+- **Second attempt aborted (2026-12-15 22:15 UTC, after 4 of 55 runs)**: all 9 vLLM pods became Ready and rr, p2c, prefix and lp at 0.5× completed (`results/fleet/20261215t215312z-fleet` on the cluster, not committed: incomplete).
+  170 s into the lp run the vLLM on the third 4090 stopped serving (99 failed requests, all on that backend: connection refused, and one response cut off mid-stream); the other 8 backends were normal throughout, at 0.5× load. Its `/v1/models` then gave no answer for 180 s and `fleet_compare.sh` stopped.
+  Cause unknown: the node stayed Ready with no other pods on it, and the vLLM pod (with its log) was deleted at cleanup. `fleet_compare.sh` now saves each vLLM pod's status and log tail before deleting the pods when a run fails.
 
 ## 2026-12-16 Stage 2a with 3 seeds near Λ_max (setup fixed before measuring)
 

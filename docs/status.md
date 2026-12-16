@@ -6,7 +6,7 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 
 ## Where we are
 
-- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configuration **4/1**. 6/3 is running; 12/1 and 12/3 need 12 working 5060s (10 today).
+- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configuration **4/1**. 6/3 was aborted twice by its third 4090; 12/1 and 12/3 need 12 working 5060s (10 today).
 - **Stage 2** code is complete; on the cluster 2a (single-turn) and 2b (multi-turn ShareGPT) ran on 4/1. 2a was repeated with 3 seeds near capacity (2026-12-16): spill and gate cannot be told apart, and no policy passes exactly 1.0× on every seed.
 - **S3** (`docs/model.md` 10.3, not in HackMD) passes on 4/1 (lp / weighted = 1.95 under Strict); the verdict needs all four configurations.
 - **HAMi slicing**: P5–P7 done (memory isolation only); P8 blocked.
@@ -21,7 +21,7 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 | 1.2 LP (with rejection) | ✅ | `upper_bound.solve_admission` (max accepted requests or tokens; a second LP picks the least-utilized optimal split, fix `c124c86`) and `fair_admission`. |
 | 1.3 Baselines: RR, P2C, PrefixCacheAffinity, LP, LP + rejection (each LP variant × random / rr / p2c / prefix within a GPU type) | ✅ code | `profiling/fleet.py` policies `rr`, `p2c`, `prefix`, `lp`, `lp_admit` with `--intra`; names in `scripts/fleet_compare.sh`: `lp_rr`, `lp_p2c`, `lp_prefix`, `lp_admit_*`. |
 | 1.3 configuration 4/1 (4 × 5060 + 1 × 4090) | ✅ 2026-12-14 | 11 policies × 0.5–1.5 × Λ_max (`results/fleet/20261214t154953z-fleet`, lp_admit* rerun `20261214t192001z-fleet`). Strict goodput: LP with rr / p2c / prefix inside a type **42.2** (1.0×), LP with random 33.7, rr / p2c / prefix **21.1**. Above Λ_max nothing passes; admission keeps 27–34 SLO-meeting req/s at 1.2× (10–17 without). One seed: the 2a 3-seed run shows that a pass at exactly 1.0× depends on the arrival sequence, so read 42.2 as "between 0.8× and 1.0×". |
-| 1.3 configuration 6/3 | ⏳ running since 2026-12-15 21:52 UTC | Started automatically after the 2a 3-seed run (1.3, then S3, about 10 h). The first attempt (12-15) was aborted before measuring because the third 4090 node could not start pods; a different third 4090 is used now. |
+| 1.3 configuration 6/3 | 🟡 aborted twice | 12-15 18:47: the first third 4090 could not start pods. 12-15 22:15: after 4 of 55 runs the vLLM on the replacement third 4090 stopped serving mid-run (cause unknown; `fleet_compare.sh` now keeps vLLM logs on failure). The first attempt (12-15) was aborted before measuring because the third 4090 node could not start pods; a different third 4090 is used now. |
 | 1.3 configurations 12/1 and 12/3 | ⛔ | Need 12 5060s; 2 of the 12 nodes are NotReady. |
 | 1.3 metrics: goodput, token goodput, SLO attainment, p50/p95/p99 | ✅ | `analysis/fleet_report.py <run> --hackmd 0.5,0.05` (Strict) / `1.5,0.1` (Relaxed); with several seeds a rate passes only if every seed passes. |
 
@@ -52,7 +52,7 @@ One policy (`serving/policy.py`), two entry points: the load generator as router
 | Configuration | Status | Result |
 |---|---|---|
 | 4/1 | ✅ 2026-12-15 | 0.3 × 1.1^k × Λ_max, k = 0..15, 3 seeds (`results/fleet/20261215t012728z-fleet`). Strict goodput lp 36.1 vs weighted 18.5 = **1.95** (criterion ≥ 1.2); Relaxed 39.7 = 39.7. |
-| 6/3 | ⏳ queued after 1.3 on 6/3 (same chain) | |
+| 6/3 | ⬜ waits for 1.3 on 6/3 | |
 | 12/1, 12/3 | ⛔ | Need 12 5060s. The S3 verdict needs all four, so S3 stays undecided. |
 
 The 12/03 multi-GPU run (2 × 5060 + 1 × 4090, LP solved with ν, one run) that motivated S3 is a post-hoc recomputation, kept as the source of the hypothesis only: `results/fleet/20261203t063125z-fleet`, research_log 2026-12-03.
@@ -97,7 +97,7 @@ for n in 12:1 12:3 6:3 4:1; do a=${n%:*}; b=${n#*:}
     --nu results/profiling/20261125t120618z-sweep-rtx4090/nu_merged_both_gpus.txt --out results/fleet/plan_strict_${a}x5060_${b}x4090.json
 done
 
-# 1.3 per configuration (done: 4/1; running: 6/3): 11 policies × 5 loads, about 3.5 h
+# 1.3 per configuration (done: 4/1; 6/3 aborted twice): 11 policies × 5 loads, about 3.5 h
 PLAN=results/fleet/plan_strict_6x5060_3x4090.json LOADS=0.5,0.8,1,1.2,1.5 \
   POLICIES=rr,p2c,prefix,lp,lp_rr,lp_p2c,lp_prefix,lp_admit,lp_admit_rr,lp_admit_p2c,lp_admit_prefix \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
@@ -113,7 +113,7 @@ PLAN=results/fleet/plan_strict_sessions_4x5060_1x4090.json SESSIONS=profiling/sh
   LOADS=0.5,0.8,1,1.2,1.5 POLICIES=p2c,prefix,lp_p2c,lp_prefix,hetero_noprefix,hetero_nosticky,hetero \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 
-# S3 (done on 4/1; queued on 6/3): about 5.5 h per configuration
+# S3 (done on 4/1; 6/3 not yet): about 5.5 h per configuration
 PLAN=... SEEDS=3 POLICIES=lp,weighted LOADS=$(python3 -c 'print(",".join(f"{0.3*1.1**k:.3f}" for k in range(16)))') \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 ```
