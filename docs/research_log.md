@@ -858,6 +858,10 @@ A third free 4090 is available, so 6/3 runs now: 6 × 5060 + 3 × 4090 whole car
 - **Second attempt aborted (2026-12-15 22:15 UTC, after 4 of 55 runs)**: all 9 vLLM pods became Ready and rr, p2c, prefix and lp at 0.5× completed (`results/fleet/20261215t215312z-fleet` on the cluster, not committed: incomplete).
   170 s into the lp run the vLLM on the third 4090 stopped serving (99 failed requests, all on that backend: connection refused, and one response cut off mid-stream); the other 8 backends were normal throughout, at 0.5× load. Its `/v1/models` then gave no answer for 180 s and `fleet_compare.sh` stopped.
   Cause unknown: the node stayed Ready with no other pods on it, and the vLLM pod (with its log) was deleted at cleanup. `fleet_compare.sh` now saves each vLLM pod's status and log tail before deleting the pods when a run fails.
+  **Cause (checked on the node by the user, 2026-12-16)**: the GPU is fine (`nvidia-smi` normal, no Xid or OOM in the kernel log). The node's unattended-upgrade started at 22:09:59 UTC, upgraded dpkg at 22:10:19 and reloaded systemd at 22:10:20; container shims disconnected at 22:11:09 and 22:11:30. Presumed: after the daemon reload, running containers lost access to the GPU devices and vLLM crashed.
+  In our data (load-generator node's clock) the vLLM answered its last request at 22:11:17.0 and refused connections from 22:11:17.4, so it stopped about 8 s after the first shim disconnect; the two nodes' clocks were not compared.
+  The node's automatic updates run between 06:00 and 07:00 (+08), so fleet runs on it must not span that window.
+- **Third attempt started 2026-12-16 04:08 UTC** (12:08 +08, expected to end around 13:30 UTC, well before the update window), same setup.
 
 ## 2026-12-16 Stage 2a with 3 seeds near Λ_max (setup fixed before measuring)
 
