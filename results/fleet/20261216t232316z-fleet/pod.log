@@ -1,0 +1,195 @@
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== start 2026-12-16T23:29:34Z
+policy=lp rate=21.63 n=3859 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r21.63_lp_s0.csv（取消 0 筆）
+policy=weighted rate=21.63 n=3859 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r21.63_weighted_s0.csv（取消 0 筆）
+policy=weighted rate=21.63 n=3801 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r21.63_weighted_s1.csv（取消 0 筆）
+policy=lp rate=21.63 n=3801 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r21.63_lp_s1.csv（取消 0 筆）
+policy=lp rate=21.63 n=3911 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r21.63_lp_s2.csv（取消 0 筆）
+policy=weighted rate=21.63 n=3911 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r21.63_weighted_s2.csv（取消 0 筆）
+policy=weighted rate=23.79 n=4229 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r23.79_weighted_s0.csv（取消 0 筆）
+policy=lp rate=23.79 n=4229 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r23.79_lp_s0.csv（取消 0 筆）
+policy=lp rate=23.79 n=4271 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r23.79_lp_s1.csv（取消 0 筆）
+policy=weighted rate=23.79 n=4271 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r23.79_weighted_s1.csv（取消 0 筆）
+policy=weighted rate=23.79 n=4285 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r23.79_weighted_s2.csv（取消 0 筆）
+policy=lp rate=23.79 n=4285 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r23.79_lp_s2.csv（取消 0 筆）
+policy=lp rate=26.17 n=4692 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r26.17_lp_s0.csv（取消 0 筆）
+policy=weighted rate=26.17 n=4692 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r26.17_weighted_s0.csv（取消 0 筆）
+policy=weighted rate=26.17 n=4764 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r26.17_weighted_s1.csv（取消 0 筆）
+policy=lp rate=26.17 n=4764 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r26.17_lp_s1.csv（取消 0 筆）
+policy=lp rate=26.17 n=4535 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r26.17_lp_s2.csv（取消 0 筆）
+policy=weighted rate=26.17 n=4535 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r26.17_weighted_s2.csv（取消 0 筆）
+policy=weighted rate=28.76 n=5022 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r28.76_weighted_s0.csv（取消 0 筆）
+policy=lp rate=28.76 n=5022 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r28.76_lp_s0.csv（取消 0 筆）
+policy=lp rate=28.76 n=5246 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r28.76_lp_s1.csv（取消 0 筆）
+policy=weighted rate=28.76 n=5246 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r28.76_weighted_s1.csv（取消 0 筆）
+policy=weighted rate=28.76 n=5232 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r28.76_weighted_s2.csv（取消 0 筆）
+policy=lp rate=28.76 n=5232 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r28.76_lp_s2.csv（取消 0 筆）
+policy=lp rate=31.65 n=5681 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r31.65_lp_s0.csv（取消 0 筆）
+policy=weighted rate=31.65 n=5681 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r31.65_weighted_s0.csv（取消 0 筆）
+policy=weighted rate=31.65 n=5580 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r31.65_weighted_s1.csv（取消 0 筆）
+policy=lp rate=31.65 n=5580 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r31.65_lp_s1.csv（取消 0 筆）
+policy=lp rate=31.65 n=5553 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r31.65_lp_s2.csv（取消 0 筆）
+policy=weighted rate=31.65 n=5553 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r31.65_weighted_s2.csv（取消 0 筆）
+policy=weighted rate=34.82 n=6149 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r34.82_weighted_s0.csv（取消 0 筆）
+policy=lp rate=34.82 n=6149 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r34.82_lp_s0.csv（取消 0 筆）
+policy=lp rate=34.82 n=6353 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r34.82_lp_s1.csv（取消 0 筆）
+policy=weighted rate=34.82 n=6353 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r34.82_weighted_s1.csv（取消 0 筆）
+policy=weighted rate=34.82 n=6336 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r34.82_weighted_s2.csv（取消 0 筆）
+policy=lp rate=34.82 n=6336 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r34.82_lp_s2.csv（取消 0 筆）
+policy=lp rate=38.28 n=6998 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r38.28_lp_s0.csv（取消 0 筆）
+policy=weighted rate=38.28 n=6998 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r38.28_weighted_s0.csv（取消 0 筆）
+policy=weighted rate=38.28 n=6970 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r38.28_weighted_s1.csv（取消 0 筆）
+policy=lp rate=38.28 n=6970 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r38.28_lp_s1.csv（取消 0 筆）
+policy=lp rate=38.28 n=7005 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r38.28_lp_s2.csv（取消 0 筆）
+policy=weighted rate=38.28 n=7005 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r38.28_weighted_s2.csv（取消 0 筆）
+policy=weighted rate=42.17 n=7671 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r42.17_weighted_s0.csv（取消 0 筆）
+policy=lp rate=42.17 n=7671 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r42.17_lp_s0.csv（取消 0 筆）
+policy=lp rate=42.17 n=7571 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r42.17_lp_s1.csv（取消 0 筆）
+policy=weighted rate=42.17 n=7571 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r42.17_weighted_s1.csv（取消 0 筆）
+policy=weighted rate=42.17 n=7594 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r42.17_weighted_s2.csv（取消 0 筆）
+policy=lp rate=42.17 n=7594 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r42.17_lp_s2.csv（取消 0 筆）
+policy=lp rate=46.35 n=8305 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r46.35_lp_s0.csv（取消 0 筆）
+policy=weighted rate=46.35 n=8305 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r46.35_weighted_s0.csv（取消 0 筆）
+policy=weighted rate=46.35 n=8288 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r46.35_weighted_s1.csv（取消 0 筆）
+policy=lp rate=46.35 n=8288 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r46.35_lp_s1.csv（取消 0 筆）
+policy=lp rate=46.35 n=8274 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r46.35_lp_s2.csv（取消 0 筆）
+policy=weighted rate=46.35 n=8274 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r46.35_weighted_s2.csv（取消 0 筆）
+policy=weighted rate=50.97 n=9277 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r50.97_weighted_s0.csv（取消 0 筆）
+policy=lp rate=50.97 n=9277 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r50.97_lp_s0.csv（取消 0 筆）
+policy=lp rate=50.97 n=9301 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r50.97_lp_s1.csv（取消 0 筆）
+policy=weighted rate=50.97 n=9301 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r50.97_weighted_s1.csv（取消 0 筆）
+policy=weighted rate=50.97 n=9098 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r50.97_weighted_s2.csv（取消 0 筆）
+policy=lp rate=50.97 n=9098 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r50.97_lp_s2.csv（取消 0 筆）
+policy=lp rate=56.08 n=10029 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r56.08_lp_s0.csv（取消 0 筆）
+policy=weighted rate=56.08 n=10029 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r56.08_weighted_s0.csv（取消 0 筆）
+policy=weighted rate=56.08 n=10171 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r56.08_weighted_s1.csv（取消 0 筆）
+policy=lp rate=56.08 n=10171 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r56.08_lp_s1.csv（取消 0 筆）
+policy=lp rate=56.08 n=10235 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r56.08_lp_s2.csv（取消 0 筆）
+policy=weighted rate=56.08 n=10235 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r56.08_weighted_s2.csv（取消 0 筆）
+policy=weighted rate=61.71 n=11091 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r61.71_weighted_s0.csv（取消 0 筆）
+policy=lp rate=61.71 n=11091 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r61.71_lp_s0.csv（取消 0 筆）
+policy=lp rate=61.71 n=11018 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r61.71_lp_s1.csv（取消 0 筆）
+policy=weighted rate=61.71 n=11018 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r61.71_weighted_s1.csv（取消 0 筆）
+policy=weighted rate=61.71 n=11111 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r61.71_weighted_s2.csv（取消 0 筆）
+policy=lp rate=61.71 n=11111 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r61.71_lp_s2.csv（取消 0 筆）
+policy=lp rate=67.91 n=12250 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r67.91_lp_s0.csv（取消 0 筆）
+policy=weighted rate=67.91 n=12250 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r67.91_weighted_s0.csv（取消 0 筆）
+policy=weighted rate=67.91 n=12171 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r67.91_weighted_s1.csv（取消 0 筆）
+policy=lp rate=67.91 n=12171 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r67.91_lp_s1.csv（取消 0 筆）
+policy=lp rate=67.91 n=12237 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r67.91_lp_s2.csv（取消 0 筆）
+policy=weighted rate=67.91 n=12237 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r67.91_weighted_s2.csv（取消 0 筆）
+policy=weighted rate=74.68 n=13340 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r74.68_weighted_s0.csv（取消 0 筆）
+policy=lp rate=74.68 n=13340 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r74.68_lp_s0.csv（取消 0 筆）
+policy=lp rate=74.68 n=13241 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r74.68_lp_s1.csv（取消 0 筆）
+policy=weighted rate=74.68 n=13241 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r74.68_weighted_s1.csv（取消 0 筆）
+policy=weighted rate=74.68 n=13569 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r74.68_weighted_s2.csv（取消 0 筆）
+policy=lp rate=74.68 n=13569 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r74.68_lp_s2.csv（取消 0 筆）
+policy=lp rate=82.11 n=14678 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r82.11_lp_s0.csv（取消 0 筆）
+policy=weighted rate=82.11 n=14678 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r82.11_weighted_s0.csv（取消 0 筆）
+policy=weighted rate=82.11 n=14609 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r82.11_weighted_s1.csv（取消 0 筆）
+policy=lp rate=82.11 n=14609 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r82.11_lp_s1.csv（取消 0 筆）
+policy=lp rate=82.11 n=14707 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r82.11_lp_s2.csv（取消 0 筆）
+policy=weighted rate=82.11 n=14707 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r82.11_weighted_s2.csv（取消 0 筆）
+policy=weighted rate=90.33 n=16389 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r90.33_weighted_s0.csv（取消 779 筆）
+policy=lp rate=90.33 n=16389 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r90.33_lp_s0.csv（取消 0 筆）
+policy=lp rate=90.33 n=16153 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r90.33_lp_s1.csv（取消 0 筆）
+policy=weighted rate=90.33 n=16153 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r90.33_weighted_s1.csv（取消 541 筆）
+policy=weighted rate=90.33 n=16061 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r90.33_weighted_s2.csv（取消 568 筆）
+policy=lp rate=90.33 n=16061 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261216t232316z-fleet/r90.33_lp_s2.csv（取消 0 筆）
+== end 2026-12-17T04:59:02Z rc=0

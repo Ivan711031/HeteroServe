@@ -974,3 +974,24 @@ The two remaining 5060 nodes are powered off, so only 10 of the 12 5060s that 12
 - If the two 5060 nodes return, 12/1 is run as registered and reported next to 10/1; neither result replaces the other.
 
 **Schedule.** Start 2026-12-16 23:15 UTC (07:15 +08, after the nodes' 06:00–07:00 +08 automatic-update window), about 5.5 h, so the run ends around 04:45 UTC. The start checks first that the ten 5060s and both 4090s are Ready and have no GPU pods and that the namespace is empty, and does not start otherwise.
+
+### 2026-12-17 S3 results on 10/1 (in place of 12/1)
+
+Run 2026-12-16 23:15 – 2026-12-17 04:59 UTC (`results/fleet/20261216t232316z-fleet`), started by the scheduled script after its pre-flight (all 12 nodes Ready, no GPU pods, namespace empty). 96 runs (16 loads × 2 policies × 3 seeds), no vLLM failed, no unsent requests, no failed request carried a backend address. Client lag p99 ≤ 11.6 ms (≤ 4.5 ms on 6/3; here the load pod ran on a 4090 node). The image pre-pull took 480 s (30 s on 6/3). Setup and rule exactly as pre-registered above.
+
+| | grid 21.6 → 90.3 req/s (0.3–1.25 × 72.09) | goodput |
+|---|---|---|
+| Strict, lp | `PPPPPPPPPPPP....` | **61.7** (0.86×) |
+| Strict, weighted | `PPPPP...........` | **31.7** (0.44×) |
+| Relaxed, lp | `PPPPPPPPPPPPPP..` | 74.7 (1.04×) |
+| Relaxed, weighted | `PPPPPPPPPPPPP...` | 67.9 (0.94×) |
+
+- Strict: goodput(lp) / goodput(weighted) = 61.7 / 31.7 = **1.95 ≥ 1.2**: 10/1 passes, by seven grid points (the criterion needs two). The grid bounds the true ratio between 61.7 / 34.8 = 1.77 and 67.9 / 31.7 = 2.15.
+- weighted fails on B4 (the longest prompts) from 34.8 req/s on, in 2 of 3 seeds there and in all 3 from 42.2 on (B4 p95 TTFT 0.51–0.56 s). It sends more of the total load to the 4090 than lp (median share 0.27 vs 0.14), but picks the type at random, so 72% of B4 requests still go to the 5060s, where B4 p95 TTFT is 0.43 s already at the lowest load (seed 0; 0.13 s on the 4090). lp sends 98% of B4 to the 4090. The same mechanism as on 4/1 and 6/3.
+- lp at its edge: passes 61.7 in all seeds (worst bucket attainment 0.97–0.99, alternately B3 on the 5060s and B4 on the 4090), 67.9 in 2 of 3 seeds; from 74.7 on B4 on the single 4090 is the first to fail. Both types run close to their limit at the same load, as the LP plan intends.
+- Relaxed: lp 74.7 vs weighted 67.9, one grid point apart (1.10). On 4/1 and 6/3 the two tied under Relaxed; descriptive only, the criterion is the Strict one.
+- The ratio equals 4/1's (1.95) and is larger than 6/3's (1.21): the fewer 4090s, the more of the long requests weighted leaves on the 5060s. Descriptive, three configurations.
+
+**S3 verdict.**
+- *As registered in `docs/model.md` 10.3* (4/1, 6/3, 12/1, 12/3): **undecided**, 12/1 and 12/3 not run (2 of 4 run, both pass).
+- *With the 2026-12-16 deviation* (4/1, 6/3, 10/1 in place of 12/1; 12/3 covered by the argument only): **passes**: 1.95, 1.21 and 1.95, all ≥ 1.2. The 6/3 pass has no margin.

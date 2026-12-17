@@ -6,7 +6,7 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 
 ## Where we are
 
-- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configurations **4/1** and **6/3**. 6/3 is measured too (1.3 and S3); 12/1 and 12/3 need 12 5060s (10 exist; two are powered off), so S3 on 10/1 is pre-registered in place of 12/1.
+- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configurations **4/1** and **6/3**. 6/3 is measured too (1.3 and S3); 12/1 and 12/3 need 12 5060s (10 exist; two are powered off), so S3 ran on 10/1 in place of 12/1 (pre-registered): with that deviation S3 passes on all three configurations, as registered it stays undecided.
 - **Stage 2** code is complete; on the cluster 2a (single-turn) and 2b (multi-turn ShareGPT) ran on 4/1. 2a was repeated with 3 seeds near capacity (2026-12-16): spill and gate cannot be told apart, and no policy passes exactly 1.0× on every seed.
 - **S3** (`docs/model.md` 10.3, not in HackMD) passes on 4/1 (lp / weighted = 1.95 under Strict); the verdict needs all four configurations.
 - **HAMi slicing**: P5–P7 done (memory isolation only); P8 blocked.
@@ -53,8 +53,8 @@ One policy (`serving/policy.py`), two entry points: the load generator as router
 |---|---|---|
 | 4/1 | ✅ 2026-12-15 | 0.3 × 1.1^k × Λ_max, k = 0..15, 3 seeds (`results/fleet/20261215t012728z-fleet`). Strict goodput lp 36.1 vs weighted 18.5 = **1.95** (criterion ≥ 1.2); Relaxed 39.7 = 39.7. |
 | 6/3 | ✅ 2026-12-16 | Same grid and seeds (`results/fleet/20261216t072653z-fleet`). Strict goodput lp 81.5 vs weighted 67.3 = **1.21** (exactly two grid points apart, the smallest gap the criterion accepts); Relaxed 89.7 = 89.7. |
-| 10/1 (in place of 12/1) | ⏳ pre-registered, starts 2026-12-16 23:15 UTC | Deviation fixed before measuring (`docs/research_log.md` 2026-12-16): 10/1 has 12/1's plan structure (the 4090 takes only B4). Plan `plan_strict_10x5060_1x4090.json`, Λ_max 72.1; load pod on a 4090 node without vLLM. |
-| 12/1, 12/3 | ⛔ | Need 12 5060s (two of them are powered off). 12/3 has the same plan as 4/1 at three times the size, so it is not substituted. S3 as registered stays undecided (2 of 4, both passing). |
+| 10/1 (in place of 12/1) | ✅ 2026-12-17 | Deviation fixed before measuring (`docs/research_log.md` 2026-12-16): 10/1 has 12/1's plan structure (the 4090 takes only B4). `results/fleet/20261216t232316z-fleet`: Strict goodput lp 61.7 vs weighted 31.7 = **1.95**; Relaxed 74.7 vs 67.9. |
+| 12/1, 12/3 | ⛔ | Need 12 5060s (two of them are powered off). 12/3 has the same plan as 4/1 at three times the size, so it is not substituted. S3 as registered stays undecided (2 of 4, both passing); with the deviation (4/1, 6/3, 10/1) S3 **passes**. |
 
 The 12/03 multi-GPU run (2 × 5060 + 1 × 4090, LP solved with ν, one run) that motivated S3 is a post-hoc recomputation, kept as the source of the hypothesis only: `results/fleet/20261203t063125z-fleet`, research_log 2026-12-03.
 
