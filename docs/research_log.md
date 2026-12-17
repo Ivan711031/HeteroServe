@@ -1011,3 +1011,16 @@ HackMD 1.3 asks for four configurations; 4/1 and 6/3 are measured, 12/1 and 12/3
 - Inside a type the choice matters only on the 5060s here (the single 4090 has no choice); with ten 5060s carrying 86% of the load, rr / p2c / prefix inside a type are expected to do at least as well as random, as on 4/1 and 6/3.
 
 **Schedule.** Start 2026-12-17 23:15 UTC (2026-12-18 07:15 +08, after the nodes' 06:00–07:00 +08 automatic-update window), about 3.5 h, ending around 03:00 UTC. The start checks first that the ten 5060s and both 4090s are Ready and have no GPU pods and that the namespace is empty, and does not start otherwise.
+
+## 2026-12-17 Stage 2a on configuration 6/3 with 3 seeds (setup fixed before measuring)
+
+Why: stage 2 has run only on 4/1, where the single 4090 leaves the cross-pool spill (2.1) almost no room; there spill was nearly unused at ≤ 1.0× and spill and gate could not be told apart with 3 seeds. 6/3 has three 4090s, so it is the configuration in which spill has the most room to matter. Written before any stage-2 data on 6/3; 1.3 and S3 on 6/3 are known.
+
+Setup: the 6/3 fleet and plan of 1.3 and S3 (`plan_strict_6x5060_3x4090.json`, Λ_max = 95.22; 6 × 5060 + 3 × 4090 whole cards, the same nodes, load pod on a seventh 5060 node), and the parameters of the 2a 3-seed run on 4/1: policies lp_p2c, hetero, hetero_nospill, hetero_nogate; `HETERO_ARGS="--deadline 0.5"`, other hetero parameters at `DEFAULT_PROFILE`; 180 s + 60 s grace; **SEEDS = 3** (seeds 100·i + s, seed loop outermost).
+Loads **0.9, 1.0, 1.1, 1.2 × Λ_max** (85.70 / 95.22 / 104.74 / 114.26 req/s): the three loads of the 4/1 run for comparison, plus 1.2× because on 4/1 spill was used in volume only above capacity. 48 runs, about 3 h.
+Reported with `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed).
+
+Criteria: **R1 (spill), R2 (gate), R3 (pass)** exactly as in the 2026-12-16 entry (complete separation of the three hetero seeds from the three hetero_nospill / hetero_nogate seeds in Strict worst-bucket attainment, per load; a pass needs all three seeds), now at four loads.
+Descriptive: spilled and backfilled requests and gated requests per run, compared with 4/1; SLO-meeting rate (good/s) at 1.1× and 1.2×.
+
+Schedule: starts automatically after 1.3 on 10/1 ends with FINISHED and the namespace is empty (expected around 03:00–03:30 UTC on 2026-12-18), with `run_fleet.sh`'s usual checks (nodes Ready, no foreign GPU pods). It does not start if 1.3 on 10/1 did not finish, or after 12:00 UTC (20:00 +08), so it cannot reach the 22:00–23:00 UTC update window.
