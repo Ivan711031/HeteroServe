@@ -995,3 +995,19 @@ Run 2026-12-16 23:15 – 2026-12-17 04:59 UTC (`results/fleet/20261216t232316z-f
 **S3 verdict.**
 - *As registered in `docs/model.md` 10.3* (4/1, 6/3, 12/1, 12/3): **undecided**, 12/1 and 12/3 not run (2 of 4 run, both pass).
 - *With the 2026-12-16 deviation* (4/1, 6/3, 10/1 in place of 12/1; 12/3 covered by the argument only): **passes**: 1.95, 1.21 and 1.95, all ≥ 1.2. The 6/3 pass has no margin.
+
+## 2026-12-17 Stage 1.3 on configuration 10/1 (setup fixed before measuring)
+
+HackMD 1.3 asks for four configurations; 4/1 and 6/3 are measured, 12/1 and 12/3 cannot run (10 of 12 5060s exist). 10/1 already replaced 12/1 for S3 (deviation above, 2026-12-16), but 1.3 was not run on it. This entry adds 1.3 on 10/1 under the same deviation. It is written before any 1.3 data on 10/1; the S3 runs on 10/1 (lp and weighted only) are already known and are used below for expectations only.
+
+**Setup**: exactly as S3 on 10/1 for hardware and plan, exactly as 1.3 on 4/1 and 6/3 for policies, loads and reporting.
+- 10 × 5060 + 1 × 4090, whole cards, the same nodes as S3 on 10/1 (load pod on a second 4090 node with no vLLM). Plan `results/fleet/plan_strict_10x5060_1x4090.json`: Λ_max = 72.09, B4 97.8% to the 4090, everything else to the 5060s; bounds rr 30.6, p2c 34.0.
+- 11 policies (rr, p2c, prefix, lp, lp_rr, lp_p2c, lp_prefix, lp_admit, lp_admit_rr, lp_admit_p2c, lp_admit_prefix) × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max (36.0, 57.7, 72.1, 86.5, 108.1 req/s), one seed, 180 s per run + 60 s grace; `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed). Descriptive comparison, no pass criterion (as in HackMD).
+- Reported as *1.3 on 10/1, in place of 12/1*; if the two 5060 nodes return, 12/1 is run as registered and reported next to it.
+
+**Expectations (descriptive, not criteria)**:
+- rr and p2c: both plan bounds (30.6, 34.0) are below the lowest load (36.0), so both are expected to fail already at 0.5× (on 6/3 they did too). Their goodput will then read "< 0.5 × Λ_max", a ratio to the LP variants only as a lower bound.
+- lp (random inside a type): S3 on 10/1 passed 61.7 in all 3 seeds and 67.9 in 2 of 3, so it should pass 0.8× and probably fail 1.0×.
+- Inside a type the choice matters only on the 5060s here (the single 4090 has no choice); with ten 5060s carrying 86% of the load, rr / p2c / prefix inside a type are expected to do at least as well as random, as on 4/1 and 6/3.
+
+**Schedule.** Start 2026-12-17 23:15 UTC (2026-12-18 07:15 +08, after the nodes' 06:00–07:00 +08 automatic-update window), about 3.5 h, ending around 03:00 UTC. The start checks first that the ten 5060s and both 4090s are Ready and have no GPU pods and that the namespace is empty, and does not start otherwise.
