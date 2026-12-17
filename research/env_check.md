@@ -71,7 +71,8 @@ Result files: `results/smoke/20261124T065931Z/`, `results/debug/20261124T072336Z
 
 ## 2026-12-16 Node availability (for the fleet configurations)
 
-- 5060: nodes 28 and 29 NotReady since about 12-03; the other ten are usable, so configurations with 12 5060s (HackMD 12/1, 12/3) and HAMi P8 cannot run.
+- 5060: nodes 28 and 29 are powered off (no heartbeat since 2026-12-03 03:03 UTC); the other ten are usable, so configurations with 12 5060s (HackMD 12/1, 12/3) and HAMi P8 cannot run. S3 ran on 10/1 in place of 12/1 (`docs/research_log.md` 2026-12-16).
+- Re-checked 2026-12-17 13:21 UTC: unchanged (5060 nodes 30–39 and the 4090 nodes used for 6/3 Ready and free; 28/29 powered off).
 - 4090: four nodes are usable in principle. One of them reports Ready with a free GPU, but its kubelet cannot create pod directories (`mkdir /var/lib/kubelet/pods/...: input/output error`), so no pod starts there (found 2026-12-15, 6/3 aborted before measuring).
 - The two 4090 nodes checked on 2026-12-16 have the same driver (550.144.03), the same nvidia-container-toolkit (1.17.5) with identical config, and the same vLLM image digest; both need the Error 804 fix above.
 - Nodes run unattended-upgrade between 06:00 and 07:00 (+08; timer at 06:00 plus up to 60 min random delay). On 2026-12-15 22:10 UTC it reloaded systemd on a 4090 node, container shims disconnected and the vLLM running there crashed. Long runs must not span this window.

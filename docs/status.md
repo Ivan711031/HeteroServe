@@ -1,4 +1,4 @@
-# Status: HackMD 12/06 plan mapped to the repo (updated 2026-12-16)
+# Status: HackMD 12/06 plan mapped to the repo (updated 2026-12-17)
 
 Follows the order of the HackMD "12/06 notes: implementation and experiment plan" (last modified 2026-12-06; checked item by item against the code on 2026-12-10).
 ✅ done, 🟡 partly done, ⏳ running or queued on the cluster, ⬜ not done, ⛔ blocked by hardware.
@@ -6,9 +6,9 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 
 ## Where we are
 
-- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configurations **4/1** and **6/3**. 6/3 is measured too (1.3 and S3); 12/1 and 12/3 need 12 working 5060s (10 today).
+- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configurations **4/1** and **6/3**. 6/3 is measured too (1.3 and S3); 12/1 and 12/3 need 12 5060s (10 exist; two are powered off), so S3 ran on 10/1 in place of 12/1 (pre-registered): with that deviation S3 passes on all three configurations, as registered it stays undecided.
 - **Stage 2** code is complete; on the cluster 2a (single-turn) and 2b (multi-turn ShareGPT) ran on 4/1. 2a was repeated with 3 seeds near capacity (2026-12-16): spill and gate cannot be told apart, and no policy passes exactly 1.0× on every seed.
-- **S3** (`docs/model.md` 10.3, not in HackMD) passes on 4/1 (lp / weighted = 1.95 under Strict); the verdict needs all four configurations.
+- **S3** (`docs/model.md` 10.3, not in HackMD): lp / weighted under Strict = 1.95 on 4/1, 1.21 on 6/3 (no margin), 1.95 on 10/1. 10/1 replaced 12/1 and 12/3 was not run (deviation fixed before measuring), so S3 **passes with the deviation** and is **undecided as registered**.
 - **HAMi slicing**: P5–P7 done (memory isolation only); P8 blocked.
 
 ## Stage 1: static linear-programming traffic split
@@ -22,7 +22,7 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 | 1.3 Baselines: RR, P2C, PrefixCacheAffinity, LP, LP + rejection (each LP variant × random / rr / p2c / prefix within a GPU type) | ✅ code | `profiling/fleet.py` policies `rr`, `p2c`, `prefix`, `lp`, `lp_admit` with `--intra`; names in `scripts/fleet_compare.sh`: `lp_rr`, `lp_p2c`, `lp_prefix`, `lp_admit_*`. |
 | 1.3 configuration 4/1 (4 × 5060 + 1 × 4090) | ✅ 2026-12-14 | 11 policies × 0.5–1.5 × Λ_max (`results/fleet/20261214t154953z-fleet`, lp_admit* rerun `20261214t192001z-fleet`). Strict goodput: LP with rr / p2c / prefix inside a type **42.2** (1.0×), LP with random 33.7, rr / p2c / prefix **21.1**. Above Λ_max nothing passes; admission keeps 27–34 SLO-meeting req/s at 1.2× (10–17 without). One seed: the 2a 3-seed run shows that a pass at exactly 1.0× depends on the arrival sequence, so read 42.2 as "between 0.8× and 1.0×". |
 | 1.3 configuration 6/3 (6 × 5060 + 3 × 4090) | ✅ 2026-12-16 (third attempt) | 11 policies × 0.5–1.5 × Λ_max (`results/fleet/20261216t040839z-fleet`). Strict goodput: LP with p2c / prefix inside a type **95.2** (1.0×), LP with random or rr inside a type 76.2, prefix **47.6**, rr and p2c fail at 0.5×. Above Λ_max admission keeps 45–104 SLO-meeting req/s at 1.2× (28–36 without). Earlier attempts were stopped by a node that could not start pods and by a node's unattended-upgrade (06:00–07:00 +08) crashing a vLLM. |
-| 1.3 configurations 12/1 and 12/3 | ⛔ | Need 12 5060s; 2 of the 12 nodes are NotReady. |
+| 1.3 configurations 12/1 and 12/3 | ⛔ | Need 12 5060s; 2 of the 12 nodes are powered off. On 10/1 only S3 was run, not 1.3. |
 | 1.3 metrics: goodput, token goodput, SLO attainment, p50/p95/p99 | ✅ | `analysis/fleet_report.py <run> --hackmd 0.5,0.05` (Strict) / `1.5,0.1` (Relaxed); with several seeds a rate passes only if every seed passes. |
 
 ## Stage 2: extending the Ray Serve router
@@ -53,7 +53,8 @@ One policy (`serving/policy.py`), two entry points: the load generator as router
 |---|---|---|
 | 4/1 | ✅ 2026-12-15 | 0.3 × 1.1^k × Λ_max, k = 0..15, 3 seeds (`results/fleet/20261215t012728z-fleet`). Strict goodput lp 36.1 vs weighted 18.5 = **1.95** (criterion ≥ 1.2); Relaxed 39.7 = 39.7. |
 | 6/3 | ✅ 2026-12-16 | Same grid and seeds (`results/fleet/20261216t072653z-fleet`). Strict goodput lp 81.5 vs weighted 67.3 = **1.21** (exactly two grid points apart, the smallest gap the criterion accepts); Relaxed 89.7 = 89.7. |
-| 12/1, 12/3 | ⛔ | Need 12 5060s. The S3 verdict needs all four, so S3 stays undecided (2 of 4, both passing). |
+| 10/1 (in place of 12/1) | ✅ 2026-12-17 | Deviation fixed before measuring (`docs/research_log.md` 2026-12-16): 10/1 has 12/1's plan structure (the 4090 takes only B4). `results/fleet/20261216t232316z-fleet`: Strict goodput lp 61.7 vs weighted 31.7 = **1.95**; Relaxed 74.7 vs 67.9. |
+| 12/1, 12/3 | ⛔ | Need 12 5060s (two of them are powered off). 12/3 has the same plan as 4/1 at three times the size, so it is not substituted. S3 as registered stays undecided (2 of 4, both passing); with the deviation (4/1, 6/3, 10/1) S3 **passes**. |
 
 The 12/03 multi-GPU run (2 × 5060 + 1 × 4090, LP solved with ν, one run) that motivated S3 is a post-hoc recomputation, kept as the source of the hypothesis only: `results/fleet/20261203t063125z-fleet`, research_log 2026-12-03.
 
@@ -73,7 +74,7 @@ One 4090, one run per condition. Conclusion: on this cluster HAMi slicing isolat
 
 ## Blockers
 
-1. **Hardware**: 10 of 12 5060s usable (two NotReady), so 12/1, 12/3 and P8 cannot run. Of the 4090 nodes, one shows Ready but its kubelet cannot create pod directories (disk I/O error). Before trusting a "free" node, start a pod there with the real image and the real template. Nodes run unattended-upgrade between 06:00 and 07:00 (+08); a systemd reload during a run crashed a vLLM, so long runs must not span that window.
+1. **Hardware** (checked 2026-12-17): 10 of 12 5060s usable (two powered off since 2026-12-03), so 12/1 as registered and P8 cannot run. Three 4090s are usable; a fourth shows Ready but its kubelet could not create pod directories (disk I/O error, 2026-12-15, not retested). Before trusting a "free" node, start a pod there with the real image and the real template. Nodes run unattended-upgrade between 06:00 and 07:00 (+08); a systemd reload during a run crashed a vLLM, so long runs must not span that window.
 2. **Ray Serve across nodes**: node addresses are WireGuard in a star topology through AWS (135 ms between nodes) and pod IPs are unreachable across nodes (`research/env_check.md`). HackMD 1.3 asks for "the same Ray Serve deployment architecture"; substitute: `fleet.py` as the router (hostNetwork, physical IPs). Possible fix: Ray pods on hostNetwork with `--node-ip-address`; needs the administrator's OK.
 3. **Ray Serve LLM stream batching** (only once Ray Serve is used): tokens go out every 50 ms, adding up to 50 ms to TTFT. Set `stream_batching_interval_ms` or `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS` before measuring.
 4. **SLO thresholds**: HackMD says the standard still needs confirming; every report computes both Strict and Relaxed, so no rerun is needed if it changes.
@@ -113,7 +114,7 @@ PLAN=results/fleet/plan_strict_sessions_4x5060_1x4090.json SESSIONS=profiling/sh
   LOADS=0.5,0.8,1,1.2,1.5 POLICIES=p2c,prefix,lp_p2c,lp_prefix,hetero_noprefix,hetero_nosticky,hetero \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 
-# S3 (done on 4/1, 6/3): about 5.5 h per configuration
+# S3 (done on 4/1, 6/3, 10/1): about 5.5 h per configuration
 PLAN=... SEEDS=3 POLICIES=lp,weighted LOADS=$(python3 -c 'print(",".join(f"{0.3*1.1**k:.3f}" for k in range(16)))') \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 ```

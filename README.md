@@ -287,7 +287,7 @@ kubectl apply -f k8s/kuberay/raycluster.yaml
 
 ## Next steps
 
-See `docs/status.md` for the current list. In short: the remaining HackMD configurations (4/1 and 6/3 are done; 12/1 and 12/3 need 12 working 5060s),
+See `docs/status.md` for the current list. In short: the remaining HackMD configurations (4/1, 6/3 and 10/1 in place of 12/1 are done, since only 10 5060s exist; 12/3 has the same plan as 4/1; 12/1 as registered if the other two 5060s return),
 Ray Serve as the data plane once cross-node networking works, and a multi-router run on the cluster.
 
 ## Q4: the latency of Ray Serve itself
