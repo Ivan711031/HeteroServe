@@ -1072,3 +1072,16 @@ Descriptive:
 - Overload fails by connection errors, as in 1.3 on 6/3: 9–23% of requests at 1.1–1.2× for every policy including lp_p2c, 94% of them to the 4090s. Unlike 4/1, the gate does not prevent them (hetero ok 77–91%, lp_p2c 78–90%). The gate holds 0–2620 requests per run at 1.1× and 4438–5513 at 1.2×, and the policies with a gate have the lower SLO-meeting rate at 1.2× (hetero 7.6–18.3, hetero_nospill 5.6–15.1 good/s against hetero_nogate 29.8–32.9 and lp_p2c 28.9–37.7), as on 4/1.
 - Conclusion for stage 2 on single-turn load (4/1 and 6/3): up to Λ_max the stage-2 router behaves like the LP split with p2c inside a type and passes where it does; spill and gate add nothing measurable, and above Λ_max the gate lowers the SLO-meeting rate.
 - Files: per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>` (81,825 cells); `report_strict.txt` / `report_relaxed.txt` and `summary_strict.csv` / `summary_relaxed.csv`.
+
+## 2026-12-18 LP vs prefix on 10/1 on a finer grid with 3 seeds (setup fixed before measuring)
+
+Why: in 1.3 on 10/1 (one seed) the class-unaware prefix policy tied every LP variant under Strict at 0.8× (57.7), and the two separate only at 1.0×, where prefix collapsed and the LP variants failed B4 by a small margin. On 4/1 and 6/3 the LP split doubled the best class-unaware goodput; on 10/1 the 0.8 / 1.0 grid cannot say by how much it wins, if at all. Written after the 1.3 and S3 data on 10/1, before any of this run.
+
+Setup: the 10/1 fleet, nodes and plan of 1.3 and S3 on 10/1 (`plan_strict_10x5060_1x4090.json`, Λ_max = 72.09; 10 × 5060 + 1 × 4090 whole cards, load pod on a second 4090 node). Policies **lp_p2c** (LP split, p2c inside a type; the control of stage 2) and **prefix** (the best class-unaware policy in 1.3 on 10/1). Loads **0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00 × Λ_max** (50.46 / 54.07 / 57.67 / 61.28 / 64.88 / 68.49 / 72.09 req/s), **SEEDS = 3** (`fleet_compare.sh` seed = 100 × load index + s, so the arrival sequences differ from the 1.3 run's), 180 s + 60 s grace. 42 runs, about 2.8 h.
+
+Rule (fixed now):
+- A load passes for a policy when all three seeds pass every bucket (the S3 rule), Strict (`--hackmd 0.5,0.05`) for the verdict, Relaxed (`1.5,0.1`) reported. Goodput = the highest passing load on the grid; below 0.70× it reads "< 50.46".
+- **L1**: "LP ahead on 10/1" if goodput(lp_p2c) / goodput(prefix) ≥ 1.1 under Strict (at least two grid steps); "tie" if they are within one step; otherwise "LP slightly ahead (one step)" or "prefix ahead". The grid bounds on the true ratio are reported with it.
+- Expectations (descriptive): lp_p2c should pass at least 0.85× (S3 on 10/1: lp with random choice inside a type passed 61.7 in 3 of 3 seeds, 67.9 in 2 of 3; p2c inside a type did better than random in 1.3); prefix passed 0.8× in 1.3 with one seed and collapsed at 1.0×, so its edge is expected between 0.75× and 0.95×.
+
+Schedule: start 2026-12-18 23:15 UTC (2026-12-19 07:15 +08, after the 06:00–07:00 +08 update window), about 2.8 h, ending around 02:15 UTC. The start checks first that the ten 5060s and both 4090s are Ready with no GPU pods and the namespace is empty, and does not start otherwise.
