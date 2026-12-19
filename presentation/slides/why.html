@@ -1,0 +1,18 @@
+<section id="why">
+<p class="eyebrow">為什麼會放大</p>
+<h2>慢卡的「空載延遲」已經吃掉一半預算</h2>
+<div style="display:flex;gap:80px;align-items:flex-start">
+<div style="width:760px;flex:none">
+<p class="big">272 ms</p>
+<p class="lead" style="margin-bottom:24px">5060 處理一個 3072 字的 prompt，沒有排隊就要 272 毫秒，是 0.5 秒預算的 54%。</p>
+<p>剩下的餘裕很少，只要一點排隊就超標，所以容量掉得特別快。Relaxed 的 1.5 秒預算就沒有這個問題。</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:24px">
+<div class="card tight"><p class="tag no">S1 失敗</p><p>倍數並非隨長度單調上升：768 比 256 低 12%（twin 事先預測到這點）</p></div>
+<div class="card tight"><p class="tag ok">S1b 成立</p><p>5060 的長請求是 TTFT 先超標；短請求則是 TPOT 先超標</p></div>
+<div class="card tight"><p class="tag ok">S2 成立</p><p>Strict 的長短差異是 Relaxed 的 3.2 倍（模型預測約 3.3）</p></div>
+</div>
+</div>
+<aside>為什麼延遲標準會把差距放大？我們在量測前寫了一個模型來解釋。關鍵是慢卡的空載延遲。5060 處理一個 3072 字的 prompt，就算完全沒有排隊，也要 272 毫秒，已經用掉 Strict 標準 0.5 秒的 54%。剩下的餘裕很小，只要有一點排隊就會超標，所以它在長請求上的容量掉得特別快。Relaxed 給 1.5 秒，就沒有這個問題。
+右邊是事先登記的三個預測。S1 說倍數會隨長度單調上升，這個失敗了，因為 768 的倍數比 256 低了 12%；有趣的是，我們的 twin 模型事先就預測到這個失敗。S1b 說 5060 的長請求是 TTFT 先超標，成立。S2 說 Strict 下的長短差異至少是 Relaxed 的 1.5 倍，實際是 3.2 倍，模型預測約 3.3 倍，成立。</aside>
+</section>

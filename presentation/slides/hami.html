@@ -1,0 +1,13 @@
+<section id="hami" class="foot-pad">
+<p class="eyebrow">延伸 3 · HAMi GPU 切片</p>
+<h2>把 4090 切成三份，只隔離了記憶體</h2>
+<div class="cards">
+<div class="card rise"><p class="big">−52%</p><h3>KV cache 容量</h3><p>每個 vLLM 固定吃掉約 4.26 GiB</p></div>
+<div class="card rise d1"><p class="big" style="font-size:60px;line-height:96px">0.78 / 0.93</p><h3>總吞吐量</h3><p>解碼為主 / 預填為主，相對整張卡</p></div>
+<div class="card hot rise d2"><p class="big">4.0×</p><h3>鄰居滿載時的 TPOT</h3><p>設了算力上限 gpucores=33 也一樣</p></div>
+</div>
+<p class="foot">一張 4090 切成 3 個約 8 GB 的 vGPU，每個條件跑一次 · 2026-11-24、12-14</p>
+<aside>還有一個支線實驗：能不能把一張 4090 切成三份，讓它看起來像三張 5060？我們用 HAMi 把 4090 切成三個約 8 GB 的虛擬 GPU。
+結果有三點。第一，KV cache 總容量少了 52%，因為每個 vLLM 都要固定吃掉大約 4.26 GiB。第二，三份加起來的吞吐量，是整張卡的 0.78 倍（解碼為主）和 0.93 倍（預填為主）。第三，也是最關鍵的：鄰居滿載時，被干擾的那一份 TPOT 變慢 4 倍，而且就算設定了算力上限，數字幾乎完全一樣。我們也排除了 CUDA graph 是原因。
+結論是，在這個叢集上，HAMi 切片只隔離了記憶體，算力和延遲還是共享的。</aside>
+</section>

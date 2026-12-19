@@ -1,0 +1,16 @@
+<section id="approach">
+<p class="eyebrow">方法總覽</p>
+<h2>先量每張卡能撐多少，再決定怎麼分</h2>
+<div class="flow" style="margin-bottom:56px">
+<div class="card rise"><p class="tag">1 · 離線量測</p><h3>單卡 SLO 容量 C</h3><p>每種卡 × 每個長度區間，一路加壓到 SLO 失敗為止</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#B85A16"></x-shape>
+<div class="card hot rise d1"><p class="tag">2 · 線性規劃</p><h3>分流計畫 x</h3><p>每個長度區間要送多少比例到 4090，讓總速率最大</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#B85A16"></x-shape>
+<div class="card rise d2"><p class="tag">3 · 線上路由</p><h3>同型卡內再選一張</h3><p>輪流、P2C、前綴快取親和，加上溢流與排隊閘門</p></div>
+</div>
+<p>對照組：輪流（RR）、Ray Serve 預設的 P2C、前綴快取親和（prefix）、依速度比例分配（weighted）</p>
+<aside>整體方法分三步。第一步是離線量測：對每一種 GPU、每一個輸入長度區間，用開放式的 Poisson 到達一路加壓，找出還能達到 SLO 的最大速率，我們叫它容量 C。
+第二步是線性規劃：拿這些 C，加上每種長度在工作負載中的比例，解出一個分流計畫，也就是每個長度區間要送多少比例到 4090，使整個叢集能承受的總速率最大。
+第三步是線上：決定了卡型之後，在同一種卡裡面再挑一張，可以用輪流、P2C，或前綴快取親和。第二階段還加了跨池溢流和排隊閘門。
+我們拿來比較的對照組包括輪流、Ray Serve 預設的 P2C、前綴快取親和，以及按照兩種卡的速度比例分配請求的 weighted。</aside>
+</section>

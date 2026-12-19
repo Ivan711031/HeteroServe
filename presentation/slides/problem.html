@@ -1,0 +1,17 @@
+<section id="problem">
+<p class="eyebrow">問題</p>
+<h2>同一個模型，兩種 GPU，一套延遲標準</h2>
+<div class="cards" style="margin-bottom:48px">
+<div class="card rise"><p class="mid">12 × RTX 5060</p><p>8 GB 顯存，較慢<br>（目前可用 10 張）</p></div>
+<div class="card hot rise d1"><p class="mid" style="color:#B85A16">3 × RTX 4090</p><p>24 GB 顯存，約快 4 倍</p></div>
+<div class="card rise d2"><p class="mid">Qwen2.5-1.5B</p><p>vLLM 0.29，Kubernetes 部署<br>Azure 對話 trace 當負載</p></div>
+</div>
+<table>
+<tr><th>SLO（每個長度區間都要達到）</th><th class="num">p95 首字延遲 TTFT</th><th class="num">p95 每字延遲 TPOT</th></tr>
+<tr><td>Strict</td><td class="num">0.5 秒</td><td class="num">50 毫秒</td></tr>
+<tr><td>Relaxed</td><td class="num">1.5 秒</td><td class="num">100 毫秒</td></tr>
+</table>
+<aside>先說問題設定。我們的叢集有 12 張 RTX 5060 和 3 張 RTX 4090，不過目前實際能用的 5060 只有 10 張。所有 GPU 都跑同一個模型 Qwen2.5 1.5B，用 vLLM 部署在 Kubernetes 上，負載用的是微軟公開的 Azure 對話 trace。
+目標是：讓叢集撐住的請求速率越高越好，但是每一個輸入長度區間都必須達到延遲標準。我們看兩個指標，第一個字出來的時間 TTFT，以及之後每個字的間隔 TPOT，都取第 95 百分位。標準有兩組：Strict 是 0.5 秒和 50 毫秒，Relaxed 是 1.5 秒和 100 毫秒。
+問題在於，一般的負載平衡器，例如輪流分配，或 Ray Serve 預設的 power of two choices，既不知道哪張卡比較快，也不知道請求有多長。</aside>
+</section>

@@ -1,0 +1,15 @@
+<section id="plan" class="foot-pad">
+<p class="eyebrow">結果 3 · 線性規劃分流計畫</p>
+<h2>最佳分法不是一條長度門檻</h2>
+<p class="lead" style="margin-bottom:40px">4090 優先收的順序：3072 → 256 → 1536 → 768（768 全留給 5060）</p>
+<table>
+<tr><th>5060 : 4090</th><th>4090 負責</th><th class="num">LP 上限</th><th class="num">weighted 上限</th><th class="num">RR 上限</th></tr>
+<tr><td>12 : 1</td><td>91% 的 3072</td><td class="num">77.7</td><td class="num">54.5</td><td class="num">36.2</td></tr>
+<tr><td>12 : 3</td><td>3072、256 全部，1536 的 20%</td><td class="num">126.5</td><td class="num">96.6</td><td class="num">41.7</td></tr>
+<tr><td>6 : 3</td><td>3072、256 全部，1536 的 52%</td><td class="num">95.2</td><td class="num">79.9</td><td class="num">25.0</td></tr>
+<tr><td>4 : 1</td><td>3072、256 全部，1536 的 20%</td><td class="num">42.2</td><td class="num">32.2</td><td class="num">13.9</td></tr>
+</table>
+<p class="foot">Strict SLO，單位 req/s。上限由單卡容量相加推得，尚待叢集驗證。</p>
+<aside>有了容量 C，就可以解線性規劃。結果第一個有意思的地方是：最佳分法不是 HackMD 原本設想的「超過某個長度就送 4090」。因為兩種卡的倍數不隨長度單調上升，4090 最划算的用途依序是 3072、256、1536，而 768 應該全部留給 5060。
+表格是四種卡數配置在 Strict 標準下的理論上限。以 12 比 3 為例，LP 可以撐到 126.5 req/s，依速度比例分配是 96.6，輪流分配只有 41.7。注意這些上限是假設每張卡的容量可以直接相加推出來的，下一頁才是叢集上的實測。</aside>
+</section>

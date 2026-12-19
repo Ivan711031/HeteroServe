@@ -1,0 +1,29 @@
+<section id="capacity" class="foot-pad">
+<p class="eyebrow">結果 2 · SLO 容量 C</p>
+<h2>加上延遲標準，長請求的差距放大到 15.9 倍</h2>
+<div style="display:flex;gap:80px;align-items:flex-end">
+<div style="width:720px;flex:none">
+<table>
+<tr><th>輸入長度</th><th class="num">5060（req/s）</th><th class="num">4090（req/s）</th></tr>
+<tr><td>256</td><td class="num">20.6</td><td class="num">84.2</td></tr>
+<tr><td>768</td><td class="num">7.27</td><td class="num">26.1</td></tr>
+<tr><td>1536</td><td class="num">3.56</td><td class="num">14.5</td></tr>
+<tr class="hl"><td>3072</td><td class="num">0.62</td><td class="num">9.84</td></tr>
+</table>
+<p class="small" style="margin-top:16px">Strict SLO，單卡。兩次獨立量測，16 格中 15 格相同。</p>
+</div>
+<div style="flex:1">
+<div class="legend"><div class="key"><div class="sw" style="background:#D9782D"></div><p class="small">Strict 倍數</p></div><div class="key"><div class="sw" style="background:#8FA3C0"></div><p class="small">Relaxed 倍數</p></div></div>
+<div class="chart" style="height:470px">
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">4.1</p><div class="bar lp" style="height:113px"></div></div><div class="col"><p class="val">3.9</p><div class="bar base" style="height:107px"></div></div></div><p class="lab">256</p></div>
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">3.6</p><div class="bar lp" style="height:99px"></div></div><div class="col"><p class="val">3.4</p><div class="bar base" style="height:94px"></div></div></div><p class="lab">768</p></div>
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">4.1</p><div class="bar lp" style="height:113px"></div></div><div class="col"><p class="val">3.6</p><div class="bar base" style="height:100px"></div></div></div><p class="lab">1536</p></div>
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">15.9</p><div class="bar lp" style="height:400px"></div></div><div class="col"><p class="val">4.7</p><div class="bar base" style="height:130px"></div></div></div><p class="lab">3072</p></div>
+</div>
+</div>
+</div>
+<p class="foot">4090 容量 ÷ 5060 容量，依輸入長度區間 · 2026-12-14 量測，12-15 重複</p>
+<aside>第二個結果是這次研究的核心量測：單卡在 SLO 下的容量 C。也就是每種卡、每個長度區間，在延遲標準內最多能撐多少 req/s。我們量了兩次，16 格裡有 15 格完全相同。
+左邊是 Strict 標準下的數字。右邊是兩種卡的倍數。在 Strict 標準下，短到中等長度的請求，4090 大約是 5060 的 4 倍，跟吞吐量差不多。但輸入 3072 的長請求，倍數跳到 15.9 倍：5060 每秒只能撐 0.62 個，4090 可以撐將近 10 個。
+換成 Relaxed 標準，這個放大效應就幾乎消失，倍數只有 3.4 到 4.7。所以延遲標準越嚴格，卡跟卡之間的差距就越依賴請求長度。</aside>
+</section>

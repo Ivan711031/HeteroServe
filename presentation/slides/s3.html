@@ -1,0 +1,23 @@
+<section id="s3" class="foot-pad">
+<p class="eyebrow">結果 5 · 事先登記的 S3</p>
+<h2>同樣的請求序列，LP 比依速度分配多撐 1.2–1.95 倍</h2>
+<div style="display:flex;gap:80px;align-items:flex-end">
+<div style="flex:1">
+<div class="legend"><div class="key"><div class="sw" style="background:#D9782D"></div><p class="small">LP</p></div><div class="key"><div class="sw" style="background:#8FA3C0"></div><p class="small">weighted（依速度比例）</p></div></div>
+<div class="chart" style="height:430px">
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">36.1</p><div class="bar lp" style="height:160px"></div></div><div class="col"><p class="val">18.5</p><div class="bar base" style="height:82px"></div></div></div><p class="lab">4 : 1 · 1.95×</p></div>
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">81.5</p><div class="bar lp" style="height:360px"></div></div><div class="col"><p class="val">67.3</p><div class="bar base" style="height:297px"></div></div></div><p class="lab">6 : 3 · 1.21×</p></div>
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">61.7</p><div class="bar lp" style="height:273px"></div></div><div class="col"><p class="val">31.7</p><div class="bar base" style="height:140px"></div></div></div><p class="lab">10 : 1 · 1.95×</p></div>
+</div>
+</div>
+<div style="width:560px;flex:none;display:flex;flex-direction:column;gap:24px">
+<div class="card"><p class="tag ok">有偏離地成立</p><p>條件：四種配置都 ≥ 1.2×。10 : 1 代替 12 : 1，12 : 3 沒跑</p></div>
+<div class="card"><h3>Relaxed 下</h3><p>4 : 1 與 6 : 3 打平，10 : 1 為 1.10×</p></div>
+</div>
+</div>
+<p class="foot">Strict goodput（req/s），16 個負載點 × 3 個亂數種子，全部種子都合格才算過</p>
+<aside>S3 是我們事先登記、專門檢驗「長度感知」價值的實驗。它只比較兩種策略：LP，以及依兩種卡速度比例分配的 weighted，兩者用完全相同的請求序列，每個負載點跑三個亂數種子，三個都合格才算過。
+在 Strict 標準下，4 比 1 是 1.95 倍，6 比 3 是 1.21 倍，剛好壓線，10 比 1 是 1.95 倍。weighted 失敗的地方，都是它留在 5060 上的長請求。
+登記的條件是四種配置都要至少 1.2 倍。因為只有 10 張 5060 能用，我們事先登記用 10 比 1 代替 12 比 1，而 12 比 3 沒有跑。所以照偏離後的版本，S3 成立；照原本登記的版本，還無法判定。
+Relaxed 標準下兩者幾乎打平，這跟前面的容量量測一致：延遲標準越寬，長度感知越沒有價值。</aside>
+</section>

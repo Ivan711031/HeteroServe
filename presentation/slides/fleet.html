@@ -1,0 +1,24 @@
+<section id="fleet" class="foot-pad">
+<p class="eyebrow">結果 4 · 叢集實測（HackMD 1.3）</p>
+<h2>LP 分流撐到計畫上限，約是最佳對照的兩倍</h2>
+<div style="display:flex;gap:80px;align-items:flex-end">
+<div style="flex:1">
+<div class="legend"><div class="key"><div class="sw" style="background:#D9782D"></div><p class="small">LP + 型內負載感知</p></div><div class="key"><div class="sw" style="background:#8FA3C0"></div><p class="small">最佳的不分長度 router</p></div></div>
+<div class="chart" style="height:450px">
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">42.2</p><div class="bar lp" style="height:169px"></div></div><div class="col"><p class="val">21.1</p><div class="bar base" style="height:84px"></div></div></div><p class="lab">4 : 1</p></div>
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">95.2</p><div class="bar lp" style="height:381px"></div></div><div class="col"><p class="val">47.6</p><div class="bar base" style="height:190px"></div></div></div><p class="lab">6 : 3</p></div>
+<div class="col"><div style="display:flex;gap:10px;width:100%;align-items:flex-end"><div class="col"><p class="val">57.7</p><div class="bar lp" style="height:231px"></div></div><div class="col"><p class="val">57.7</p><div class="bar base" style="height:231px"></div></div></div><p class="lab">10 : 1</p></div>
+</div>
+</div>
+<div style="width:620px;flex:none;display:flex;flex-direction:column;gap:24px">
+<div class="card"><h3>10 : 1 打平，但…</h3><p>prefix 在 1.0 倍負載時崩到 11 req/s，LP 仍有 66–71</p></div>
+<div class="card"><h3>超過上限時</h3><p>拒收部分請求：1.2 倍負載仍有 27–34 req/s 達標，不拒收只剩 10–17（4 : 1）</p></div>
+</div>
+</div>
+<p class="foot">Strict goodput（req/s），11 種策略 × 5 種負載，單一亂數種子 · 2026-12-14 至 12-18</p>
+<aside>接下來是叢集上的實測。我們在三種配置上跑了 11 種策略，每種在計畫上限的 0.5 到 1.5 倍之間測五個負載。
+在 4 比 1 和 6 比 3，LP 分流加上同型卡內的負載感知選擇，都撐到了計畫上限，分別是 42.2 和 95.2 req/s，大約是最好的不分長度 router 的兩倍。6 比 3 時，輪流和 P2C 甚至在一半負載就失敗了。
+10 比 1 的情況比較特別，LP 和前綴快取親和都停在 0.8 倍，也就是 57.7。但是到 1.0 倍負載，prefix 只剩 11 req/s 達標，LP 還有 66 到 71。原因是只有一張 4090，它在自己的容量邊緣沒有別的選擇。
+另外，超過上限時，拒收一部分請求比全部收下好：1.2 倍負載時，拒收還能讓 27 到 34 req/s 達標，不拒收只剩 10 到 17。
+要提醒的是，這組實驗每個點只跑一個亂數種子。</aside>
+</section>

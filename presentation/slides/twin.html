@@ -1,0 +1,20 @@
+<section id="twin">
+<p class="eyebrow">延伸 2 · twin 模型</p>
+<h2>量測前，先用模型預測容量</h2>
+<div style="display:flex;gap:80px">
+<div style="flex:1">
+<p style="margin-bottom:32px">5 個參數的 vLLM 排程模擬（chunked prefill、KV block、preemption），只用單卡掃描資料校正，再盲測叢集上的 16 格容量。</p>
+<div class="cards">
+<div class="card hot"><p class="big">12/16</p><p>twin 誤差在 1.3 倍內</p></div>
+<div class="card"><p class="big" style="color:#5A6478">10/16</p><p>對照組（0.7 × 吞吐量）</p></div>
+</div>
+</div>
+<div style="width:640px;flex:none;display:flex;flex-direction:column;gap:24px">
+<div class="card"><p class="tag ok">T4 剛好過門檻（75%）</p><p>而且事先預測到 S1 會失敗</p></div>
+<div class="card"><p class="tag no">沒抓到的</p><p>4090 超過容量會整個塞住，短請求被高估 30–40%</p></div>
+</div>
+</div>
+<aside>我們另外做了一個 twin，也就是 vLLM 排程器的步級模擬模型。它只有 5 個參數，模擬 chunked prefill、KV block 和 preemption，只用單卡的掃描資料校正，然後在叢集量測之前，先把 16 格容量的預測 commit 進 repo。
+結果 16 格中有 12 格誤差在 1.3 倍以內，剛好達到 75% 的門檻，而且比對照組的 10 格好，所以這個盲測算是通過。它也事先預測到 S1 的單調性會失敗，原因是 5060 的短請求先卡在 TPOT。
+它沒抓到的是 4090 的行為：4090 一超過容量，請求就整個塞住，TTFT 直接衝到幾十秒，所以短請求的容量被高估了 30 到 40%。</aside>
+</section>
