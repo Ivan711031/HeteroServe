@@ -1,0 +1,57 @@
+date_utc: 2026-12-20T02:02:48Z
+git: e286ca9ed8d3ea0a0752e882a921ce4118c92783
+RATES=12,18,24,30,36,42 POLICIES=hetero,hetero_nosticky DURATION=180 GRACE=60 PLAN=results/fleet/plan_strict_sessions_4x5060_1x4090.json
+pod/fleet-vllm-0-rtx5060 created
+pod/fleet-vllm-1-rtx5060 created
+pod/fleet-vllm-2-rtx5060 created
+pod/fleet-vllm-3-rtx5060 created
+pod/fleet-vllm-4-rtx4090 created
+pod/fleet-vllm-0-rtx5060 condition met
+pod/fleet-vllm-1-rtx5060 condition met
+pod/fleet-vllm-2-rtx5060 condition met
+pod/fleet-vllm-3-rtx5060 condition met
+pod/fleet-vllm-4-rtx4090 condition met
+== vLLM 都 Ready：fleet-vllm-0-rtx5060 fleet-vllm-1-rtx5060 fleet-vllm-2-rtx5060 fleet-vllm-3-rtx5060 fleet-vllm-4-rtx4090
+LOADS=1,1.2 → RATES=51.77,62.12
+SESSIONS=profiling/sharegpt_sessions.json THINK=5
+configmap/heteroserve-fleet-code serverside-applied
+pod/fleet-loadgen-20261220t020248z-fleet created
+== 負載 pod fleet-loadgen-20261220t020248z-fleet，共 4 次，每次約 195 秒以上
+-- 300s
+    done → /results/20261220t020248z-fleet/r51.77_hetero_s0.csv（取消 0 筆）
+    policy=hetero rate=51.77 n=2711 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 600s
+    done → /results/20261220t020248z-fleet/r51.77_hetero_nosticky_s0.csv（取消 0 筆）
+    policy=hetero rate=51.77 n=2676 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 900s
+    done → /results/20261220t020248z-fleet/r51.77_hetero_nosticky_s1.csv（取消 0 筆）
+    policy=hetero rate=51.77 n=2676 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 1200s
+    done → /results/20261220t020248z-fleet/r51.77_hetero_s1.csv（取消 0 筆）
+    policy=hetero rate=51.77 n=2719 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 1500s
+    done → /results/20261220t020248z-fleet/r51.77_hetero_s2.csv（取消 0 筆）
+    policy=hetero rate=51.77 n=2719 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 1800s
+    done → /results/20261220t020248z-fleet/r51.77_hetero_nosticky_s2.csv（取消 0 筆）
+    policy=hetero rate=62.12 n=3228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 2100s
+    done → /results/20261220t020248z-fleet/r62.12_hetero_nosticky_s0.csv（取消 0 筆）
+    policy=hetero rate=62.12 n=3228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 2400s
+    done → /results/20261220t020248z-fleet/r62.12_hetero_s1.csv（取消 0 筆）
+    policy=hetero rate=62.12 n=3252 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 2700s
+    done → /results/20261220t020248z-fleet/r62.12_hetero_nosticky_s1.csv（取消 0 筆）
+    policy=hetero rate=62.12 n=3204 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+-- 3000s
+    done → /results/20261220t020248z-fleet/r62.12_hetero_nosticky_s2.csv（取消 0 筆）
+    policy=hetero rate=62.12 n=3204 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+== 結束（3255s）rc=0
+結果在 results/fleet/20261220t020248z-fleet（沒有叢集資訊）
+pod "fleet-loadgen-20261220t020248z-fleet" deleted
+pod "fleet-vllm-0-rtx5060" deleted
+pod "fleet-vllm-1-rtx5060" deleted
+pod "fleet-vllm-2-rtx5060" deleted
+pod "fleet-vllm-3-rtx5060" deleted
+pod "fleet-vllm-4-rtx4090" deleted

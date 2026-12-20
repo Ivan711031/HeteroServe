@@ -995,3 +995,158 @@ Run 2026-12-16 23:15 – 2026-12-17 04:59 UTC (`results/fleet/20261216t232316z-f
 **S3 verdict.**
 - *As registered in `docs/model.md` 10.3* (4/1, 6/3, 12/1, 12/3): **undecided**, 12/1 and 12/3 not run (2 of 4 run, both pass).
 - *With the 2026-12-16 deviation* (4/1, 6/3, 10/1 in place of 12/1; 12/3 covered by the argument only): **passes**: 1.95, 1.21 and 1.95, all ≥ 1.2. The 6/3 pass has no margin.
+
+## 2026-12-17 Stage 1.3 on configuration 10/1 (setup fixed before measuring)
+
+HackMD 1.3 asks for four configurations; 4/1 and 6/3 are measured, 12/1 and 12/3 cannot run (10 of 12 5060s exist). 10/1 already replaced 12/1 for S3 (deviation above, 2026-12-16), but 1.3 was not run on it. This entry adds 1.3 on 10/1 under the same deviation. It is written before any 1.3 data on 10/1; the S3 runs on 10/1 (lp and weighted only) are already known and are used below for expectations only.
+
+**Setup**: exactly as S3 on 10/1 for hardware and plan, exactly as 1.3 on 4/1 and 6/3 for policies, loads and reporting.
+- 10 × 5060 + 1 × 4090, whole cards, the same nodes as S3 on 10/1 (load pod on a second 4090 node with no vLLM). Plan `results/fleet/plan_strict_10x5060_1x4090.json`: Λ_max = 72.09, B4 97.8% to the 4090, everything else to the 5060s; bounds rr 30.6, p2c 34.0.
+- 11 policies (rr, p2c, prefix, lp, lp_rr, lp_p2c, lp_prefix, lp_admit, lp_admit_rr, lp_admit_p2c, lp_admit_prefix) × loads 0.5, 0.8, 1, 1.2, 1.5 × Λ_max (36.0, 57.7, 72.1, 86.5, 108.1 req/s), one seed, 180 s per run + 60 s grace; `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed). Descriptive comparison, no pass criterion (as in HackMD).
+- Reported as *1.3 on 10/1, in place of 12/1*; if the two 5060 nodes return, 12/1 is run as registered and reported next to it.
+
+**Expectations (descriptive, not criteria)**:
+- rr and p2c: both plan bounds (30.6, 34.0) are below the lowest load (36.0), so both are expected to fail already at 0.5× (on 6/3 they did too). Their goodput will then read "< 0.5 × Λ_max", a ratio to the LP variants only as a lower bound.
+- lp (random inside a type): S3 on 10/1 passed 61.7 in all 3 seeds and 67.9 in 2 of 3, so it should pass 0.8× and probably fail 1.0×.
+- Inside a type the choice matters only on the 5060s here (the single 4090 has no choice); with ten 5060s carrying 86% of the load, rr / p2c / prefix inside a type are expected to do at least as well as random, as on 4/1 and 6/3.
+
+**Schedule.** Start 2026-12-17 23:15 UTC (2026-12-18 07:15 +08, after the nodes' 06:00–07:00 +08 automatic-update window), about 3.5 h, ending around 03:00 UTC. The start checks first that the ten 5060s and both 4090s are Ready and have no GPU pods and that the namespace is empty, and does not start otherwise.
+
+## 2026-12-17 Stage 2a on configuration 6/3 with 3 seeds (setup fixed before measuring)
+
+Why: stage 2 has run only on 4/1, where the single 4090 leaves the cross-pool spill (2.1) almost no room; there spill was nearly unused at ≤ 1.0× and spill and gate could not be told apart with 3 seeds. 6/3 has three 4090s, so it is the configuration in which spill has the most room to matter. Written before any stage-2 data on 6/3; 1.3 and S3 on 6/3 are known.
+
+Setup: the 6/3 fleet and plan of 1.3 and S3 (`plan_strict_6x5060_3x4090.json`, Λ_max = 95.22; 6 × 5060 + 3 × 4090 whole cards, the same nodes, load pod on a seventh 5060 node), and the parameters of the 2a 3-seed run on 4/1: policies lp_p2c, hetero, hetero_nospill, hetero_nogate; `HETERO_ARGS="--deadline 0.5"`, other hetero parameters at `DEFAULT_PROFILE`; 180 s + 60 s grace; **SEEDS = 3** (seeds 100·i + s, seed loop outermost).
+Loads **0.9, 1.0, 1.1, 1.2 × Λ_max** (85.70 / 95.22 / 104.74 / 114.26 req/s): the three loads of the 4/1 run for comparison, plus 1.2× because on 4/1 spill was used in volume only above capacity. 48 runs, about 3 h.
+Reported with `fleet_report.py --hackmd 0.5,0.05` (Strict) and `1.5,0.1` (Relaxed).
+
+Criteria: **R1 (spill), R2 (gate), R3 (pass)** exactly as in the 2026-12-16 entry (complete separation of the three hetero seeds from the three hetero_nospill / hetero_nogate seeds in Strict worst-bucket attainment, per load; a pass needs all three seeds), now at four loads.
+Descriptive: spilled and backfilled requests and gated requests per run, compared with 4/1; SLO-meeting rate (good/s) at 1.1× and 1.2×.
+
+Schedule: starts automatically after 1.3 on 10/1 ends with FINISHED and the namespace is empty (expected around 03:00–03:30 UTC on 2026-12-18), with `run_fleet.sh`'s usual checks (nodes Ready, no foreign GPU pods). It does not start if 1.3 on 10/1 did not finish, or after 12:00 UTC (20:00 +08), so it cannot reach the 22:00–23:00 UTC update window.
+
+### 2026-12-18 Stage 1.3 results, configuration 10/1 (in place of 12/1)
+
+Run 2026-12-17 23:15 – 2026-12-18 02:39 UTC (`results/fleet/20261217t231603z-fleet`), started by the scheduled script after its pre-flight (image pre-pull 30 s). 10 × 5060 + 1 × 4090, load pod on a second 4090 node; 11 policies × 0.5 / 0.8 / 1.0 / 1.2 / 1.5 × Λ_max = 36.0 / 57.7 / 72.1 / 86.5 / 108.1 req/s, one seed. No connection errors (no backend address in any CSV), client lag p99 ≤ 9 ms. Setup exactly as pre-registered.
+
+Goodput rate (highest load at which every bucket passes; `fleet_report.py`), req/s:
+
+| policy | Strict | Relaxed |
+|---|---|---|
+| rr | 36.0 (0.5×) | 57.7 |
+| p2c | 36.0 (0.5×) | 72.1 |
+| prefix | 57.7 (0.8×) | 57.7 |
+| all eight LP variants (lp, lp_rr, lp_p2c, lp_prefix, lp_admit, lp_admit_rr, lp_admit_p2c, lp_admit_prefix) | **57.7 (0.8×)** | 72.1 (1.0×) |
+
+Against the expectations written before the run:
+- rr and p2c were expected to fail at 0.5× (plan bounds 30.6 and 34.0 below 36.0); **both pass** (worst bucket 1.000 and 0.961). As on 4/1, the plan's bounds for the class-unaware policies are conservative.
+- lp passes 0.8× and fails 1.0×, as expected (S3 on 10/1: lp passed 61.7 in 3 of 3 seeds).
+- Choice inside a type: the same Strict goodput as random (57.7). It matters at 1.0× only below the threshold: see the next point.
+
+Observations:
+- **No LP variant passes 1.0× under Strict** (on 4/1 and 6/3 those with load-aware choice inside a type did, one seed each). With rr / p2c / prefix inside a type, B1–B3 stay at ≥ 0.974 at 1.0× and **only B4 fails** (0.888–0.915, B4 p95 TTFT 0.50–0.53 s). B4 goes to the single 4090 (97.8%), which runs at exactly its capacity $C$ and has no other card of its type to choose from. With random choice inside a type (lp, lp_admit) every bucket falls to 0.91–0.94.
+- **The class-unaware prefix policy ties the LP variants under Strict** (57.7): at 0.8× it keeps every bucket ≥ 0.999 (TPOT p95 36–40 ms against 18–29 ms for the LP variants), while rr fails 0.8× (B4 0.836). The grid cannot separate them: at 1.0× prefix collapses (worst bucket 0.15, TTFT p95 about 9 s, 11.1 SLO-meeting req/s) while the LP variants keep 66.4–71.0. So on 10/1 the LP split's advantage over the best class-unaware policy lies between 0.8× and 1.0×, below this grid's resolution; the goodput ratio reads 1.0 here, against 2.0 on 4/1 and 6/3. Descriptive, not tested: with one 4090 among eleven cards the class-unaware policies leave only 9–18% of the load on the 4090, so the 5060s carry most of it under every policy. Why prefix passes 0.8× and rr does not was not investigated.
+- Above Λ_max, admission rejects only B4 at 1.2× (1001 of 2074 B4 requests for lp_admit_rr; 7% of all) and all of B4 plus 4% of B3 at 1.5× (15%). The admission LP then fills the 4090 with short prompts (share to the 4090 0.14 → 0.44), and the SLO-meeting rate is 77–80 req/s at 1.2×, above Λ_max itself, though B4 counts as failed (worst bucket 0.48–0.52). Without admission the LP variants keep 18–30 at 1.2× and < 3 at 1.5×; p2c 17.8 and 19.9.
+- Failure mode in overload: cancellations, as on 4/1; no connection errors (on 6/3 connection errors to the overloaded type).
+- Files: per-request CSVs gzipped; `report_strict.txt` / `report_relaxed.txt` and `summary_strict.csv` / `summary_relaxed.csv`.
+
+### 2026-12-18 Stage 2a on 6/3 with 3 seeds: results
+
+Run 02:41–05:31 UTC (`results/fleet/20261218t024105z-fleet`), started automatically after 1.3 on 10/1 ended. 48 runs (4 policies × 4 loads × 3 seeds), no cancelled or unsent requests, client lag p99 ≤ 5 ms. Setup exactly as pre-registered.
+Worst-bucket attainment under Strict, seeds s0 / s1 / s2 (`summary_strict.csv`):
+
+| policy | 0.9× (85.70) | 1.0× (95.22) | 1.1× (104.74) | 1.2× (114.27) |
+|---|---|---|---|---|
+| lp_p2c | 0.992 / 0.990 / 0.994 | 0.985 / 0.980 / 0.981 | 0.201 / 0.091 / 0.370 | 0.147 / 0.038 / 0.058 |
+| hetero | 0.995 / 0.992 / 0.996 | **0.979 / 0.957 / 0.980** | 0.163 / 0.167 / 0.428 | 0.063 / 0.047 / 0.070 |
+| hetero_nospill | 0.997 / 0.991 / 0.993 | 0.988 / 0.964 / 0.979 | 0.172 / 0.117 / 0.445 | 0.127 / 0.044 / 0.081 |
+| hetero_nogate | 0.996 / 0.996 / 0.991 | **0.991 / 0.985 / 0.983** | 0.148 / 0.122 / 0.425 | 0.067 / 0.039 / 0.079 |
+
+Pre-registered verdicts:
+- **R1 (spill): cannot be told apart with 3 seeds** at all four loads (hetero and hetero_nospill overlap everywhere).
+- **R2 (gate)**: cannot be told apart at 0.9×, 1.1× and 1.2×; at **1.0× the three hetero seeds (0.957–0.980) all lie below the three hetero_nogate seeds (0.983–0.991): by the rule, "gate hurts"**. Two caveats, written after seeing the data: in s0 and s2 the gate held **no** request at 1.0× (gated_requests 0, 205, 0), so in two of the three pairs hetero differed from hetero_nogate only by run-to-run variation, not by holding requests; and the rule was applied 16 times here (2 comparisons × 4 loads × 2 directions, 1/20 each under no difference), so about one such separation is expected by chance. Read as the rule's verdict, not as evidence of a gate effect.
+- **R3 (pass)**: all four policies pass 0.9× and **1.0×** in all three seeds (Strict and Relaxed); none passes 1.1× or 1.2×. Strict goodput with 3 seeds is **95.22 (1.0×) for all four**. Unlike 4/1 (where seed s0 failed every policy at 1.0×), the 1.0× pass of lp_p2c in the one-seed 1.3 run on 6/3 holds across three arrival sequences.
+
+Descriptive:
+- Spill is almost unused on 6/3 too: 0–22 cross-pool requests per run at ≤ 1.1×, 4–197 at 1.2×. The pools often met the spill condition, but the deadline check refused the target (`deadline_block` up to 6375 per run for hetero and hetero_nogate, 0 in two runs at 1.1×: every replica of the other pool was predicted to miss 0.5 s TTFT). The policy does not record which direction was refused.
+- Overload fails by connection errors, as in 1.3 on 6/3: 9–23% of requests at 1.1–1.2× for every policy including lp_p2c, 94% of them to the 4090s. Unlike 4/1, the gate does not prevent them (hetero ok 77–91%, lp_p2c 78–90%). The gate holds 0–2620 requests per run at 1.1× and 4438–5513 at 1.2×, and the policies with a gate have the lower SLO-meeting rate at 1.2× (hetero 7.6–18.3, hetero_nospill 5.6–15.1 good/s against hetero_nogate 29.8–32.9 and lp_p2c 28.9–37.7), as on 4/1.
+- Conclusion for stage 2 on single-turn load (4/1 and 6/3): up to Λ_max the stage-2 router behaves like the LP split with p2c inside a type and passes where it does; spill and gate add nothing measurable, and above Λ_max the gate lowers the SLO-meeting rate.
+- Files: per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>` (81,825 cells); `report_strict.txt` / `report_relaxed.txt` and `summary_strict.csv` / `summary_relaxed.csv`.
+
+## 2026-12-18 LP vs prefix on 10/1 on a finer grid with 3 seeds (setup fixed before measuring)
+
+Why: in 1.3 on 10/1 (one seed) the class-unaware prefix policy tied every LP variant under Strict at 0.8× (57.7), and the two separate only at 1.0×, where prefix collapsed and the LP variants failed B4 by a small margin. On 4/1 and 6/3 the LP split doubled the best class-unaware goodput; on 10/1 the 0.8 / 1.0 grid cannot say by how much it wins, if at all. Written after the 1.3 and S3 data on 10/1, before any of this run.
+
+Setup: the 10/1 fleet, nodes and plan of 1.3 and S3 on 10/1 (`plan_strict_10x5060_1x4090.json`, Λ_max = 72.09; 10 × 5060 + 1 × 4090 whole cards, load pod on a second 4090 node). Policies **lp_p2c** (LP split, p2c inside a type; the control of stage 2) and **prefix** (the best class-unaware policy in 1.3 on 10/1). Loads **0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00 × Λ_max** (50.46 / 54.07 / 57.67 / 61.27 / 64.88 / 68.48 / 72.09 req/s), **SEEDS = 3** (`fleet_compare.sh` seed = 100 × load index + s, so the arrival sequences differ from the 1.3 run's), 180 s + 60 s grace. 42 runs, about 2.8 h.
+
+Rule (fixed now):
+- A load passes for a policy when all three seeds pass every bucket (the S3 rule), Strict (`--hackmd 0.5,0.05`) for the verdict, Relaxed (`1.5,0.1`) reported. Goodput = the highest passing load on the grid; below 0.70× it reads "< 50.46".
+- **L1**: "LP ahead on 10/1" if goodput(lp_p2c) / goodput(prefix) ≥ 1.1 under Strict (at least two grid steps); "tie" if they are within one step; otherwise "LP slightly ahead (one step)" or "prefix ahead". The grid bounds on the true ratio are reported with it.
+- Expectations (descriptive): lp_p2c should pass at least 0.85× (S3 on 10/1: lp with random choice inside a type passed 61.7 in 3 of 3 seeds, 67.9 in 2 of 3; p2c inside a type did better than random in 1.3); prefix passed 0.8× in 1.3 with one seed and collapsed at 1.0×, so its edge is expected between 0.75× and 0.95×.
+
+Schedule: start 2026-12-18 23:15 UTC (2026-12-19 07:15 +08, after the 06:00–07:00 +08 update window), about 2.8 h, ending around 02:15 UTC. The start checks first that the ten 5060s and both 4090s are Ready with no GPU pods and the namespace is empty, and does not start otherwise.
+
+## 2026-12-18 Weekend queue: baselines with 3 seeds on 4/1 and 6/3, 2b on 6/3, P23-2 with 3 seeds on 4/1 (setup fixed before measuring)
+
+The user is away for the weekend, so four more runs are queued after the 10/1 finer-grid run, chosen so that none depends on another's result. Each is fixed here before any of its data. Each starts only between 07:00 and 20:00 +08, after the namespace is empty, and after `run_fleet.sh`'s node checks; a run that cannot start is logged NOT STARTED and the queue moves on.
+
+**B, C: the class-unaware baselines with 3 seeds (rule L1 on 4/1 and 6/3).** In 1.3 the LP split doubled the best class-unaware Strict goodput on 4/1 and 6/3, but those baselines were measured with one seed on a 0.3 × Λ_max grid. Policies **p2c** and **prefix** (rr was never better than prefix in 1.3), **SEEDS = 3**, 180 s + 60 s grace, the nodes and plans of the earlier runs:
+- B, 4/1 (`plan_strict_4x5060_1x4090.json`, Λ_max = 42.18; 4 × 5060 + 1 × 4090, load pod on a fifth 5060 node): loads 0.45–0.75 × Λ_max in steps of 0.05 (18.98 / 21.09 / 23.20 / 25.31 / 27.42 / 29.52 / 31.63 req/s). 42 runs, about 2.5 h.
+- C, 6/3 (`plan_strict_6x5060_3x4090.json`, Λ_max = 95.22; 6 × 5060 + 3 × 4090, load pod on a seventh 5060 node): loads 0.35–0.65 × Λ_max in steps of 0.05 (33.33 / 38.09 / 42.85 / 47.61 / 52.37 / 57.13 / 61.89 req/s). 42 runs, about 2.5 h.
+- Rule: a load passes when all three seeds pass every bucket (Strict for the verdict, Relaxed reported); baseline goodput = the higher of p2c and prefix. The LP side is lp_p2c's 3-seed Strict goodput from the 2a 3-seed runs on the same nodes and plan (4/1: 37.96, 0.9×, `20261215t193954z-fleet`; 6/3: 95.22, 1.0×, `20261218t024105z-fleet`), measured on other days. **L1**: "LP ahead" if goodput(lp_p2c) / baseline goodput ≥ 1.1, as for 10/1; the ratio and its grid bounds are reported next to the one-seed 2.0 of 1.3. If a baseline passes the top of its grid, its goodput reads "≥ top" and the ratio is an upper bound.
+
+**D, 2b on 6/3 (replication of the 2.3 predictions on a second configuration).** Exactly the 4/1 2b design: sessions plan `results/fleet/plan_strict_sessions_6x5060_3x4090.json` (new, `fleet_plan.py --sessions profiling/sharegpt_sessions.json --n rtx5060=6,rtx4090=3`, 12-14 capacities; the same command regenerates the committed 4/1 sessions plan exactly; Λ_max = 116.87, bounds rr 41.7, p2c 66.8; B1 and B4 to the 4090s, B2 to the 5060s, B3 77% to the 4090s), `SESSIONS=profiling/sharegpt_sessions.json THINK=5` (60 s preroll), `HETERO_ARGS="--deadline 0.5"`, policies p2c, prefix, lp_p2c, lp_prefix, hetero_noprefix, hetero_nosticky, hetero, loads 0.5 / 0.8 / 1 / 1.2 / 1.5 × Λ_max (nominal 58.43 / 93.50 / 116.87 / 140.24 / 175.30 req/s; closed loop, so the real rate can fall), one seed. 35 runs, about 2.8 h, on the 6/3 nodes.
+- P23-1, P23-2 and P23-3 are applied exactly as worded on 2026-12-10, single seed. P23-1's interval [0.15, 0.40] was estimated with 4/1 in mind, so a miss on 6/3 is reported as such but read as a statement about the interval's transfer as much as about the cost model.
+
+**E, P23-2 with 3 seeds on 4/1.** P23-2 failed on 4/1 by a hair at 1.0× with one seed (1.102 vs ≤ 1.10). Policies hetero and hetero_nosticky, the 4/1 sessions plan (Λ_max = 51.77), everything else as in the 4/1 2b run, loads 1.0 and 1.2 × Λ_max (51.77 / 62.12 req/s), **SEEDS = 3** (both policies get the same sessions and arrivals per seed). 12 runs, about 1 h.
+- Rule: per seed, ratio = median TTFT of the turns whose `route` contains sticky or migrate, hetero / hetero_nosticky. At each load P23-2 **holds** if all three ratios ≤ 1.10, **fails** if all three > 1.10, otherwise "cannot be told with 3 seeds". The one-seed verdict of 2026-12-15 stays as recorded; this is reported next to it.
+
+**Order and timing.** B then C on 2026-12-19 (+08) right after the 10/1 finer-grid run (expected 10:30–15:45 +08); D at 2026-12-19 23:15 UTC (2026-12-20 07:15 +08), then E (expected to end around 11:30 +08). Nothing runs across the 06:00–07:00 +08 update window.
+
+### 2026-12-19 LP vs prefix on 10/1 on a finer grid: results
+
+Run 2026-12-18 23:16 – 12-19 01:46 UTC (`results/fleet/20261218t231605z-fleet`), started by the scheduled script after its pre-flight. 42 runs (2 policies × 7 loads × 3 seeds), no connection errors, no cancelled or unsent requests. Setup and rule exactly as pre-registered.
+Per load, seeds passing under Strict (P = pass) and the worst bucket attainment over the three seeds:
+
+| policy | 0.70 | 0.75 | 0.80 | 0.85 | 0.90 | 0.95 | 1.00 | goodput Strict | Relaxed |
+|---|---|---|---|---|---|---|---|---|---|
+| lp_p2c | PPP 0.995 | PPP 0.996 | PPP 0.992 | PPP 0.985 | PPP 0.942 | PPP 0.931 | P.. 0.859 (B4) | **68.48 (0.95×)** | ≥ 72.09 (top of grid) |
+| prefix | PPP 1.000 | PPP 0.999 | PPP 0.991 | ... 0.911 (B1) | ... 0.391 | ... 0.142 | ... 0.102 | **57.67 (0.80×)** | 61.27 |
+
+- **L1: LP ahead on 10/1**: 68.48 / 57.67 = **1.19 ≥ 1.1** (two grid steps apart). The grid bounds the true ratio between 68.48 / 61.27 = 1.12 and 72.09 / 57.67 = 1.25.
+- As expected, lp_p2c passes 0.85× (in fact 0.95×); at 1.0× it fails 2 of 3 seeds, each on B4 only, the bucket the single 4090 serves at its capacity (as in 1.3). prefix's edge is 0.80×, inside the expected 0.75–0.95×; it fails first on B1 (short prompts, which it sends mostly to the 5060s).
+- Compared with 4/1 and 6/3 (≈ 2× in 1.3 with one seed), the LP split gains much less on 10/1 over the best class-unaware policy. Descriptive, not tested: with one 4090 among eleven cards the class-unaware policies put only 9–18% of the load on the 4090, and the LP plan itself sends the 4090 nothing but B4.
+
+### 2026-12-20 Weekend queue: results (B, C, D, E)
+
+All four ran as scheduled (`run_weekend.sh`): B 2026-12-19 01:48–04:15 UTC, C 04:16–06:45, D 23:15 – 12-20 02:01, E 02:02–03:03; every run completed, no vLLM failure. Per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>` (B 677, C 287, D 123,103 cells).
+
+**B, C: class-unaware baselines with 3 seeds (L1).** Seeds passing under Strict, worst bucket over the seeds:
+
+| 4/1 (B) | 0.45 | 0.50 | 0.55 | 0.60 | 0.65 | 0.70 | 0.75 | goodput Strict | Relaxed |
+|---|---|---|---|---|---|---|---|---|---|
+| p2c | .P. 0.934 (B4) | .PP 0.947 | .P. 0.928 | ... 0.897 | ... | ... | ... | **< 18.98** | ≥ 31.63 (top) |
+| prefix | PPP 1.000 | PPP 1.000 | PPP 0.998 | PPP 0.979 | .PP 0.777 | ... | ... | **25.31 (0.60×)** | 25.31 |
+
+| 6/3 (C) | 0.35 | 0.40 | 0.45 | 0.50 | 0.55 | 0.60 | 0.65 | goodput Strict | Relaxed |
+|---|---|---|---|---|---|---|---|---|---|
+| p2c | PPP 0.973 | PPP 0.965 | PPP 0.963 | ..P 0.948 (B4) | ... | ... | ... | 42.85 (0.45×) | ≥ 61.89 (top) |
+| prefix | PPP 1.000 | PPP 1.000 | PPP 1.000 | PPP 0.985 | ... 0.636 | ... | ... | **47.61 (0.50×)** | 47.61 |
+
+- **L1 on 4/1: LP ahead**, lp_p2c 37.96 (0.9×, 2a 3-seed run) / prefix 25.31 = **1.50** (grid bounds 37.96 / 27.42 = 1.38 to 42.18 / 25.31 = 1.67).
+- **L1 on 6/3: LP ahead**, lp_p2c 95.22 (1.0×, 2a on 6/3) / prefix 47.61 = **2.00** (bounds 95.22 / 52.37 = 1.82 to 104.74 / 47.61 = 2.20).
+- So with 3 seeds and a 0.05 grid the LP split's Strict advantage over the best class-unaware policy is **2.0× on 6/3, 1.5× on 4/1 and 1.19× on 10/1**. The one-seed 2.0 of 1.3 on 4/1 was too high on both sides: prefix holds up to 0.60× (the 1.3 grid jumped from 0.5× to 0.8×), and lp_p2c's 1.0× pass did not hold across seeds (2a 3-seed run).
+- p2c on 4/1 fails already at 0.45× in 2 of 3 seeds, always on B4 and just below the threshold (0.93–0.95), while seed s1 passes up to 0.55×: whether p2c passes at low load depends on the arrival sequence (1.3's single seed passed 0.5×). Under Relaxed p2c passes the whole grid on 4/1 and 6/3 and beats prefix; the L1 ranking is a Strict (TTFT p95 ≤ 0.5 s) result.
+- The LP side of L1 comes from runs on other days with the same nodes and plan; this is the only cross-run comparison in the rule.
+
+**D: 2b on 6/3 (one seed).** Goodput (Strict and Relaxed alike): hetero, hetero_noprefix, hetero_nosticky, lp_p2c, lp_prefix **93.5 (0.8×)**; p2c and prefix 58.4 (0.5×): the same pattern as 2b on 4/1. No policy passes 1.0×. SLO-meeting rate at 1.0× (real rate 108–112 req/s): lp_prefix 98.1, lp_p2c 89.1, hetero_nosticky 80.6, hetero 80.2, hetero_noprefix 70.4, p2c 61.8, prefix 35.7. The hetero variants' 1.5× rows have client lag p99 > 0.1 s (load generator behind) and are not used.
+- **P23-1 fails**: sticky / (sticky + migrate) for hetero is **0.009** at 0.5× (interval [0.15, 0.40]) and 0.003 at 1.2× (not higher). With three 4090s the router almost always migrates the prefix to a 4090 at every load. As pre-registered, the interval was estimated for 4/1; on 6/3 also the second clause (higher at 1.2×) fails, which the interval's transfer does not explain.
+- **P23-2 holds, trivially**: median TTFT of the B turns, hetero / hetero_nosticky = 0.0749 / 0.0753 = **0.995** at 1.0× and 0.150 / 0.146 = **1.031** at 1.2× (≤ 1.10). With a sticky share below 1% hetero routes like hetero_nosticky, so this is not evidence that staying helps.
+- **P23-3 holds**: vLLM prefix-cache hit rate hetero > hetero_noprefix at every load (0.46 vs 0.27, 0.43 vs 0.24, 0.30 vs 0.16, 0.23 vs 0.12, 0.18 vs 0.09) and prefix > p2c at every load (0.79 vs 0.22, 0.38 vs 0.19, 0.40 vs 0.16, 0.43 vs 0.15, 0.41 vs 0.12), as on 4/1.
+- Failed requests are connection errors, as in 1.3 and 2a on 6/3: 2,843 at 0.8× (all from prefix, which fails there; every other policy has 100% ok at 0.8×), then 13,242 / 32,991 / 74,027 at 1.0 / 1.2 / 1.5×.
+
+**E: P23-2 with 3 seeds on 4/1.** Ratio hetero / hetero_nosticky of the median B-turn TTFT, seeds s0 / s1 / s2:
+- 1.0× (51.77): 0.0895 / 0.112 = **0.80**, 0.0763 / 0.0783 = **0.97**, 0.1023 / 0.1416 = **0.72** → all ≤ 1.10: **P23-2 holds**.
+- 1.2× (62.12): **0.067, 0.166, 0.047** → **holds** (staying avoids the 4090's queue: B-turn median TTFT 0.63–2.31 s for hetero vs 12.7–14.0 s without sticky).
+- hetero's sticky share was 0.06–0.18 at 1.0× and 0.28–0.46 at 1.2×. Neither policy passes the SLO at 1.0× (as in 2b on 4/1). The one-seed verdict of 2026-12-15 (fails by a hair, 1.102 at 1.0×) stays recorded; with 3 seeds staying helps or is neutral at both loads on 4/1.
+- Together with D: scenario B's stay decision matters on 4/1 (one 4090 that queues) and is almost never taken on 6/3 (three 4090s).

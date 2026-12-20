@@ -1,0 +1,27 @@
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== start 2026-12-20T02:06:51Z
+policy=hetero rate=51.77 n=2711 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r51.77_hetero_s0.csv（取消 0 筆）
+policy=hetero rate=51.77 n=2711 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r51.77_hetero_nosticky_s0.csv（取消 0 筆）
+policy=hetero rate=51.77 n=2676 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r51.77_hetero_nosticky_s1.csv（取消 0 筆）
+policy=hetero rate=51.77 n=2676 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r51.77_hetero_s1.csv（取消 0 筆）
+policy=hetero rate=51.77 n=2719 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r51.77_hetero_s2.csv（取消 0 筆）
+policy=hetero rate=51.77 n=2719 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r51.77_hetero_nosticky_s2.csv（取消 0 筆）
+policy=hetero rate=62.12 n=3228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r62.12_hetero_nosticky_s0.csv（取消 0 筆）
+policy=hetero rate=62.12 n=3228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r62.12_hetero_s0.csv（取消 0 筆）
+policy=hetero rate=62.12 n=3252 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r62.12_hetero_s1.csv（取消 0 筆）
+policy=hetero rate=62.12 n=3252 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r62.12_hetero_nosticky_s1.csv（取消 0 筆）
+policy=hetero rate=62.12 n=3204 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r62.12_hetero_nosticky_s2.csv（取消 0 筆）
+policy=hetero rate=62.12 n=3204 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090']
+done → /results/20261220t020248z-fleet/r62.12_hetero_s2.csv（取消 0 筆）
+== end 2026-12-20T03:03:06Z rc=0
