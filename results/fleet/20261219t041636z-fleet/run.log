@@ -1,0 +1,119 @@
+date_utc: 2026-12-19T04:16:36Z
+git: e286ca9ed8d3ea0a0752e882a921ce4118c92783
+RATES=12,18,24,30,36,42 POLICIES=p2c,prefix DURATION=180 GRACE=60 PLAN=results/fleet/plan_strict_6x5060_3x4090.json
+pod/fleet-vllm-0-rtx5060 created
+pod/fleet-vllm-1-rtx5060 created
+pod/fleet-vllm-2-rtx5060 created
+pod/fleet-vllm-3-rtx5060 created
+pod/fleet-vllm-4-rtx5060 created
+pod/fleet-vllm-5-rtx5060 created
+pod/fleet-vllm-6-rtx4090 created
+pod/fleet-vllm-7-rtx4090 created
+pod/fleet-vllm-8-rtx4090 created
+pod/fleet-vllm-0-rtx5060 condition met
+pod/fleet-vllm-1-rtx5060 condition met
+pod/fleet-vllm-2-rtx5060 condition met
+pod/fleet-vllm-3-rtx5060 condition met
+pod/fleet-vllm-4-rtx5060 condition met
+pod/fleet-vllm-5-rtx5060 condition met
+pod/fleet-vllm-6-rtx4090 condition met
+pod/fleet-vllm-7-rtx4090 condition met
+pod/fleet-vllm-8-rtx4090 condition met
+== vLLM 都 Ready：fleet-vllm-0-rtx5060 fleet-vllm-1-rtx5060 fleet-vllm-2-rtx5060 fleet-vllm-3-rtx5060 fleet-vllm-4-rtx5060 fleet-vllm-5-rtx5060 fleet-vllm-6-rtx4090 fleet-vllm-7-rtx4090 fleet-vllm-8-rtx4090
+LOADS=0.35,0.4,0.45,0.5,0.55,0.6,0.65 → RATES=33.33,38.09,42.85,47.61,52.37,57.13,61.89
+configmap/heteroserve-fleet-code serverside-applied
+pod/fleet-loadgen-20261219t041636z-fleet created
+== 負載 pod fleet-loadgen-20261219t041636z-fleet，共 14 次，每次約 195 秒以上
+-- 300s
+    done → /results/20261219t041636z-fleet/r33.33_p2c_s0.csv（取消 0 筆）
+    policy=prefix rate=33.33 n=6009 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 600s
+    done → /results/20261219t041636z-fleet/r33.33_prefix_s1.csv（取消 0 筆）
+    policy=p2c rate=33.33 n=5912 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 900s
+    done → /results/20261219t041636z-fleet/r33.33_p2c_s1.csv（取消 0 筆）
+    policy=p2c rate=33.33 n=6071 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 1200s
+    done → /results/20261219t041636z-fleet/r33.33_prefix_s2.csv（取消 0 筆）
+    policy=prefix rate=38.09 n=6847 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 1500s
+    done → /results/20261219t041636z-fleet/r38.09_prefix_s0.csv（取消 0 筆）
+    policy=p2c rate=38.09 n=6847 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 1800s
+    done → /results/20261219t041636z-fleet/r38.09_p2c_s1.csv（取消 0 筆）
+    policy=prefix rate=38.09 n=6874 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 2100s
+    done → /results/20261219t041636z-fleet/r38.09_prefix_s1.csv（取消 0 筆）
+    policy=prefix rate=38.09 n=6856 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 2400s
+    done → /results/20261219t041636z-fleet/r38.09_p2c_s2.csv（取消 0 筆）
+    policy=p2c rate=42.85 n=7690 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 2700s
+    policy=prefix rate=42.85 n=7690 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+    done → /results/20261219t041636z-fleet/r42.85_prefix_s0.csv（取消 0 筆）
+-- 3000s
+    done → /results/20261219t041636z-fleet/r42.85_prefix_s1.csv（取消 0 筆）
+    policy=p2c rate=42.85 n=7807 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 3300s
+    done → /results/20261219t041636z-fleet/r42.85_p2c_s2.csv（取消 0 筆）
+    policy=prefix rate=42.85 n=7499 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 3600s
+    done → /results/20261219t041636z-fleet/r42.85_prefix_s2.csv（取消 0 筆）
+    policy=prefix rate=47.61 n=8386 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 3900s
+    done → /results/20261219t041636z-fleet/r47.61_p2c_s0.csv（取消 0 筆）
+    policy=p2c rate=47.61 n=8669 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 4200s
+    done → /results/20261219t041636z-fleet/r47.61_p2c_s1.csv（取消 0 筆）
+    policy=prefix rate=47.61 n=8669 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 4500s
+    done → /results/20261219t041636z-fleet/r47.61_prefix_s2.csv（取消 0 筆）
+    policy=p2c rate=47.61 n=8664 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 4800s
+    done → /results/20261219t041636z-fleet/r47.61_p2c_s2.csv（取消 0 筆）
+    policy=p2c rate=52.37 n=9358 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 5100s
+    done → /results/20261219t041636z-fleet/r52.37_prefix_s0.csv（取消 0 筆）
+    policy=prefix rate=52.37 n=9397 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 5400s
+    done → /results/20261219t041636z-fleet/r52.37_prefix_s1.csv（取消 0 筆）
+    policy=p2c rate=52.37 n=9397 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 5700s
+    done → /results/20261219t041636z-fleet/r52.37_p2c_s2.csv（取消 0 筆）
+    policy=prefix rate=52.37 n=9285 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 6000s
+    done → /results/20261219t041636z-fleet/r52.37_prefix_s2.csv（取消 0 筆）
+    policy=prefix rate=57.13 n=10201 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 6300s
+    done → /results/20261219t041636z-fleet/r57.13_p2c_s0.csv（取消 0 筆）
+    policy=p2c rate=57.13 n=10439 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 6600s
+    done → /results/20261219t041636z-fleet/r57.13_p2c_s1.csv（取消 0 筆）
+    policy=prefix rate=57.13 n=10439 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 6900s
+    done → /results/20261219t041636z-fleet/r57.13_prefix_s2.csv（取消 0 筆）
+    policy=p2c rate=57.13 n=10413 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 7200s
+    done → /results/20261219t041636z-fleet/r57.13_p2c_s2.csv（取消 0 筆）
+    policy=p2c rate=61.89 n=11312 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 7500s
+    done → /results/20261219t041636z-fleet/r61.89_prefix_s0.csv（取消 0 筆）
+    policy=prefix rate=61.89 n=11144 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 7800s
+    done → /results/20261219t041636z-fleet/r61.89_prefix_s1.csv（取消 0 筆）
+    policy=p2c rate=61.89 n=11144 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+-- 8100s
+    done → /results/20261219t041636z-fleet/r61.89_p2c_s2.csv（取消 0 筆）
+    policy=prefix rate=61.89 n=11237 backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+== 結束（8250s）rc=0
+結果在 results/fleet/20261219t041636z-fleet，但含叢集資訊，先處理再 commit
+pod "fleet-loadgen-20261219t041636z-fleet" deleted
+pod "fleet-vllm-0-rtx5060" deleted
+pod "fleet-vllm-1-rtx5060" deleted
+pod "fleet-vllm-2-rtx5060" deleted
+pod "fleet-vllm-3-rtx5060" deleted
+pod "fleet-vllm-4-rtx5060" deleted
+pod "fleet-vllm-5-rtx5060" deleted
+pod "fleet-vllm-6-rtx4090" deleted
+pod "fleet-vllm-7-rtx4090" deleted
+pod "fleet-vllm-8-rtx4090" deleted
