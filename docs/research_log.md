@@ -1102,3 +1102,51 @@ The user is away for the weekend, so four more runs are queued after the 10/1 fi
 - Rule: per seed, ratio = median TTFT of the turns whose `route` contains sticky or migrate, hetero / hetero_nosticky. At each load P23-2 **holds** if all three ratios ≤ 1.10, **fails** if all three > 1.10, otherwise "cannot be told with 3 seeds". The one-seed verdict of 2026-12-15 stays as recorded; this is reported next to it.
 
 **Order and timing.** B then C on 2026-12-19 (+08) right after the 10/1 finer-grid run (expected 10:30–15:45 +08); D at 2026-12-19 23:15 UTC (2026-12-20 07:15 +08), then E (expected to end around 11:30 +08). Nothing runs across the 06:00–07:00 +08 update window.
+
+### 2026-12-19 LP vs prefix on 10/1 on a finer grid: results
+
+Run 2026-12-18 23:16 – 12-19 01:46 UTC (`results/fleet/20261218t231605z-fleet`), started by the scheduled script after its pre-flight. 42 runs (2 policies × 7 loads × 3 seeds), no connection errors, no cancelled or unsent requests. Setup and rule exactly as pre-registered.
+Per load, seeds passing under Strict (P = pass) and the worst bucket attainment over the three seeds:
+
+| policy | 0.70 | 0.75 | 0.80 | 0.85 | 0.90 | 0.95 | 1.00 | goodput Strict | Relaxed |
+|---|---|---|---|---|---|---|---|---|---|
+| lp_p2c | PPP 0.995 | PPP 0.996 | PPP 0.992 | PPP 0.985 | PPP 0.942 | PPP 0.931 | P.. 0.859 (B4) | **68.48 (0.95×)** | ≥ 72.09 (top of grid) |
+| prefix | PPP 1.000 | PPP 0.999 | PPP 0.991 | ... 0.911 (B1) | ... 0.391 | ... 0.142 | ... 0.102 | **57.67 (0.80×)** | 61.27 |
+
+- **L1: LP ahead on 10/1**: 68.48 / 57.67 = **1.19 ≥ 1.1** (two grid steps apart). The grid bounds the true ratio between 68.48 / 61.27 = 1.12 and 72.09 / 57.67 = 1.25.
+- As expected, lp_p2c passes 0.85× (in fact 0.95×); at 1.0× it fails 2 of 3 seeds, each on B4 only, the bucket the single 4090 serves at its capacity (as in 1.3). prefix's edge is 0.80×, inside the expected 0.75–0.95×; it fails first on B1 (short prompts, which it sends mostly to the 5060s).
+- Compared with 4/1 and 6/3 (≈ 2× in 1.3 with one seed), the LP split gains much less on 10/1 over the best class-unaware policy. Descriptive, not tested: with one 4090 among eleven cards the class-unaware policies put only 9–18% of the load on the 4090, and the LP plan itself sends the 4090 nothing but B4.
+
+### 2026-12-20 Weekend queue: results (B, C, D, E)
+
+All four ran as scheduled (`run_weekend.sh`): B 2026-12-19 01:48–04:15 UTC, C 04:16–06:45, D 23:15 – 12-20 02:01, E 02:02–03:03; every run completed, no vLLM failure. Per-request CSVs gzipped with backend addresses in the `error` column replaced by `<ip>` (B 677, C 287, D 123,103 cells).
+
+**B, C: class-unaware baselines with 3 seeds (L1).** Seeds passing under Strict, worst bucket over the seeds:
+
+| 4/1 (B) | 0.45 | 0.50 | 0.55 | 0.60 | 0.65 | 0.70 | 0.75 | goodput Strict | Relaxed |
+|---|---|---|---|---|---|---|---|---|---|
+| p2c | .P. 0.934 (B4) | .PP 0.947 | .P. 0.928 | ... 0.897 | ... | ... | ... | **< 18.98** | ≥ 31.63 (top) |
+| prefix | PPP 1.000 | PPP 1.000 | PPP 0.998 | PPP 0.979 | .PP 0.777 | ... | ... | **25.31 (0.60×)** | 25.31 |
+
+| 6/3 (C) | 0.35 | 0.40 | 0.45 | 0.50 | 0.55 | 0.60 | 0.65 | goodput Strict | Relaxed |
+|---|---|---|---|---|---|---|---|---|---|
+| p2c | PPP 0.973 | PPP 0.965 | PPP 0.963 | ..P 0.948 (B4) | ... | ... | ... | 42.85 (0.45×) | ≥ 61.89 (top) |
+| prefix | PPP 1.000 | PPP 1.000 | PPP 1.000 | PPP 0.985 | ... 0.636 | ... | ... | **47.61 (0.50×)** | 47.61 |
+
+- **L1 on 4/1: LP ahead**, lp_p2c 37.96 (0.9×, 2a 3-seed run) / prefix 25.31 = **1.50** (grid bounds 37.96 / 27.42 = 1.38 to 42.18 / 25.31 = 1.67).
+- **L1 on 6/3: LP ahead**, lp_p2c 95.22 (1.0×, 2a on 6/3) / prefix 47.61 = **2.00** (bounds 95.22 / 52.37 = 1.82 to 104.74 / 47.61 = 2.20).
+- So with 3 seeds and a 0.05 grid the LP split's Strict advantage over the best class-unaware policy is **2.0× on 6/3, 1.5× on 4/1 and 1.19× on 10/1**. The one-seed 2.0 of 1.3 on 4/1 was too high on both sides: prefix holds up to 0.60× (the 1.3 grid jumped from 0.5× to 0.8×), and lp_p2c's 1.0× pass did not hold across seeds (2a 3-seed run).
+- p2c on 4/1 fails already at 0.45× in 2 of 3 seeds, always on B4 and just below the threshold (0.93–0.95), while seed s1 passes up to 0.55×: whether p2c passes at low load depends on the arrival sequence (1.3's single seed passed 0.5×). Under Relaxed p2c passes the whole grid on 4/1 and 6/3 and beats prefix; the L1 ranking is a Strict (TTFT p95 ≤ 0.5 s) result.
+- The LP side of L1 comes from runs on other days with the same nodes and plan; this is the only cross-run comparison in the rule.
+
+**D: 2b on 6/3 (one seed).** Goodput (Strict and Relaxed alike): hetero, hetero_noprefix, hetero_nosticky, lp_p2c, lp_prefix **93.5 (0.8×)**; p2c and prefix 58.4 (0.5×): the same pattern as 2b on 4/1. No policy passes 1.0×. SLO-meeting rate at 1.0× (real rate 108–112 req/s): lp_prefix 98.1, lp_p2c 89.1, hetero_nosticky 80.6, hetero 80.2, hetero_noprefix 70.4, p2c 61.8, prefix 35.7. The hetero variants' 1.5× rows have client lag p99 > 0.1 s (load generator behind) and are not used.
+- **P23-1 fails**: sticky / (sticky + migrate) for hetero is **0.009** at 0.5× (interval [0.15, 0.40]) and 0.003 at 1.2× (not higher). With three 4090s the router almost always migrates the prefix to a 4090 at every load. As pre-registered, the interval was estimated for 4/1; on 6/3 also the second clause (higher at 1.2×) fails, which the interval's transfer does not explain.
+- **P23-2 holds, trivially**: median TTFT of the B turns, hetero / hetero_nosticky = 0.0749 / 0.0753 = **0.995** at 1.0× and 0.150 / 0.146 = **1.031** at 1.2× (≤ 1.10). With a sticky share below 1% hetero routes like hetero_nosticky, so this is not evidence that staying helps.
+- **P23-3 holds**: vLLM prefix-cache hit rate hetero > hetero_noprefix at every load (0.46 vs 0.27, 0.43 vs 0.24, 0.30 vs 0.16, 0.23 vs 0.12, 0.18 vs 0.09) and prefix > p2c at every load (0.79 vs 0.22, 0.38 vs 0.19, 0.40 vs 0.16, 0.43 vs 0.15, 0.41 vs 0.12), as on 4/1.
+- Failed requests are connection errors, as in 1.3 and 2a on 6/3: 2,843 at 0.8× (all from prefix, which fails there; every other policy has 100% ok at 0.8×), then 13,242 / 32,991 / 74,027 at 1.0 / 1.2 / 1.5×.
+
+**E: P23-2 with 3 seeds on 4/1.** Ratio hetero / hetero_nosticky of the median B-turn TTFT, seeds s0 / s1 / s2:
+- 1.0× (51.77): 0.0895 / 0.112 = **0.80**, 0.0763 / 0.0783 = **0.97**, 0.1023 / 0.1416 = **0.72** → all ≤ 1.10: **P23-2 holds**.
+- 1.2× (62.12): **0.067, 0.166, 0.047** → **holds** (staying avoids the 4090's queue: B-turn median TTFT 0.63–2.31 s for hetero vs 12.7–14.0 s without sticky).
+- hetero's sticky share was 0.06–0.18 at 1.0× and 0.28–0.46 at 1.2×. Neither policy passes the SLO at 1.0× (as in 2b on 4/1). The one-seed verdict of 2026-12-15 (fails by a hair, 1.102 at 1.0×) stays recorded; with 3 seeds staying helps or is neutral at both loads on 4/1.
+- Together with D: scenario B's stay decision matters on 4/1 (one 4090 that queues) and is almost never taken on 6/3 (three 4090s).
