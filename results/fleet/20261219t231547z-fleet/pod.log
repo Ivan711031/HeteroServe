@@ -1,0 +1,73 @@
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+== start 2026-12-19T23:20:45Z
+policy=p2c rate=58.43 n=3084 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r58.43_p2c.csv（取消 0 筆）
+policy=prefix rate=58.43 n=3084 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r58.43_prefix.csv（取消 0 筆）
+policy=lp rate=58.43 n=3084 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r58.43_lp_p2c.csv（取消 0 筆）
+policy=lp rate=58.43 n=3084 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r58.43_lp_prefix.csv（取消 0 筆）
+policy=hetero rate=58.43 n=3084 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r58.43_hetero_noprefix.csv（取消 0 筆）
+policy=hetero rate=58.43 n=3084 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r58.43_hetero_nosticky.csv（取消 0 筆）
+policy=hetero rate=58.43 n=3084 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r58.43_hetero.csv（取消 0 筆）
+policy=prefix rate=93.5 n=4932 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r93.50_prefix.csv（取消 0 筆）
+policy=lp rate=93.5 n=4932 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r93.50_lp_p2c.csv（取消 0 筆）
+policy=lp rate=93.5 n=4932 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r93.50_lp_prefix.csv（取消 0 筆）
+policy=hetero rate=93.5 n=4932 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r93.50_hetero_noprefix.csv（取消 0 筆）
+policy=hetero rate=93.5 n=4932 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r93.50_hetero_nosticky.csv（取消 0 筆）
+policy=hetero rate=93.5 n=4932 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r93.50_hetero.csv（取消 0 筆）
+policy=p2c rate=93.5 n=4932 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r93.50_p2c.csv（取消 0 筆）
+policy=lp rate=116.87 n=6169 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r116.87_lp_p2c.csv（取消 0 筆）
+policy=lp rate=116.87 n=6169 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r116.87_lp_prefix.csv（取消 0 筆）
+policy=hetero rate=116.87 n=6169 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r116.87_hetero_noprefix.csv（取消 0 筆）
+policy=hetero rate=116.87 n=6169 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r116.87_hetero_nosticky.csv（取消 0 筆）
+policy=hetero rate=116.87 n=6169 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r116.87_hetero.csv（取消 0 筆）
+policy=p2c rate=116.87 n=6169 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r116.87_p2c.csv（取消 0 筆）
+policy=prefix rate=116.87 n=6169 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r116.87_prefix.csv（取消 0 筆）
+policy=lp rate=140.24 n=7231 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r140.24_lp_prefix.csv（取消 0 筆）
+policy=hetero rate=140.24 n=7231 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r140.24_hetero_noprefix.csv（取消 0 筆）
+policy=hetero rate=140.24 n=7231 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r140.24_hetero_nosticky.csv（取消 0 筆）
+policy=hetero rate=140.24 n=7231 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r140.24_hetero.csv（取消 0 筆）
+policy=p2c rate=140.24 n=7231 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r140.24_p2c.csv（取消 0 筆）
+policy=prefix rate=140.24 n=7231 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r140.24_prefix.csv（取消 0 筆）
+policy=lp rate=140.24 n=7231 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r140.24_lp_p2c.csv（取消 0 筆）
+policy=hetero rate=175.3 n=9228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r175.30_hetero_noprefix.csv（取消 0 筆）
+policy=hetero rate=175.3 n=9228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r175.30_hetero_nosticky.csv（取消 0 筆）
+policy=hetero rate=175.3 n=9228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r175.30_hetero.csv（取消 0 筆）
+policy=p2c rate=175.3 n=9228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r175.30_p2c.csv（取消 0 筆）
+policy=prefix rate=175.3 n=9228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r175.30_prefix.csv（取消 0 筆）
+policy=lp rate=175.3 n=9228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r175.30_lp_p2c.csv（取消 0 筆）
+policy=lp rate=175.3 n=9228 sessions backends=['rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx5060', 'rtx4090', 'rtx4090', 'rtx4090']
+done → /results/20261219t231547z-fleet/r175.30_lp_prefix.csv（取消 0 筆）
+== end 2026-12-20T02:01:18Z rc=0
