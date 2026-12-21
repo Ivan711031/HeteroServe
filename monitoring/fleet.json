@@ -1,7 +1,7 @@
 {
   "uid": "heteroserve-fleet",
-  "title": "HeteroServe / vLLM fleet",
-  "description": "The replay compares two 16 Dec 2026 runs on six RTX 5060s and three RTX 4090s. Peak queues cover both pools. The Charts selector filters the four trends. Live reads a separate private job.",
+  "title": "HeteroServe / Performance",
+  "description": "Replay compares two separate 6/3 runs at 95.22 requests/s. The GPU selector filters queue, KV, running and reporting trends. Client rates cover the whole fleet. Peaks cover the selected time range.",
   "tags": [
     "heteroserve",
     "vllm"
@@ -18,14 +18,14 @@
     "list": [
       {
         "name": "prom",
-        "label": "Prometheus",
+        "label": "Data",
         "type": "datasource",
         "query": "prometheus",
         "refresh": 1
       },
       {
         "name": "job",
-        "label": "HeteroServe",
+        "label": "Mode",
         "type": "custom",
         "query": "Replay · 6/3 · 95.22 req/s : heteroserve-replay,Live · private fleet : heteroserve-live",
         "current": {
@@ -47,7 +47,7 @@
       },
       {
         "name": "gpu",
-        "label": "Charts",
+        "label": "GPU",
         "type": "custom",
         "query": "RTX 5060 : rtx5060,RTX 4090 : rtx4090",
         "includeAll": true,
@@ -78,11 +78,366 @@
   },
   "panels": [
     {
+      "id": 7,
+      "type": "stat",
+      "title": "Dispatched / s  ·  30s",
+      "description": "Dispatches to vLLM in the last 30 seconds. Excludes requests still gated or rejected before routing.",
+      "gridPos": {"x":0,"y":0,"w":6,"h":3},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_dispatched_per_second{job=\"${job}-client\"}",
+          "legendFormat": "{{policy}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Completed / s  ·  30s",
+      "description": "Successful responses completed in the last 30 seconds.",
+      "gridPos": {"x":6,"y":0,"w":6,"h":3},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_completed_per_second{job=\"${job}-client\"}",
+          "legendFormat": "{{policy}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "SLO met / s  ·  30s",
+      "description": "Completed with TTFT ≤ 500 ms and TPOT ≤ 50 ms. A rolling rate, separate from Strict goodput.",
+      "gridPos": {"x":12,"y":0,"w":6,"h":3},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_slo_met_per_second{job=\"${job}-client\"}",
+          "legendFormat": "{{policy}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "vLLM",
+      "description": "UP means every configured target answered. DOWN means at least one scrape failed. N/A means no target. Check reporting coverage for missing samples.",
+      "gridPos": {"x":18,"y":0,"w":3,"h":3},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(up{job=\"$job\"}) or vector(-1)",
+          "legendFormat": "Scrape",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#FF785B",
+                "value": null
+              },
+              {
+                "color": "#57D7BC",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "#FF785B"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "#57D7BC"
+                },
+                "-1": {
+                  "text": "N/A",
+                  "color": "#9EA7B5"
+                }
+              }
+            }
+          ],
+          "noValue": "No target"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 22
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Client",
+      "description": "UP means every configured target answered. DOWN means at least one scrape failed. N/A means no target. Check reporting coverage for missing samples.",
+      "gridPos": {"x":21,"y":0,"w":3,"h":3},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(up{job=\"${job}-client\"}) or vector(-1)",
+          "legendFormat": "Scrape",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#FF785B",
+                "value": null
+              },
+              {
+                "color": "#57D7BC",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "#FF785B"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "#57D7BC"
+                },
+                "-1": {
+                  "text": "N/A",
+                  "color": "#9EA7B5"
+                }
+              }
+            }
+          ],
+          "noValue": "No target"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 22
+        }
+      }
+    },
+    {
       "id": 5,
       "type": "stat",
       "title": "RTX 5060  ·  Peak queue on one replica",
       "description": "Largest number of waiting requests on one reporting replica during the selected time range. Each policy uses its own measurements.",
-      "gridPos": {"x":0,"y":0,"w":12,"h":4},
+      "gridPos": {"x":0,"y":3,"w":12,"h":3},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -141,8 +496,8 @@
           "fields": ""
         },
         "text": {
-          "titleSize": 18,
-          "valueSize": 50
+          "titleSize": 14,
+          "valueSize": 32
         }
       }
     },
@@ -151,7 +506,7 @@
       "type": "stat",
       "title": "RTX 4090  ·  Peak queue on one replica",
       "description": "Largest number of waiting requests on one reporting replica during the selected time range. Each policy uses its own measurements.",
-      "gridPos": {"x":12,"y":0,"w":12,"h":4},
+      "gridPos": {"x":12,"y":3,"w":12,"h":3},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -210,8 +565,8 @@
           "fields": ""
         },
         "text": {
-          "titleSize": 18,
-          "valueSize": 50
+          "titleSize": 14,
+          "valueSize": 32
         }
       }
     },
@@ -220,7 +575,7 @@
       "type": "timeseries",
       "title": "Waiting requests on the busiest replica",
       "description": "Waiting requests on the busiest reporting replica in each pool.",
-      "gridPos": {"x":0,"y":4,"w":12,"h":7},
+      "gridPos": {"x":0,"y":6,"w":12,"h":5},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -313,7 +668,7 @@
       "type": "timeseries",
       "title": "Highest KV cache use",
       "description": "Highest cache occupancy among reporting replicas. A full cache can coincide with queue growth.",
-      "gridPos": {"x":12,"y":4,"w":12,"h":7},
+      "gridPos": {"x":12,"y":6,"w":12,"h":5},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -406,7 +761,7 @@
       "type": "timeseries",
       "title": "Running requests per pool",
       "description": "Sum across reporting replicas. Check coverage before comparing totals.",
-      "gridPos": {"x":0,"y":11,"w":12,"h":6},
+      "gridPos": {"x":0,"y":11,"w":12,"h":5},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -499,7 +854,7 @@
       "type": "timeseries",
       "title": "Replicas reporting",
       "description": "A drop means missing samples. The recording has six 5060s and three 4090s per policy. A five-second gap marks each restart.",
-      "gridPos": {"x":12,"y":11,"w":12,"h":6},
+      "gridPos": {"x":12,"y":11,"w":12,"h":5},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -586,7 +941,147 @@
           "showLegend": true
         }
       }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "SLO-meeting completions / s",
+      "description": "Trailing 30 seconds of successful completions within both latency limits.",
+      "gridPos": {"x":0,"y":16,"w":12,"h":7},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_slo_met_per_second{job=\"${job}-client\"}",
+          "legendFormat": "{{policy}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 7
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Successful completions / s",
+      "description": "Completion time, including any backlog draining in the live client.",
+      "gridPos": {"x":12,"y":16,"w":12,"h":7},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_completed_per_second{job=\"${job}-client\"}",
+          "legendFormat": "{{policy}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 7
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
     }
   ],
-  "graphTooltip": 1
+  "graphTooltip": 1,
+  "links": [
+    {
+      "type": "link",
+      "title": "GPUs",
+      "url": "/d/heteroserve-gpus/gpu-cluster",
+      "includeVars": true,
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Validation",
+      "url": "/d/heteroserve-validation/validation",
+      "includeVars": true,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ]
 }

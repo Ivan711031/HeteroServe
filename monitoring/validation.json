@@ -1,0 +1,643 @@
+{
+  "uid": "heteroserve-validation",
+  "title": "HeteroServe / Validation",
+  "description": "Client-side rolling p95 of successful completions. The separate 10/1 evidence is a fixed three-seed Strict report, available in Replay only.",
+  "tags": [
+    "heteroserve",
+    "vllm"
+  ],
+  "schemaVersion": 39,
+  "editable": true,
+  "timezone": "browser",
+  "time": {
+    "from": "now-185s",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "templating": {
+    "list": [
+      {
+        "name": "prom",
+        "label": "Data",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1
+      },
+      {
+        "name": "job",
+        "label": "Mode",
+        "type": "custom",
+        "query": "Replay · 6/3 · 95.22 req/s : heteroserve-replay,Live · private fleet : heteroserve-live",
+        "current": {
+          "text": "Replay · 6/3 · 95.22 req/s",
+          "value": "heteroserve-replay"
+        },
+        "options": [
+          {
+            "text": "Replay · 6/3 · 95.22 req/s",
+            "value": "heteroserve-replay",
+            "selected": true
+          },
+          {
+            "text": "Live · private fleet",
+            "value": "heteroserve-live",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "bucket",
+        "label": "Tokens",
+        "type": "custom",
+        "query": "256,768,1536,3072",
+        "current": {
+          "text": "3072",
+          "value": "3072"
+        },
+        "options": [
+          {
+            "text": "256",
+            "value": "256",
+            "selected": false
+          },
+          {
+            "text": "768",
+            "value": "768",
+            "selected": false
+          },
+          {
+            "text": "1536",
+            "value": "1536",
+            "selected": false
+          },
+          {
+            "text": "3072",
+            "value": "3072",
+            "selected": true
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "p95 first token   ·   500 ms target",
+      "description": "Successful completions over the trailing 30 seconds. This rolling p95 excludes failures and cannot determine the formal Strict verdict.",
+      "gridPos": {"x":0,"y":0,"w":8,"h":3},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_ttft_p95_seconds{job=\"${job}-client\",bucket=\"$bucket\"} * 1000",
+          "legendFormat": "{{policy}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "p95 first token   /   $bucket tokens  ·  30s",
+      "description": "Successful completions over the trailing 30 seconds. This rolling p95 excludes failures and cannot determine the formal Strict verdict.",
+      "gridPos": {"x":0,"y":3,"w":8,"h":6},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_ttft_p95_seconds{job=\"${job}-client\",bucket=\"$bucket\"} * 1000",
+          "legendFormat": "{{policy}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 7,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMax": 550
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#E84B60",
+                "value": 500
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "p95 per output token   ·   50 ms target",
+      "description": "Successful completions over the trailing 30 seconds. This rolling p95 excludes failures and cannot determine the formal Strict verdict.",
+      "gridPos": {"x":8,"y":0,"w":8,"h":3},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_tpot_p95_seconds{job=\"${job}-client\",bucket=\"$bucket\"} * 1000",
+          "legendFormat": "{{policy}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "p95 per output token   /   $bucket tokens  ·  30s",
+      "description": "Successful completions over the trailing 30 seconds. This rolling p95 excludes failures and cannot determine the formal Strict verdict.",
+      "gridPos": {"x":8,"y":3,"w":8,"h":6},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_tpot_p95_seconds{job=\"${job}-client\",bucket=\"$bucket\"} * 1000",
+          "legendFormat": "{{policy}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 7,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMax": 55.00000000000001
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#E84B60",
+                "value": 50
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Dispatched to RTX 4090",
+      "description": "Fraction of dispatches in the selected input bucket sent to the 4090 pool during the last 30 seconds.",
+      "gridPos": {"x":16,"y":0,"w":8,"h":3},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_share_4090{job=\"${job}-client\",bucket=\"$bucket\"}",
+          "legendFormat": "{{policy}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "max": 1,
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "4090 traffic share   /   $bucket tokens  ·  30s",
+      "description": "Fraction of dispatches in the selected input bucket sent to the 4090 pool during the last 30 seconds.",
+      "gridPos": {"x":16,"y":3,"w":8,"h":6},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_share_4090{job=\"${job}-client\",bucket=\"$bucket\"}",
+          "legendFormat": "{{policy}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "max": 1,
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 7
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "text",
+      "transparent": true,
+      "gridPos": {"x":0,"y":9,"w":24,"h":2},
+      "options": {
+        "mode": "markdown",
+        "content": "### Replay only　 /　 10 × 5060 + 1 × 4090　 ·　 68.48 req/s　 ·　 3,072 tokens　 ·　 All requests completed"
+      }
+    },
+    {
+      "id": 8,
+      "type": "bargauge",
+      "title": "Prefix affinity   /   Strict p95 TTFT by seed   ·   500 ms target",
+      "description": "Fixed 10/1 Strict report after 30 seconds of warm-up. Independent of the chart bucket, time picker and 6/3 replay. Unavailable on Live.",
+      "gridPos": {"x":0,"y":11,"w":12,"h":5},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_recorded_b4_ttft_seconds{job=\"${job}-client\",policy=\"prefix\"} * 1000",
+          "legendFormat": "Seed {{seed}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 7000,
+          "decimals": 1,
+          "unit": "ms",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#57D7BC",
+                "value": null
+              },
+              {
+                "color": "#FF9B65",
+                "value": 500.000001
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "showValue": "always"
+      }
+    },
+    {
+      "id": 9,
+      "type": "bargauge",
+      "title": "LP + P2C   /   Strict p95 TTFT by seed   ·   500 ms target",
+      "description": "Fixed 10/1 Strict report after 30 seconds of warm-up. Independent of the chart bucket, time picker and 6/3 replay. Unavailable on Live.",
+      "gridPos": {"x":12,"y":11,"w":12,"h":5},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "heteroserve_recorded_b4_ttft_seconds{job=\"${job}-client\",policy=\"lp_p2c\"} * 1000",
+          "legendFormat": "Seed {{seed}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 7000,
+          "decimals": 1,
+          "unit": "ms",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#57D7BC",
+                "value": null
+              },
+              {
+                "color": "#FF9B65",
+                "value": 500.000001
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "showValue": "always"
+      }
+    }
+  ],
+  "graphTooltip": 1,
+  "links": [
+    {
+      "type": "link",
+      "title": "Overview",
+      "url": "/d/heteroserve-fleet/performance",
+      "includeVars": true,
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "GPUs",
+      "url": "/d/heteroserve-gpus/gpu-cluster",
+      "includeVars": true,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ]
+}

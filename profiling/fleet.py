@@ -49,11 +49,13 @@ import random
 import sys
 import time
 from collections import deque
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 import aiohttp
 
 sys.path.insert(0, str(Path(__file__).parent))
+from fleet_metrics import ClientMetrics, private_address
 from sweep import (METRICS, cache_config, get_json, get_metrics_text, make_connector, model_id,  # noqa: E402
                    one_request, parse_metrics, sample_metrics, utc_now)
 
@@ -235,6 +237,8 @@ async def main(argv=None):
     ap.add_argument("--duration", type=float, required=True)
     ap.add_argument("--grace", type=float, default=60)
     ap.add_argument("--metrics-interval", type=float, default=2.0)
+    ap.add_argument("--metrics-host", type=private_address,
+                    help="Optional private IPv4 address for client metrics on port 9408")
     ap.add_argument("--vocab-hi", type=int, default=30000)
     ap.add_argument("--seed", type=int, default=0, help="到達與類別用這個種子；各策略用同一個，請求序列就相同")
     ap.add_argument("--out", required=True)
@@ -273,7 +277,20 @@ async def main(argv=None):
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     meta_path = out.with_name(out.stem + "_meta.json")
-    async with aiohttp.ClientSession(connector=make_connector()) as session:
+    async with aiohttp.ClientSession(connector=make_connector()) as session, AsyncExitStack() as cleanup:
+        metrics = None
+        if args.metrics_host:
+            name = args.policy
+            if name in ("lp", "lp_admit") and args.intra != "random":
+                name += "_" + args.intra
+            if args.policy == "lp_admit" and args.admit_weight != "requests":
+                name += "_tok" if args.admit_weight == "tokens" else "_fair"
+            if args.policy == "hetero":
+                for feature in ("spill", "gate", "sticky", "prefix"):
+                    if getattr(args, "no_" + feature):
+                        name += "_no" + feature
+            metrics = ClientMetrics(name)
+            await metrics.serve(args.metrics_host, cleanup)
         models = [await model_id(session, u) for u in urls]
         if len(set(models)) != 1:
             raise SystemExit(f"backend 的模型不一樣：{models}")
@@ -321,6 +338,8 @@ async def main(argv=None):
         writer.writeheader()
         pre = args.preroll if sessions else 0.0  # 量測從 t0 開始；多輪對話先暖身 pre 秒
         t0 = time.perf_counter() + pre
+        if metrics:
+            metrics.started = t0
         meta["t0_epoch"] = time.time() + pre
         salt = Path(args.out).stem  # prompt 內容每次 run 不同（同速率的各策略共用種子，不能吃到前一次 run 留下的快取）
         pending: dict[int, dict] = {}
@@ -373,6 +392,9 @@ async def main(argv=None):
                     writer.writerow({**row, "ok": 0, "error": "rejected"})
                     n_written[0] += 1
                 return
+            if metrics and rec:
+                bucket = bucket_of(in_len, router.grid, router.upper)
+                metrics.record(metrics.routes, bucket, types[b])
             router.inflight[b] += 1
             try:
                 res = await one_request(session, urls[b], model, in_len, out_len, args.vocab_hi, 3600, prompt, out_ids)
@@ -388,6 +410,8 @@ async def main(argv=None):
                         freed.notify_all()
             if rec:
                 del pending[k]
+                if metrics and res.get("ok"):
+                    metrics.record(metrics.completions, bucket, res["ttft_s"], res["tpot_s"])
                 writer.writerow({**row, **res})
                 n_written[0] += 1
 

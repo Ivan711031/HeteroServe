@@ -6,7 +6,9 @@ services:
     read_only: true
     volumes:
       - ./replay.py:/demo/monitoring/replay.py:ro
+      - ../profiling/fleet_metrics.py:/demo/profiling/fleet_metrics.py:ro
       - ../results/fleet/20261216t040839z-fleet:/demo/results/fleet/20261216t040839z-fleet:ro
+      - ../results/fleet/20261218t231605z-fleet/summary_strict.csv:/demo/results/fleet/20261218t231605z-fleet/summary_strict.csv:ro
 
   prometheus:
     image: prom/prometheus:v3.10.0
@@ -27,3 +29,5 @@ services:
     volumes:
       - ./provisioning:/etc/grafana/provisioning:ro
       - ./fleet.json:/dashboards/fleet.json:ro
+      - ./gpus.json:/dashboards/gpus.json:ro
+      - ./validation.json:/dashboards/validation.json:ro

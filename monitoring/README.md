@@ -1,73 +1,77 @@
 # Grafana for the HeteroServe fleet
 
-The demo replays two vLLM runs recorded on 16 December 2026. [Live validation](#live-validation) uses an authenticated Grafana installation and a private Prometheus server. Selecting **Live** in the local demo should leave both peak panels and all four charts empty.
+[Performance](fleet.json) tracks request rates and queue growth. [GPU cluster](gpus.json) identifies the replicas under pressure. [Validation](validation.json) shows what a client experiences at each prompt length. All three refresh every **five seconds**. The navigation links carry the data source, mode and time range between pages.
 
-![Grafana replay of two measured runs. The longest prefix-affinity queue grows beyond 100, KV fills on the 5060s, and the number of reporting replicas fluctuates.](../docs/figures/fleet-replay.png)
+![Recorded performance dashboard showing matched dispatch rates, queue peaks, coverage and successful completions.](../docs/figures/fleet-replay.png)
 
 ## Local replay
 
-From the repository root, start a disposable stack with Docker Compose. Only Grafana publishes a host port, on loopback. It grants anonymous viewer access to the recorded data. Keep this stack local and separate from production data sources.
+Run from the repository root. Docker Compose exposes only Grafana on loopback. The anonymous viewer can read the recorded data. Keep this stack separate from production.
 
 ```sh
 docker compose -f monitoring/compose.yaml up -d
 docker compose -f monitoring/compose.yaml ps
 ```
 
-Open [presentation mode](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet?kiosk&theme=dark) or [the standard dashboard](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet). Select **Recorded fleet** and **Replay**. Start the stack at least 185 seconds before presenting to fill the window with one complete loop.
+Open [Performance](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-performance?kiosk&theme=dark), [GPU cluster](http://127.0.0.1:3300/d/heteroserve-gpus/heteroserve-gpu-cluster?kiosk&theme=dark) or [Validation](http://127.0.0.1:3300/d/heteroserve-validation/heteroserve-validation?kiosk&theme=dark). Select **Recorded fleet** and **Replay**. Start at least 185 seconds before the demo to fill the window. Use a relative time range ending at **now** to follow incoming samples.
 
-The two top panels show each pool's highest observed queue on a single replica over the selected time range. **Charts** filters the four trends by GPU type and keeps both peaks visible for comparison. Solid lines represent 5060s and dashed lines represent 4090s. Hover over a chart to align the timestamps across panels.
-
-To restart the recording with Grafana open, run `docker compose -f monitoring/compose.yaml restart replay`. Previous samples remain visible until they leave the time window.
+**UP** means every configured target answered its last scrape. **DOWN** means at least one scrape failed. **N/A** means there is no target series for that job. Check **Replicas reporting** separately. A healthy replay endpoint can deliver an incomplete recording. Historical peaks stay visible until they leave the selected range. Switching the local demo to **Live** leaves the measurement panels empty.
 
 ### Three-minute walkthrough
 
 | Time | Show | What to check |
 |---|---|---|
-| 0:00–0:30 | Source and fleet | Two separate runs, each with six 5060s, three 4090s and 95.22 offered requests/s. Keep the Replay label visible. |
-| 0:30–1:15 | Set Charts to RTX 5060 | Follow the orange Prefix curve. The queue builds as the KV cache fills. The peak falls from 115 to 2 waiting requests with LP + P2C. |
-| 1:15–2:00 | Set Charts to RTX 4090 | Compare the running requests. LP + P2C puts more work on the 4090s. Their peak queue rises from 0 to 9. |
-| 2:00–2:35 | Return to All | Compare running requests with reporting replicas. A drop in coverage can also pull the running total down. |
-| 2:35–3:00 | [Client results at 95.22](../results/fleet/20261216t040839z-fleet/summary_strict.csv) and [three-seed results](../README.md#results) | Compare the single-run outcomes below. Then show the separate capacity test across three seeds. |
+| 0:00–0:35 | Performance | Two separate runs used the same GPU counts, arrival schedule and token lengths. Each offered 95.22 requests/s to six 5060s and three 4090s. Compare dispatched, completed and SLO-meeting rates. |
+| 0:35–1:10 | Select RTX 5060 | Compare peak queues and KV cache use. The peak on one 5060 fell from 115 to 2. Check reporting coverage. The GPU selector filters the four pool trends. The top rates cover the fleet. |
+| 1:10–1:45 | GPUs | Compare each pair of rows in the KV timeline. Red means at least 90% occupancy. Blank spans mean missing samples. The 4090s took more of the work under LP + P2C. |
+| 1:45–2:25 | Validation, 3,072 tokens | Check the share sent to 4090s, then compare client p95 against the 500 ms first-token and 50 ms per-token lines. Switch to 768 tokens to see the routing decision change. |
+| 2:25–3:00 | Replay-only 10/1 comparison | All requests completed here. At 68.48 requests/s, only LP + P2C kept the longest bucket below 500 ms on all three seeds. Finish with the [full Strict capacity results](../README.md#results). |
 
-| One run per policy | Largest 5060 queue | Highest 5060 KV use | SLO-meeting requests/s | All buckets pass Strict |
-|---|---:|---:|---:|---|
-| Prefix affinity | 115 | 100% | 31.67 | No |
-| LP + P2C | 2 | 57.84% | 94.62 | Yes |
+### How to interpret the data
 
-The table uses the recorded files. Prometheus may miss a brief peak between scrapes. Streaming client measurements determine the SLO verdict. A queue graph alone cannot establish per-length p95 latency or maximum sustainable load.
+| Recorded 6/3 run | Dispatched | Completed successfully | Largest 5060 queue | Peak 5060 KV | SLO met/s | Strict |
+|---|---:|---:|---:|---:|---:|---|
+| Prefix affinity | 17,135 | 13,158 | 115 | 100% | 31.67 | Fail |
+| LP + P2C | 17,135 | 17,135 | 2 | 57.84% | 94.62 | Pass |
 
-### Where the points come from
+These are [whole-run results](../results/fleet/20261216t040839z-fleet/summary_strict.csv). The [prefix log](../results/fleet/20261216t040839z-fleet/r95.22_prefix.csv.gz) contains **3,977 connection errors**. The [LP log](../results/fleet/20261216t040839z-fleet/r95.22_lp_p2c.csv.gz) has none. The runs used different prompt contents to avoid cross-run cache reuse. Queue and cache observations alone cannot explain the entire performance gap.
 
-- The [prefix CSV](../results/fleet/20261216t040839z-fleet/r95.22_prefix_metrics.csv) and [LP + P2C CSV](../results/fleet/20261216t040839z-fleet/r95.22_lp_p2c_metrics.csv) contain samples roughly every two seconds. The matching [prefix metadata](../results/fleet/20261216t040839z-fleet/r95.22_prefix_meta.json) and [LP metadata](../results/fleet/20261216t040839z-fleet/r95.22_lp_p2c_meta.json) supply each start time and backend map.
-- [The replay service](replay.py) aligns each sample by `t - t0_epoch`. It exposes the latest recorded gauges at the original pace for the 180-second load window, omits the drain period and leaves five seconds blank between loops. The x-axis shows local replay time.
-- A blank sample removes that replica's gauges until its next valid sample. **192 of 540** 5060 samples were blank under prefix affinity. Interpret sums and maxima as observations of reporting replicas. The reporting panel counts running-request series, assuming one series per replica. Complete absence appears as a gap.
-- Prometheus reads the replay service once per second. Grafana refreshes every five seconds. The replay omits cumulative counters because the loop would introduce artificial resets.
+The separate [10/1 Strict report](../results/fleet/20261218t231605z-fleet/summary_strict.csv) controls for this failure mode. At the same offered rate of **68.48 requests/s** on both policies, the 3,072-token p95 first-token times were **4.006, 4.119 and 6.579 s** for prefix affinity and **424, 477 and 482 ms** for LP + P2C. This fixed comparison is available only in Replay and stays on the 3,072-token bucket.
 
-Run `python3 monitoring/test_replay.py` to check the original traces without Docker. If the dashboard is empty, check `docker compose -f monitoring/compose.yaml logs --tail 20` and confirm the selected source and time range. Restart Grafana after editing the mounted dashboard JSON.
+![Validation dashboard showing rolling client measurements above the independent three-seed benchmark.](../docs/figures/fleet-validation.png)
 
-Remove the local demo containers and their disposable storage when finished.
+- The [replay service](replay.py) aligns the [prefix](../results/fleet/20261216t040839z-fleet/r95.22_prefix_metrics.csv) and [LP](../results/fleet/20261216t040839z-fleet/r95.22_lp_p2c_metrics.csv) samples by elapsed time. It replays the 180-second load window at the original pace, omits the drain and leaves a five-second gap. The x-axis uses local replay time. Prometheus samples the vLLM feed every second and the client feed every two seconds.
+- Under prefix affinity, **192 of 540** expected 5060 samples were blank. A missing observation leaves a gap. Sums and peaks include only reporting replicas. Preemptions/s is a 30-second counter-rate estimate. The replay rebases each replica's counter at the start of each loop. A scrape can miss a brief peak.
+- The [client metrics](../profiling/fleet_metrics.py) use the trailing 30 seconds, or elapsed time during startup. Dispatch counts include failed connections and exclude requests still waiting at the gate or rejected before dispatch. Completion rates and p95 use successful responses. Replay reconstructs completion time from request start plus end-to-end latency. Live TTFT includes time spent at the routing gate.
+- **SLO met/s** counts successful completions meeting both latency limits per second. The [Strict report](../analysis/fleet_report.py) evaluates the run after 30 seconds of warm-up, includes failures, checks backlog stability and requires every bucket to pass. Use the three-seed report for capacity claims.
 
-```sh
-docker compose -f monitoring/compose.yaml down -v
-```
+Restart the loop with `docker compose -f monitoring/compose.yaml restart replay`. Previous samples remain until they leave the selected window. Check the recordings with `python3 monitoring/test_replay.py`. To remove the disposable stack and its data, run `docker compose -f monitoring/compose.yaml down -v`.
 
 ## Live validation
 
-Use an approved window and existing fleet pods in the `heteroserve` namespace. The validation can observe an already scheduled workload. It does not require a new benchmark, a public service, a new operator or a cluster-wide permission change.
+Use private Prometheus and authenticated Grafana during an approved window. An existing vLLM workload is enough for the server panels. The client and hardware feeds are optional. No new benchmark is required.
 
-1. **Check reachability privately.** From the approved monitoring network, verify that the fleet's vLLM endpoints expose `/metrics`. [The fleet launcher](../scripts/fleet_compare.sh) uses host networking and port `18000`. Confirm the current pod-to-GPU mapping with the operator. Stop if the endpoints are unreachable or the pods have exited.
-2. **Use the existing private Prometheus server.** If a compatible job exists, reuse it. Otherwise have its owner merge only the job from [live-scrape.example.yml](live-scrape.example.yml) into their private configuration. Replace the reserved example targets privately, one per replica. Scope the job to this fleet, with `job="heteroserve-live"`, `gpu="rtx5060"` or `gpu="rtx4090"`, and `policy="fleet"`. The policy tag identifies the monitored fleet. It cannot infer which routing policy is active. Check the full configuration with `promtool check config` before the operator reloads it.
-3. **Check each target.** After two 15-second scrapes, run the queries below in the private Prometheus UI. Confirm that the target count and reporting count match the approved inventory by GPU type. Every target must be up. Each instance should expose one series per gauge. Resolve duplicate scrapes or extra engine dimensions before using the dashboard totals.
-4. **Import [fleet.json](fleet.json)** into a private Grafana folder. Use a fresh UID if that dashboard already exists. Select the approved Prometheus data source and **Live · private fleet**. Use a 15-minute window for live inspection. Keep the local anonymous demo detached from this data source.
-5. **Verify and report.** During normal traffic, check queue depth, KV utilization, active requests and reporting coverage for each pool. Idle targets can legitimately report zero. Report only the approved time window, GPU counts, coverage and aggregate observations. Keep hostnames, addresses, instance labels, tokens, raw logs and screenshots containing infrastructure details private.
-6. **Clean up.** Ask the monitoring owner to remove any temporary job when the fleet pods stop and revalidate the configuration. Remove only the temporary dashboard if requested. Leave shared services and namespaces in place.
+1. **Confirm the inventory.** Check the GPU type and backend index for each active replica with the operator. Verify reachability from the private monitoring network. Reuse existing jobs where possible. The [example configuration](live-scrape.example.yml) uses reserved placeholder names. Merge only applicable jobs and replace targets privately. Use one fleet per job set.
+2. **Connect the sources below.** Validate the complete configuration with `promtool check config` before the owner reloads it. The example uses five-second scrapes with a three-second timeout. With five-second Grafana refreshes, a new event can take roughly ten seconds to appear. Server percentiles and completion rates need at least two scrapes.
+3. **Import all three JSON files** into a private Grafana folder. Keep their UIDs for navigation. Check for existing dashboards before importing. If a UID changes, update the links in the other dashboards. Select the private Prometheus source and **Live · private fleet**. Start with the last 15 minutes. Expand **Live only** on the GPU page.
+4. **Check coverage** with the queries below. Compare target and reporting counts with the approved inventory. Each replica should emit one running, waiting and KV series. Resolve extra engine dimensions, duplicated targets or missing labels before interpreting totals.
+5. **Report aggregate results** for the approved window, including GPU counts, coverage and any gaps. Keep addresses, node names, UUIDs, credentials and raw logs private. Have the monitoring owner remove temporary jobs when the pods exit.
+
+| Job | Source and scope |
+|---|---|
+| `heteroserve-live` | One vLLM `/metrics` target per replica on the [fleet launcher's](../scripts/fleet_compare.sh) port 18000. Label each with a unique numeric `backend`, `gpu=rtx5060` or `rtx4090`, and `policy=fleet`. Server metrics alone cannot identify the active routing policy. The one-minute server histograms exclude client and router delays. |
+| `heteroserve-live-client` | One active [load process](../profiling/fleet.py) on port 9408. It exports per-policy rolling rates, client p95 and the share sent to 4090s. The endpoint is disabled by default. No client job means these panels have no data. |
+| `heteroserve-live-gpu` | NVIDIA GPU exporter with `nvidia_smi_*` metrics. Match the same backend and GPU labels as vLLM. The example assumes exactly one physical card per target. For shared exporters, filter and map devices by UUID privately before dropping identifying labels. A NodePort address alone cannot identify a physical GPU. |
+
+For the next authorized load run, set `FLEET_METRICS_HOST` to the private IPv4 address of the **load generator node** before starting `scripts/fleet_compare.sh`. Direct users of `profiling/fleet.py` can add `--metrics-host "$FLEET_METRICS_HOST"`. The host-networked process binds only that address. Restrict port 9408 to the approved scraper because the endpoint has no authentication. It closes between runs, so **DOWN** can be expected during pauses. Never expose the endpoint publicly.
 
 ```promql
-count by (gpu) (up{job="heteroserve-live"})
-sum by (gpu) (up{job="heteroserve-live"})
+count by (job, gpu) (up{job=~"heteroserve-live(-client|-gpu)?"})
+sum by (job, gpu) (up{job=~"heteroserve-live(-client|-gpu)?"})
 count by (gpu) (vllm:num_requests_running{job="heteroserve-live"})
 count by (gpu) (vllm:num_requests_waiting{job="heteroserve-live"})
 count by (gpu) (vllm:kv_cache_usage_perc{job="heteroserve-live"})
+count by (gpu, backend) (nvidia_smi_power_draw_watts{job="heteroserve-live-gpu"})
 ```
 
-If the panels are empty, check the selected job, target health, metric names and GPU labels. Keep missing data visible. If live access is unavailable, use the clearly labeled recorded demo.
+An idle replica can report zero. Missing series should stay blank. Check the selected mode, time range, scrape status, metric names and labels if a panel has no samples. The 6/3 recording has no synchronized GPU power, VRAM or utilization data. Those panels require the live exporter.

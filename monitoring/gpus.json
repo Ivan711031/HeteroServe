@@ -1,0 +1,650 @@
+{
+  "uid": "heteroserve-gpus",
+  "title": "HeteroServe / GPU cluster",
+  "description": "Individual vLLM replicas, KV pressure and device telemetry. Hardware counters are available only from an approved NVIDIA exporter.",
+  "tags": [
+    "heteroserve",
+    "vllm"
+  ],
+  "schemaVersion": 39,
+  "editable": true,
+  "timezone": "browser",
+  "time": {
+    "from": "now-185s",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "templating": {
+    "list": [
+      {
+        "name": "prom",
+        "label": "Data",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1
+      },
+      {
+        "name": "job",
+        "label": "Mode",
+        "type": "custom",
+        "query": "Replay · 6/3 · 95.22 req/s : heteroserve-replay,Live · private fleet : heteroserve-live",
+        "current": {
+          "text": "Replay · 6/3 · 95.22 req/s",
+          "value": "heteroserve-replay"
+        },
+        "options": [
+          {
+            "text": "Replay · 6/3 · 95.22 req/s",
+            "value": "heteroserve-replay",
+            "selected": true
+          },
+          {
+            "text": "Live · private fleet",
+            "value": "heteroserve-live",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "state-timeline",
+      "title": "KV cache by replica    /    green < 60%    ·    amber ≥ 60%    ·    red ≥ 90%",
+      "description": "Each row represents one recorded or live vLLM replica. Blank spans are missing scrapes. Colors describe cache occupancy, not a latency verdict.",
+      "gridPos": {"x":0,"y":0,"w":24,"h":12},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "vllm:kv_cache_usage_perc{job=\"$job\",backend!=\"\"}",
+          "legendFormat": "{{policy}} · {{gpu}} #{{backend}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#269580",
+                "value": null
+              },
+              {
+                "color": "#EAB05D",
+                "value": 0.6
+              },
+              {
+                "color": "#EE7258",
+                "value": 0.9
+              }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "alignValue": "center",
+        "mergeValues": false,
+        "rowHeight": 0.85,
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "bargauge",
+      "title": "Waiting requests",
+      "description": "One series per reporting replica. Missing samples are omitted. Preemption rate excludes intervals with fewer than two samples.",
+      "gridPos": {"x":0,"y":12,"w":8,"h":13},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "vllm:num_requests_waiting{job=\"$job\",backend!=\"\"}",
+          "legendFormat": "{{policy}} · {{gpu}} #{{backend}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9B65"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "showValue": "always",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "bargauge",
+      "title": "Running requests",
+      "description": "One series per reporting replica. Missing samples are omitted. Preemption rate excludes intervals with fewer than two samples.",
+      "gridPos": {"x":8,"y":12,"w":8,"h":13},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "vllm:num_requests_running{job=\"$job\",backend!=\"\"}",
+          "legendFormat": "{{policy}} · {{gpu}} #{{backend}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#57D7BC"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "showValue": "always",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "bargauge",
+      "title": "Preemptions / s   ·   30s estimate",
+      "description": "One series per reporting replica. Missing samples are omitted. Preemption rate excludes intervals with fewer than two samples.",
+      "gridPos": {"x":16,"y":12,"w":8,"h":13},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(vllm:num_preemptions_total{job=\"$job\",backend!=\"\"}[30s]) and vllm:num_preemptions_total{job=\"$job\",backend!=\"\"}",
+          "legendFormat": "{{policy}} · {{gpu}} #{{backend}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#C7A1FA"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "showValue": "always",
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "row",
+      "title": "Live only    /    NVIDIA telemetry and vLLM server metrics",
+      "gridPos": {"x":0,"y":25,"w":24,"h":1},
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "GPU utilization",
+          "description": "Private NVIDIA exporter only. One physical GPU per backend. No recorded power or memory values are substituted.",
+          "gridPos": {"x":3,"y":26,"w":7,"h":9},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "nvidia_smi_utilization_gpu_ratio{job=\"${job}-gpu\",backend!=\"\"}",
+              "legendFormat": "{{gpu}} · #{{backend}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "max": 1,
+              "custom": {
+                "spanNulls": false,
+                "lineWidth": 2,
+                "fillOpacity": 7
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "VRAM used",
+          "description": "Private NVIDIA exporter only. One physical GPU per backend. No recorded power or memory values are substituted.",
+          "gridPos": {"x":10,"y":26,"w":7,"h":9},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "nvidia_smi_memory_used_bytes{job=\"${job}-gpu\",backend!=\"\"} / on (gpu, backend, instance) nvidia_smi_memory_total_bytes{job=\"${job}-gpu\",backend!=\"\"}",
+              "legendFormat": "{{gpu}} · #{{backend}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "max": 1,
+              "custom": {
+                "spanNulls": false,
+                "lineWidth": 2,
+                "fillOpacity": 7
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "Board power",
+          "description": "Private NVIDIA exporter only. One physical GPU per backend. No recorded power or memory values are substituted.",
+          "gridPos": {"x":17,"y":26,"w":7,"h":9},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "nvidia_smi_power_draw_watts{job=\"${job}-gpu\",backend!=\"\"}",
+              "legendFormat": "{{gpu}} · #{{backend}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "watt",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "custom": {
+                "spanNulls": false,
+                "lineWidth": 2,
+                "fillOpacity": 7
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 9,
+          "type": "stat",
+          "title": "NVIDIA",
+          "description": "UP means every configured target answered. DOWN means at least one scrape failed. N/A means no target. Check reporting coverage for missing samples.",
+          "gridPos": {"x":0,"y":26,"w":3,"h":9},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "min(up{job=\"${job}-gpu\"}) or vector(-1)",
+              "legendFormat": "Scrape",
+              "range": false,
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "#FF785B",
+                    "value": null
+                  },
+                  {
+                    "color": "#57D7BC",
+                    "value": 1
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {
+                      "text": "DOWN",
+                      "color": "#FF785B"
+                    },
+                    "1": {
+                      "text": "UP",
+                      "color": "#57D7BC"
+                    },
+                    "-1": {
+                      "text": "N/A",
+                      "color": "#9EA7B5"
+                    }
+                  }
+                }
+              ],
+              "noValue": "No target"
+            },
+            "overrides": []
+          },
+          "options": {
+            "orientation": "vertical",
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "wideLayout": false,
+            "justifyMode": "center",
+            "text": {
+              "titleSize": 15,
+              "valueSize": 25
+            }
+          }
+        },
+        {
+          "id": 10,
+          "type": "timeseries",
+          "title": "Server p95 TTFT",
+          "description": "Live vLLM histogram over 60 seconds, grouped by GPU pool. Server measurements exclude client and router delays.",
+          "gridPos": {"x":8,"y":35,"w":8,"h":7},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le, gpu) (rate(vllm:time_to_first_token_seconds_bucket{job=\"$job\"}[1m])))",
+              "legendFormat": "{{gpu}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "custom": {
+                "spanNulls": false,
+                "lineWidth": 2,
+                "fillOpacity": 7
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 11,
+          "type": "timeseries",
+          "title": "Server p95 TPOT",
+          "description": "Live vLLM histogram over 60 seconds, grouped by GPU pool. Server measurements exclude client and router delays.",
+          "gridPos": {"x":16,"y":35,"w":8,"h":7},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le, gpu) (rate(vllm:request_time_per_output_token_seconds_bucket{job=\"$job\"}[1m])))",
+              "legendFormat": "{{gpu}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "custom": {
+                "spanNulls": false,
+                "lineWidth": 2,
+                "fillOpacity": 7
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        },
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "vLLM completions / s",
+          "description": "Successful completions seen by vLLM over the past minute. The client separately measures end-to-end latency.",
+          "gridPos": {"x":0,"y":35,"w":8,"h":7},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (gpu) (rate(vllm:request_success_total{job=\"$job\"}[1m]))",
+              "legendFormat": "{{gpu}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "custom": {
+                "spanNulls": false,
+                "lineWidth": 2,
+                "fillOpacity": 7
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "graphTooltip": 1,
+  "links": [
+    {
+      "type": "link",
+      "title": "Overview",
+      "url": "/d/heteroserve-fleet/performance",
+      "includeVars": true,
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Validation",
+      "url": "/d/heteroserve-validation/validation",
+      "includeVars": true,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ]
+}

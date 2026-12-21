@@ -66,9 +66,13 @@ Run from the repository root with Docker Compose. The demo needs no GPUs, cluste
 docker compose -f monitoring/compose.yaml up -d
 ```
 
-Open [Grafana on localhost](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet). **Recorded replay** aligns two runs at 95.22 requests/s by elapsed time. On the 5060s the largest observed queue on a single replica was **115 requests with prefix affinity and 2 with LP + P2C**. Check reporting coverage alongside the queue because some samples are missing.
+Open [Performance](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-performance?kiosk&theme=dark) → [GPU cluster](http://127.0.0.1:3300/d/heteroserve-gpus/heteroserve-gpu-cluster?kiosk&theme=dark) → [Validation](http://127.0.0.1:3300/d/heteroserve-validation/heteroserve-validation?kiosk&theme=dark). All three dashboards refresh every five seconds. **Replay** aligns two measured 6/3 runs at 95.22 requests/s. The local demo has no connection to production.
 
-[Presentation mode](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet?kiosk&theme=dark) · [Three-minute demo and live setup](monitoring/README.md) · [Dashboard JSON](monitoring/fleet.json) · [Recorded measurements](results/fleet/20261216t040839z-fleet/summary_strict.csv)
+The largest observed queue on a single 5060 reached **115 requests with prefix affinity and 2 with LP + P2C**. Check reporting coverage alongside the queue. Prefix affinity also had connection failures. Validation includes a separate 10/1 comparison where every request completed across all three seeds.
+
+[Three-minute walkthrough](monitoring/README.md#three-minute-walkthrough) · [Connect a private live fleet](monitoring/README.md#live-validation) · [Recorded measurements](results/fleet/20261216t040839z-fleet/summary_strict.csv)
+
+To remove the local demo and its disposable data, run
 
 ```sh
 docker compose -f monitoring/compose.yaml down -v
