@@ -1,0 +1,14 @@
+scrape_configs:
+  - job_name: heteroserve-live
+    metrics_path: /metrics
+    scrape_interval: 15s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ["replica-a.invalid:18000"]
+        labels: {gpu: rtx5060, policy: fleet}
+      - targets: ["replica-b.invalid:18000"]
+        labels: {gpu: rtx4090, policy: fleet}
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'vllm:(num_requests_waiting|num_requests_running|kv_cache_usage_perc)'
+        action: keep

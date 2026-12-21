@@ -1,0 +1,29 @@
+name: heteroserve-demo
+services:
+  replay:
+    image: python:3.12-alpine
+    command: ["python", "/demo/monitoring/replay.py"]
+    read_only: true
+    volumes:
+      - ./replay.py:/demo/monitoring/replay.py:ro
+      - ../results/fleet/20261216t040839z-fleet:/demo/results/fleet/20261216t040839z-fleet:ro
+
+  prometheus:
+    image: prom/prometheus:v3.10.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:12.4.2
+    ports:
+      - "127.0.0.1:3300:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/fleet.json
+    volumes:
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./fleet.json:/dashboards/fleet.json:ro

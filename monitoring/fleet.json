@@ -1,0 +1,256 @@
+{
+  "uid": "heteroserve-fleet",
+  "title": "HeteroServe  /  vLLM fleet",
+  "description": "One vLLM instance per GPU. The replay aligns two recorded runs by elapsed time. Live reads one private Prometheus job.",
+  "tags": [
+    "heteroserve",
+    "vllm"
+  ],
+  "schemaVersion": 39,
+  "editable": true,
+  "timezone": "browser",
+  "time": {
+    "from": "now-3m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "templating": {
+    "list": [
+      {
+        "name": "prom",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1
+      },
+      {
+        "name": "job",
+        "label": "Source",
+        "type": "custom",
+        "query": "Replay · 6/3 · 95.22 req/s · 16 Dec 2026 : heteroserve-replay,Live · private fleet : heteroserve-live",
+        "current": {
+          "text": "Replay · 6/3 · 95.22 req/s · 16 Dec 2026",
+          "value": "heteroserve-replay"
+        },
+        "options": [
+          {
+            "text": "Replay · 6/3 · 95.22 req/s · 16 Dec 2026",
+            "value": "heteroserve-replay",
+            "selected": true
+          },
+          {
+            "text": "Live · private fleet",
+            "value": "heteroserve-live",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Longest queue",
+      "description": "Waiting requests on the busiest reporting replica in each pool.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (policy, gpu) (vllm:num_requests_waiting{job=\"$job\",gpu=~\"rtx5060|rtx4090\"})",
+          "legendFormat": "{{policy}} · {{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "fillOpacity": 6,
+            "lineWidth": 2,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Highest KV cache use",
+      "description": "Highest cache occupancy among reporting replicas. A full cache can coincide with queue growth.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (policy, gpu) (vllm:kv_cache_usage_perc{job=\"$job\",gpu=~\"rtx5060|rtx4090\"})",
+          "legendFormat": "{{policy}} · {{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "fillOpacity": 6,
+            "lineWidth": 2,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Running requests per pool",
+      "description": "Sum across reporting replicas. Check coverage before comparing totals.",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (policy, gpu) (vllm:num_requests_running{job=\"$job\",gpu=~\"rtx5060|rtx4090\"})",
+          "legendFormat": "{{policy}} · {{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "fillOpacity": 6,
+            "lineWidth": 2,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Reporting replicas",
+      "description": "A drop means missing samples. The recording has six 5060s and three 4090s per policy. A five-second gap marks each restart.",
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (policy, gpu) (vllm:num_requests_running{job=\"$job\",gpu=~\"rtx5060|rtx4090\"})",
+          "legendFormat": "{{policy}} · {{gpu}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "fillOpacity": 6,
+            "lineWidth": 2,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    }
+  ]
+}

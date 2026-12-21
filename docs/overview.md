@@ -5,12 +5,14 @@
 
 ## Problem
 
-A real cluster with **12 × RTX 5060 (8 GB) + 3 × RTX 4090 (24 GB)** serves one model (Qwen2.5-1.5B-Instruct, vLLM 0.29)
-behind Kubernetes. The goal (team spec, HackMD 12/06): maximize the request rate the cluster sustains while every
+The Kubernetes cluster has **12 × RTX 5060 (8 GB) + 3 × RTX 4090 (24 GB)**. Ten 5060s were available for the fleet tests.
+We served Qwen2.5-1.5B-Instruct with vLLM 0.29. The team aimed to maximize the request rate the cluster sustains while every
 length bucket meets a latency SLO (p95 TTFT and p95 TPOT). Homogeneous load balancers — round-robin, and Ray Serve's
 default power-of-two-choices — do not know which GPU is which or how long a request is.
 
 ## Architecture
+
+See the [system diagrams](../README.md#architecture) for the measured LP + P2C path and the [Grafana guide](../monitoring/README.md) for replay and live telemetry. The diagram below focuses on the Stage 2 extension.
 
 ```
                  offline (stage 1)                                       online (stage 2)
