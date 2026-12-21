@@ -1,7 +1,7 @@
 {
   "uid": "heteroserve-fleet",
-  "title": "HeteroServe  /  vLLM fleet",
-  "description": "One vLLM instance per GPU. The replay aligns two recorded runs by elapsed time. Live reads one private Prometheus job.",
+  "title": "HeteroServe / vLLM fleet",
+  "description": "The replay compares two 16 Dec 2026 runs on six RTX 5060s and three RTX 4090s. Peak queues cover both pools. The Charts selector filters the four trends. Live reads a separate private job.",
   "tags": [
     "heteroserve",
     "vllm"
@@ -10,7 +10,7 @@
   "editable": true,
   "timezone": "browser",
   "time": {
-    "from": "now-3m",
+    "from": "now-185s",
     "to": "now"
   },
   "refresh": "5s",
@@ -25,16 +25,16 @@
       },
       {
         "name": "job",
-        "label": "Source",
+        "label": "HeteroServe",
         "type": "custom",
-        "query": "Replay · 6/3 · 95.22 req/s · 16 Dec 2026 : heteroserve-replay,Live · private fleet : heteroserve-live",
+        "query": "Replay · 6/3 · 95.22 req/s : heteroserve-replay,Live · private fleet : heteroserve-live",
         "current": {
-          "text": "Replay · 6/3 · 95.22 req/s · 16 Dec 2026",
+          "text": "Replay · 6/3 · 95.22 req/s",
           "value": "heteroserve-replay"
         },
         "options": [
           {
-            "text": "Replay · 6/3 · 95.22 req/s · 16 Dec 2026",
+            "text": "Replay · 6/3 · 95.22 req/s",
             "value": "heteroserve-replay",
             "selected": true
           },
@@ -44,21 +44,45 @@
             "selected": false
           }
         ]
+      },
+      {
+        "name": "gpu",
+        "label": "Charts",
+        "type": "custom",
+        "query": "RTX 5060 : rtx5060,RTX 4090 : rtx4090",
+        "includeAll": true,
+        "allValue": "rtx5060|rtx4090",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [
+          {
+            "text": "All",
+            "value": "$__all",
+            "selected": true
+          },
+          {
+            "text": "RTX 5060",
+            "value": "rtx5060",
+            "selected": false
+          },
+          {
+            "text": "RTX 4090",
+            "value": "rtx4090",
+            "selected": false
+          }
+        ]
       }
     ]
   },
   "panels": [
     {
-      "id": 1,
-      "type": "timeseries",
-      "title": "Longest queue",
-      "description": "Waiting requests on the busiest reporting replica in each pool.",
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 12,
-        "h": 9
-      },
+      "id": 5,
+      "type": "stat",
+      "title": "RTX 5060  ·  Peak queue on one replica",
+      "description": "Largest number of waiting requests on one reporting replica during the selected time range. Each policy uses its own measurements.",
+      "gridPos": {"x":0,"y":0,"w":12,"h":4},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -66,7 +90,145 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (policy, gpu) (vllm:num_requests_waiting{job=\"$job\",gpu=~\"rtx5060|rtx4090\"})",
+          "expr": "max by (policy) (max_over_time(vllm:num_requests_waiting{job=\"$job\",gpu=\"rtx5060\"}[$__range]))",
+          "legendFormat": "{{policy}} · rtx5060",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"Live fleet"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "text": {
+          "titleSize": 18,
+          "valueSize": 50
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "RTX 4090  ·  Peak queue on one replica",
+      "description": "Largest number of waiting requests on one reporting replica during the selected time range. Each policy uses its own measurements.",
+      "gridPos": {"x":12,"y":0,"w":12,"h":4},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (policy) (max_over_time(vllm:num_requests_waiting{job=\"$job\",gpu=\"rtx4090\"}[$__range]))",
+          "legendFormat": "{{policy}} · rtx4090",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"Prefix"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#E5BBFF"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"Live fleet"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "text": {
+          "titleSize": 18,
+          "valueSize": 50
+        }
+      }
+    },
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Waiting requests on the busiest replica",
+      "description": "Waiting requests on the busiest reporting replica in each pool.",
+      "gridPos": {"x":0,"y":4,"w":12,"h":7},
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (policy, gpu) (vllm:num_requests_waiting{job=\"$job\",gpu=~\"$gpu\"})",
           "legendFormat": "{{policy}} · {{gpu}}",
           "range": true
         }
@@ -80,12 +242,59 @@
             "mode": "palette-classic-by-name"
           },
           "custom": {
-            "fillOpacity": 6,
             "lineWidth": 2,
-            "spanNulls": false
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "lineInterpolation": "linear"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"Prefix · 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C · 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"Prefix · 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#E5BBFF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C · 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"RTX 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"RTX 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          }
+        ]
       },
       "options": {
         "tooltip": {
@@ -104,12 +313,7 @@
       "type": "timeseries",
       "title": "Highest KV cache use",
       "description": "Highest cache occupancy among reporting replicas. A full cache can coincide with queue growth.",
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 12,
-        "h": 9
-      },
+      "gridPos": {"x":12,"y":4,"w":12,"h":7},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -117,7 +321,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (policy, gpu) (vllm:kv_cache_usage_perc{job=\"$job\",gpu=~\"rtx5060|rtx4090\"})",
+          "expr": "max by (policy, gpu) (vllm:kv_cache_usage_perc{job=\"$job\",gpu=~\"$gpu\"})",
           "legendFormat": "{{policy}} · {{gpu}}",
           "range": true
         }
@@ -131,12 +335,59 @@
             "mode": "palette-classic-by-name"
           },
           "custom": {
-            "fillOpacity": 6,
             "lineWidth": 2,
-            "spanNulls": false
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "lineInterpolation": "linear"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"Prefix · 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C · 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"Prefix · 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#E5BBFF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C · 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"RTX 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"RTX 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          }
+        ]
       },
       "options": {
         "tooltip": {
@@ -155,12 +406,7 @@
       "type": "timeseries",
       "title": "Running requests per pool",
       "description": "Sum across reporting replicas. Check coverage before comparing totals.",
-      "gridPos": {
-        "x": 0,
-        "y": 9,
-        "w": 12,
-        "h": 9
-      },
+      "gridPos": {"x":0,"y":11,"w":12,"h":6},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -168,7 +414,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (policy, gpu) (vllm:num_requests_running{job=\"$job\",gpu=~\"rtx5060|rtx4090\"})",
+          "expr": "sum by (policy, gpu) (vllm:num_requests_running{job=\"$job\",gpu=~\"$gpu\"})",
           "legendFormat": "{{policy}} · {{gpu}}",
           "range": true
         }
@@ -182,12 +428,59 @@
             "mode": "palette-classic-by-name"
           },
           "custom": {
-            "fillOpacity": 6,
             "lineWidth": 2,
-            "spanNulls": false
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "lineInterpolation": "linear"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"Prefix · 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C · 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"Prefix · 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#E5BBFF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C · 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"RTX 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"RTX 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          }
+        ]
       },
       "options": {
         "tooltip": {
@@ -204,14 +497,9 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Reporting replicas",
+      "title": "Replicas reporting",
       "description": "A drop means missing samples. The recording has six 5060s and three 4090s per policy. A five-second gap marks each restart.",
-      "gridPos": {
-        "x": 12,
-        "y": 9,
-        "w": 12,
-        "h": 9
-      },
+      "gridPos": {"x":12,"y":11,"w":12,"h":6},
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -219,7 +507,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count by (policy, gpu) (vllm:num_requests_running{job=\"$job\",gpu=~\"rtx5060|rtx4090\"})",
+          "expr": "count by (policy, gpu) (vllm:num_requests_running{job=\"$job\",gpu=~\"$gpu\"})",
           "legendFormat": "{{policy}} · {{gpu}}",
           "range": true
         }
@@ -233,12 +521,59 @@
             "mode": "palette-classic-by-name"
           },
           "custom": {
-            "fillOpacity": 6,
             "lineWidth": 2,
-            "spanNulls": false
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"Prefix · 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#FF9B65"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C · 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"prefix · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"Prefix · 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#E5BBFF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"lp_p2c · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"LP + P2C · 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx5060"},
+            "properties": [
+              {"id":"displayName","value":"RTX 5060"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#57D7BC"}}
+            ]
+          },
+          {
+            "matcher": {"id":"byName","options":"fleet · rtx4090"},
+            "properties": [
+              {"id":"displayName","value":"RTX 4090"},
+              {"id":"color","value":{"mode":"fixed","fixedColor":"#6CA7FF"}},
+              {"id":"custom.lineStyle","value":{"fill":"dash","dash":[6,4]}}
+            ]
+          }
+        ]
       },
       "options": {
         "tooltip": {
@@ -252,5 +587,6 @@
         }
       }
     }
-  ]
+  ],
+  "graphTooltip": 1
 }

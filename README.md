@@ -68,7 +68,7 @@ docker compose -f monitoring/compose.yaml up -d
 
 Open [Grafana on localhost](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet). **Recorded replay** aligns two runs at 95.22 requests/s by elapsed time. On the 5060s the largest observed queue on a single replica was **115 requests with prefix affinity and 2 with LP + P2C**. Check reporting coverage alongside the queue because some samples are missing.
 
-[Three-minute demo and live setup](monitoring/README.md) · [Dashboard JSON](monitoring/fleet.json) · [Recorded measurements](results/fleet/20261216t040839z-fleet/summary_strict.csv)
+[Presentation mode](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet?kiosk&theme=dark) · [Three-minute demo and live setup](monitoring/README.md) · [Dashboard JSON](monitoring/fleet.json) · [Recorded measurements](results/fleet/20261216t040839z-fleet/summary_strict.csv)
 
 ```sh
 docker compose -f monitoring/compose.yaml down -v

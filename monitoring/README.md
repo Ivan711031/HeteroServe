@@ -1,6 +1,6 @@
 # Grafana for the HeteroServe fleet
 
-The local demo replays recorded vLLM metrics. [Live validation](#live-validation) uses an authenticated Grafana installation and a private Prometheus server. The two jobs are independent. Selecting **Live** in the local demo should give four empty panels.
+The demo replays two vLLM runs recorded on 16 December 2026. [Live validation](#live-validation) uses an authenticated Grafana installation and a private Prometheus server. Selecting **Live** in the local demo should leave both peak panels and all four charts empty.
 
 ![Grafana replay of two measured runs. The longest prefix-affinity queue grows beyond 100, KV fills on the 5060s, and the number of reporting replicas fluctuates.](../docs/figures/fleet-replay.png)
 
@@ -13,16 +13,20 @@ docker compose -f monitoring/compose.yaml up -d
 docker compose -f monitoring/compose.yaml ps
 ```
 
-Open [the fleet dashboard](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet). Select **Recorded fleet** and **Replay**. Allow a few scrapes for the first points. For a full chart, start it three minutes before presenting. To start the recording from the beginning while keeping Grafana open, run `docker compose -f monitoring/compose.yaml restart replay`. Previous samples remain visible until they leave the time window.
+Open [presentation mode](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet?kiosk&theme=dark) or [the standard dashboard](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-vllm-fleet). Select **Recorded fleet** and **Replay**. Start the stack at least 185 seconds before presenting to fill the window with one complete loop.
+
+The two top panels show each pool's highest observed queue on a single replica over the selected time range. **Charts** filters the four trends by GPU type and keeps both peaks visible for comparison. Solid lines represent 5060s and dashed lines represent 4090s. Hover over a chart to align the timestamps across panels.
+
+To restart the recording with Grafana open, run `docker compose -f monitoring/compose.yaml restart replay`. Previous samples remain visible until they leave the time window.
 
 ### Three-minute walkthrough
 
 | Time | Show | What to check |
 |---|---|---|
 | 0:00–0:30 | Source and fleet | Two separate runs, each with six 5060s, three 4090s and 95.22 offered requests/s. Keep the Replay label visible. |
-| 0:30–1:15 | Longest queue and highest KV cache use | Follow `prefix · rtx5060`. Queues build on the 5060s as their KV caches fill. The 4090s still have room. |
-| 1:15–2:00 | Running requests per pool and reporting replicas | Compare the 4090 curves. LP + P2C puts more concurrent work on these GPUs. A drop in reporting coverage can also pull the running total down. |
-| 2:00–2:35 | The two 5060 series | Hover over the lines. The recorded peak queues were 115 and 2. Each peak is the largest observed queue on **one replica**. |
+| 0:30–1:15 | Set Charts to RTX 5060 | Follow the orange Prefix curve. The queue builds as the KV cache fills. The peak falls from 115 to 2 waiting requests with LP + P2C. |
+| 1:15–2:00 | Set Charts to RTX 4090 | Compare the running requests. LP + P2C puts more work on the 4090s. Their peak queue rises from 0 to 9. |
+| 2:00–2:35 | Return to All | Compare running requests with reporting replicas. A drop in coverage can also pull the running total down. |
 | 2:35–3:00 | [Client results at 95.22](../results/fleet/20261216t040839z-fleet/summary_strict.csv) and [three-seed results](../README.md#results) | Compare the single-run outcomes below. Then show the separate capacity test across three seeds. |
 
 | One run per policy | Largest 5060 queue | Highest 5060 KV use | SLO-meeting requests/s | All buckets pass Strict |
@@ -35,7 +39,7 @@ The table uses the recorded files. Prometheus may miss a brief peak between scra
 ### Where the points come from
 
 - The [prefix CSV](../results/fleet/20261216t040839z-fleet/r95.22_prefix_metrics.csv) and [LP + P2C CSV](../results/fleet/20261216t040839z-fleet/r95.22_lp_p2c_metrics.csv) contain samples roughly every two seconds. The matching [prefix metadata](../results/fleet/20261216t040839z-fleet/r95.22_prefix_meta.json) and [LP metadata](../results/fleet/20261216t040839z-fleet/r95.22_lp_p2c_meta.json) supply each start time and backend map.
-- [The replay service](replay.py) aligns each sample by `t - t0_epoch`. It exposes the latest recorded gauges at the original pace for the 180-second load window, omits the drain period and leaves five seconds blank between loops. The x-axis is local replay time. The source label shows the original run date.
+- [The replay service](replay.py) aligns each sample by `t - t0_epoch`. It exposes the latest recorded gauges at the original pace for the 180-second load window, omits the drain period and leaves five seconds blank between loops. The x-axis shows local replay time.
 - A blank sample removes that replica's gauges until its next valid sample. **192 of 540** 5060 samples were blank under prefix affinity. Interpret sums and maxima as observations of reporting replicas. The reporting panel counts running-request series, assuming one series per replica. Complete absence appears as a gap.
 - Prometheus reads the replay service once per second. Grafana refreshes every five seconds. The replay omits cumulative counters because the loop would introduce artificial resets.
 
