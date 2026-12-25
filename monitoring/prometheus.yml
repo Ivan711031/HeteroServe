@@ -1,0 +1,12 @@
+scrape_configs:
+  - job_name: heteroserve-replay
+    scrape_interval: 1s
+    scrape_timeout: 900ms
+    static_configs:
+      - targets: ["replay:8000"]
+  - job_name: heteroserve-replay-client
+    metrics_path: /client
+    scrape_interval: 2s
+    scrape_timeout: 1s
+    static_configs:
+      - targets: ["replay:8000"]

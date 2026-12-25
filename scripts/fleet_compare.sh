@@ -39,6 +39,11 @@ GRACE="${GRACE:-60}"
 PAUSE="${PAUSE:-15}"
 IMAGE="${IMAGE:-vllm/vllm-openai:v0.29.0-x86_64-cu129}"
 MODEL="${MODEL:-Qwen/Qwen2.5-1.5B-Instruct}"
+metrics_arg=""
+if [[ -n "${FLEET_METRICS_HOST:-}" ]]; then
+  host=$(PYTHONPATH=profiling python3 -c 'import os, fleet_metrics; print(fleet_metrics.private_address(os.environ["FLEET_METRICS_HOST"]))') || exit 1
+  metrics_arg="--metrics-host $host"
+fi
 [[ -f "$PLAN" ]] || { echo "找不到 $PLAN（先跑 analysis/fleet_plan.py）" >&2; exit 1; }
 
 RUN_ID="$(date -u +%Y%m%dt%H%M%Sz)-fleet"
@@ -131,13 +136,14 @@ for ri in "${!R[@]}"; do
       pol=${P[$(( (pj + ri + s) % ${#P[@]} ))]}
       r=${R[$ri]}
       suffix=$([[ "$SEEDS" -gt 1 ]] && echo "_s$s" || true)
-      cmd+="python fleet.py ${backends[*]} --plan plan.json $(policy_args "$pol") $sess --rate $r --duration $DURATION --grace $GRACE --seed $((ri * 100 + s)) --out /results/$RUN_ID/r${r}_${pol}${suffix}.csv || exit \$?; sleep $PAUSE; "
+      cmd+="python fleet.py ${backends[*]} --plan plan.json $(policy_args "$pol") $sess $metrics_arg --rate $r --duration $DURATION --grace $GRACE --seed $((ri * 100 + s)) --out /results/$RUN_ID/r${r}_${pol}${suffix}.csv || exit \$?; sleep $PAUSE; "
     done
   done
 done
 [[ "$POLICIES" == *lp_admit* ]] && cmd="pip install --no-cache-dir -q --disable-pip-version-check numpy==2.5.5 scipy==1.18.1 || exit 95; $cmd"
 EXPERIMENT_JSON=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$cmd")
 kubectl -n $NS create configmap heteroserve-fleet-code --from-file=profiling/sweep.py --from-file=profiling/fleet.py \
+  --from-file=profiling/fleet_metrics.py \
   --from-file=serving/policy.py --from-file=analysis/upper_bound.py \
   --from-file=plan.json="$PLAN" ${SESSIONS:+--from-file=sessions.json="$SESSIONS"} \
   --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts --field-manager=heteroserve -f - || exit 1  # sessions.json can exceed the 256 KiB annotation limit of client-side apply
