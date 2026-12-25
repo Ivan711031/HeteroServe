@@ -5,6 +5,10 @@ the [experiment index](status.md) or the [local Grafana demo](../monitoring/READ
 The sections below retain the original smoke, profiling, simulation and KubeRay procedures.
 The measured fleet path uses `profiling/fleet.py`. KubeRay remains a separate deployment path.
 
+## Check the saved results without a cluster
+
+Run `python3 analysis/strict_results.py` to read the three-seed comparisons from the [saved summaries](results.md#run-index). Run `python3 monitoring/test_replay.py` to check the recordings and rolling client metrics. Both commands use the Python standard library. The [dashboard guide](../monitoring/README.md) covers Docker Compose, the recorded demo and private monitoring.
+
 ## File reference
 
 ```
@@ -234,6 +238,8 @@ python analysis/test_routesim.py        # simulator: each router's stability thr
 python serving/test_hetero_router.py    # local Ray Serve + fake replicas: end-to-end check of the SB router (about 25 seconds)
 python serving/test_policy.py           # stage-2 policies: spillover, token-level P2C, 2.3 A/B, gate, preemption feedback, snapshot merging, bucketing (< 1 second)
 python analysis/test_fleet_report.py    # report: bucketing of multi-turn conversations, the 2.3 sticky fraction, prefix cache hit rate (< 1 second)
+python analysis/test_strict_results.py
+python monitoring/test_replay.py
 python serving/test_fake_vllm.py        # vLLM emulator: old and new schedulers match step by step, latency matches the parameters, no duplicated tokens after preemption (about 2 seconds)
 python analysis/twin.py selfcheck       # twin: per-request TTFT/TPOT = θ·ΔG + o, c=1 matches the hand calculation (about 1 second)
 python analysis/twin.py calibrate && python analysis/twin.py heldout && python analysis/twin.py replay \

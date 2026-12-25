@@ -127,7 +127,7 @@
         {
           "refId": "A",
           "expr": "vllm:num_requests_waiting{job=\"$job\",backend!=\"\"}",
-          "legendFormat": "{{policy}} · {{gpu}} #{{backend}}",
+          "legendFormat": "#{{backend}} {{policy}}",
           "range": false,
           "instant": true
         }
@@ -157,7 +157,7 @@
         "showUnfilled": true,
         "showValue": "always",
         "text": {
-          "titleSize": 12,
+          "titleSize": 11,
           "valueSize": 14
         }
       }
@@ -176,7 +176,7 @@
         {
           "refId": "A",
           "expr": "vllm:num_requests_running{job=\"$job\",backend!=\"\"}",
-          "legendFormat": "{{policy}} · {{gpu}} #{{backend}}",
+          "legendFormat": "#{{backend}} {{policy}}",
           "range": false,
           "instant": true
         }
@@ -206,7 +206,7 @@
         "showUnfilled": true,
         "showValue": "always",
         "text": {
-          "titleSize": 12,
+          "titleSize": 11,
           "valueSize": 14
         }
       }
@@ -225,7 +225,7 @@
         {
           "refId": "A",
           "expr": "rate(vllm:num_preemptions_total{job=\"$job\",backend!=\"\"}[30s]) and vllm:num_preemptions_total{job=\"$job\",backend!=\"\"}",
-          "legendFormat": "{{policy}} · {{gpu}} #{{backend}}",
+          "legendFormat": "#{{backend}} {{policy}}",
           "range": false,
           "instant": true
         }
@@ -255,7 +255,7 @@
         "showUnfilled": true,
         "showValue": "always",
         "text": {
-          "titleSize": 12,
+          "titleSize": 11,
           "valueSize": 14
         }
       }

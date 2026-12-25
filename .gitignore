@@ -1,24 +1,25 @@
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
 .DS_Store
-# 產生的 YAML 與實驗結果（結果較大時不進版控；需要時改成只忽略原始 CSV）
-k8s/smoke/rendered/
-k8s/profiling/rendered/
-results/*
-!results/.gitkeep
-# 冒煙測試的結果很小，進版控（commit 前跑 scripts/check_no_cluster_info.sh）
-!results/smoke/
-# 本機假 replica 的路由實驗（docs/router.md 第 9 節），結果小，進版控；log 不進
-!results/routing_mock/
-results/routing_mock/*.log
-# twin（docs/twin.md）：參數與公布的 C 預測進版控；回放的 CSV 可以用 analysis/twin.py replay 重產，不進
-!results/twin/
-results/twin/replay_*/
-# 機密
+
 *.pem
 .env
-# 下載的資料集（scripts/fetch_azure_trace.sh）
+.env.local
+monitoring/live-scrape.yml
+monitoring/live-scrape.yaml
 data/
+
+k8s/smoke/rendered/
+k8s/profiling/rendered/
 k8s/q4/rendered/
 k8s/fleet/rendered/
+
+results/*
+!results/.gitkeep
+!results/smoke/
+!results/routing_mock/
+results/routing_mock/*.log
+!results/twin/
+results/twin/replay_*/

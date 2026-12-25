@@ -4,12 +4,14 @@ Follows the order of the HackMD "12/06 notes: implementation and experiment plan
 ✅ done, 🟡 partly done, ⏳ running or queued on the cluster, ⬜ not done, ⛔ blocked by hardware.
 Numbers come only from measurements on the cluster; the local emulator (`serving/fake_vllm.py`) only checks code. Every experiment, with its criteria fixed before measuring, is in `docs/research_log.md`.
 
-## Where we are
+For the final comparisons and links to the recorded CSVs, see [Experiment results](results.md). The [system diagram](figures/system.png) and [Grafana gallery](../monitoring/README.md#dashboard-gallery) show how the measurements were collected and replayed.
 
-- **Stage 1** is measured: capacity $C$ on both GPU types (twice, 15/16 cells identical), LP plans for all four HackMD configurations, and the 1.3 comparison on configurations **4/1**, **6/3** and **10/1** (in place of 12/1). With 3 seeds the LP split beats the best class-unaware policy under Strict by **1.50× on 4/1, 2.00× on 6/3 and 1.19× on 10/1**. 6/3 is measured too (1.3 and S3); 12/1 and 12/3 need 12 5060s (10 exist; two are powered off), so S3 ran on 10/1 in place of 12/1 (pre-registered): with that deviation S3 passes on all three configurations, as registered it stays undecided.
-- **Stage 2** code is complete; on the cluster 2a (single-turn) and 2b (multi-turn ShareGPT) ran on 4/1. 2a was repeated with 3 seeds near capacity (2026-12-16): spill and gate cannot be told apart, and no policy passes exactly 1.0× on every seed. 2a on 6/3 with 3 seeds (2026-12-18): every policy passes 1.0× on all seeds, spill is almost unused and adds nothing, the gate lowers the SLO-meeting rate above Λ_max. 2b on 6/3 (2026-12-20) gives the same goodput pattern as on 4/1; P23-1 fails again, P23-3 holds again, and P23-2 holds with 3 seeds on 4/1 (staying helps once the single 4090 queues) but is moot on 6/3 (the router almost never stays).
-- **S3** (`docs/model.md` 10.3, not in HackMD): lp / weighted under Strict = 1.95 on 4/1, 1.21 on 6/3 (no margin), 1.95 on 10/1. 10/1 replaced 12/1 and 12/3 was not run (deviation fixed before measuring), so S3 **passes with the deviation** and is **undecided as registered**.
-- **HAMi slicing**: P5–P7 done (memory isolation only); P8 blocked.
+## Experiment summary
+
+- **Stage 1.** Both GPU types were profiled twice. Fifteen of the sixteen capacity measurements matched. Strict goodput with LP + P2C reached **2.00×** prefix affinity on 6/3, **1.50×** on 4/1 and **1.19×** on 10/1 across three seeds.
+- **Stage 2.** Single-turn runs on 4/1 and 6/3 showed no additional capacity from spillover or gating. In multi-turn runs, prefix tracking raised cache hits. Staying on the original replica helped when the sole 4090 queued on 4/1.
+- **S3.** LP beat speed weighting by 1.95× on 4/1, 1.21× on 6/3 and 1.95× on 10/1. The last fleet replaced 12/1 under the preregistered fallback. The original design remains undecided.
+- **HAMi.** P5–P7 showed memory capacity isolation without latency isolation. P8 required more GPUs than were available.
 
 ## Stage 1: static linear-programming traffic split
 
@@ -43,7 +45,7 @@ Numbers come only from measurements on the cluster; the local emulator (`serving
 
 One policy (`serving/policy.py`), two entry points: the load generator as router (`fleet.py --policy hetero`, used on the cluster) and Ray Serve's `serving/hetero_router.py` (end-to-end tested on local Ray Serve, `serving/test_hetero_router.py`; waits for cross-node networking, see Blockers).
 
-### Stage 2 on the cluster (configuration 4/1)
+### Stage 2 on the cluster (4/1 and 6/3)
 
 | Run | Status | Result |
 |---|---|---|
@@ -104,16 +106,16 @@ for n in 12:1 12:3 6:3 4:1; do a=${n%:*}; b=${n#*:}
     --nu results/profiling/20261125t120618z-sweep-rtx4090/nu_merged_both_gpus.txt --out results/fleet/plan_strict_${a}x5060_${b}x4090.json
 done
 
-# 1.3 per configuration (done: 4/1, 6/3): 11 policies × 5 loads, about 3.5 h
+# 1.3 per configuration (4/1, 6/3 and 10/1): 11 policies × 5 loads, about 3.5 h
 PLAN=results/fleet/plan_strict_6x5060_3x4090.json LOADS=0.5,0.8,1,1.2,1.5 \
   POLICIES=rr,p2c,prefix,lp,lp_rr,lp_p2c,lp_prefix,lp_admit,lp_admit_rr,lp_admit_p2c,lp_admit_prefix \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
 python analysis/fleet_report.py results/fleet/<run> --hackmd 0.5,0.05   # Strict; Relaxed: --hackmd 1.5,0.1
 
-# Stage 2a single turn (done on 4/1)
+# Stage 2a single turn (4/1 and 6/3)
 PLAN=... LOADS=0.5,0.8,1,1.2,1.5 POLICIES=lp_p2c,hetero,hetero_nospill,hetero_nogate HETERO_ARGS="--deadline 0.5" \
   NODES_5060=... NODES_4090=... LOADGEN_NODE=... scripts/fleet_compare.sh
-# Stage 2b multi-turn ShareGPT (done on 4/1): re-solve the LP with ShareGPT's length mix, 60 s warm-up per run
+# Stage 2b multi-turn ShareGPT (4/1 and 6/3): re-solve the LP with ShareGPT's length mix, 60 s warm-up per run
 python analysis/fleet_plan.py --capacity $C --slo strict --n rtx5060=4,rtx4090=1 \
   --sessions profiling/sharegpt_sessions.json --out results/fleet/plan_strict_sessions_4x5060_1x4090.json
 PLAN=results/fleet/plan_strict_sessions_4x5060_1x4090.json SESSIONS=profiling/sharegpt_sessions.json THINK=5 \

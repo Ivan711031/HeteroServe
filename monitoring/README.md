@@ -2,7 +2,7 @@
 
 [Performance](fleet.json) tracks request rates and queue growth. [GPU cluster](gpus.json) identifies the replicas under pressure. [Validation](validation.json) shows what a client experiences at each prompt length. All three refresh every **five seconds**. The navigation links carry the data source, mode and time range between pages.
 
-![Recorded performance dashboard showing matched dispatch rates, queue peaks, coverage and successful completions.](../docs/figures/fleet-replay.png)
+[Watch the three-minute replay](https://heteroserve-demo.snowyisle512.chatgpt.site/) · [Dashboard gallery](#dashboard-gallery) · [Full experiment results](../docs/results.md) · [Live validation](#live-validation)
 
 ## Local replay
 
@@ -16,6 +16,30 @@ docker compose -f monitoring/compose.yaml ps
 Open [Performance](http://127.0.0.1:3300/d/heteroserve-fleet/heteroserve-performance?kiosk&theme=dark), [GPU cluster](http://127.0.0.1:3300/d/heteroserve-gpus/heteroserve-gpu-cluster?kiosk&theme=dark) or [Validation](http://127.0.0.1:3300/d/heteroserve-validation/heteroserve-validation?kiosk&theme=dark). Select **Recorded fleet** and **Replay**. Start at least 185 seconds before the demo to fill the window. Use a relative time range ending at **now** to follow incoming samples.
 
 **UP** means every configured target answered its last scrape. **DOWN** means at least one scrape failed. **N/A** means there is no target series for that job. Check **Replicas reporting** separately. A healthy replay endpoint can deliver an incomplete recording. Historical peaks stay visible until they leave the selected range. Switching the local demo to **Live** leaves the measurement panels empty.
+
+Restart the loop with `docker compose -f monitoring/compose.yaml restart replay`. Previous samples remain until they leave the selected window. Check the recordings with `python3 monitoring/test_replay.py`. Stop the stack with `docker compose -f monitoring/compose.yaml down`. Add `-v` only to discard its local volumes.
+
+## Dashboard gallery
+
+These screenshots show one aligned replay window in the local Grafana instance. The clock shows replay time. Each policy ran separately on the same six RTX 5060s and three RTX 4090s. The recorded target rate was 95.22 requests/s. The top cards show the last 30 seconds, so their values can differ from the full-run table below.
+
+### Performance
+
+![Grafana Performance with the same dispatch rate for both policies. The peak queue on one RTX 5060 was 115 for prefix affinity and 2 for LP plus P2C.](../docs/figures/fleet-replay.png)
+
+Start with the matched dispatch rates, then compare successful completions and the number meeting both latency limits. The queue peaks use the full visible range. Coverage dropped during the prefix run even though the replay endpoint was healthy.
+
+### GPU cluster
+
+![Per-replica KV cache timeline and current waiting, running and preemption measurements. Six RTX 5060s show repeated high occupancy and missing samples under prefix affinity.](../docs/figures/fleet-gpus.png)
+
+Compare the two rows for each replica. IDs 0–5 are RTX 5060s and 6–8 are RTX 4090s. Red means at least 90% of the vLLM KV cache is occupied. Blank intervals have no sample. The bars below show reporting replicas at the end of the selected window. Physical GPU utilization, power and VRAM require a separate live exporter.
+
+### Validation
+
+![Rolling 6/3 client latency and routing share for 3,072-token prompts above a fixed three-seed 10/1 comparison.](../docs/figures/fleet-validation.png)
+
+The top row follows the selected prompt length. LP sent every 3,072-token prompt in this 6/3 run to a 4090. The bottom row is a separate, fixed **10/1** benchmark at **68.48 requests/s**. All requests completed in those six runs.
 
 ### Three-minute walkthrough
 
@@ -38,18 +62,14 @@ These are [whole-run results](../results/fleet/20261216t040839z-fleet/summary_st
 
 The separate [10/1 Strict report](../results/fleet/20261218t231605z-fleet/summary_strict.csv) controls for this failure mode. At the same offered rate of **68.48 requests/s** on both policies, the 3,072-token p95 first-token times were **4.006, 4.119 and 6.579 s** for prefix affinity and **424, 477 and 482 ms** for LP + P2C. This fixed comparison is available only in Replay and stays on the 3,072-token bucket.
 
-![Validation dashboard showing rolling client measurements above the independent three-seed benchmark.](../docs/figures/fleet-validation.png)
-
 - The [replay service](replay.py) aligns the [prefix](../results/fleet/20261216t040839z-fleet/r95.22_prefix_metrics.csv) and [LP](../results/fleet/20261216t040839z-fleet/r95.22_lp_p2c_metrics.csv) samples by elapsed time. It replays the 180-second load window at the original pace, omits the drain and leaves a five-second gap. The x-axis uses local replay time. Prometheus samples the vLLM feed every second and the client feed every two seconds.
 - Under prefix affinity, **192 of 540** expected 5060 samples were blank. A missing observation leaves a gap. Sums and peaks include only reporting replicas. Preemptions/s is a 30-second counter-rate estimate. The replay rebases each replica's counter at the start of each loop. A scrape can miss a brief peak.
 - The [client metrics](../profiling/fleet_metrics.py) use the trailing 30 seconds, or elapsed time during startup. Dispatch counts include failed connections and exclude requests still waiting at the gate or rejected before dispatch. Completion rates and p95 use successful responses. Replay reconstructs completion time from request start plus end-to-end latency. Live TTFT includes time spent at the routing gate.
 - **SLO met/s** counts successful completions meeting both latency limits per second. The [Strict report](../analysis/fleet_report.py) evaluates the run after 30 seconds of warm-up, includes failures, checks backlog stability and requires every bucket to pass. Use the three-seed report for capacity claims.
 
-Restart the loop with `docker compose -f monitoring/compose.yaml restart replay`. Previous samples remain until they leave the selected window. Check the recordings with `python3 monitoring/test_replay.py`. To remove the disposable stack and its data, run `docker compose -f monitoring/compose.yaml down -v`.
-
 ## Live validation
 
-Use private Prometheus and authenticated Grafana during an approved window. An existing vLLM workload is enough for the server panels. The client and hardware feeds are optional. No new benchmark is required.
+Use private Prometheus and authenticated Grafana during an approved window. An existing vLLM workload is enough for the server panels. The client and hardware feeds are optional. Keep real targets in the ignored local file `monitoring/live-scrape.yml` or in the operator's private configuration. The committed example contains placeholders only.
 
 1. **Confirm the inventory.** Check the GPU type and backend index for each active replica with the operator. Verify reachability from the private monitoring network. Reuse existing jobs where possible. The [example configuration](live-scrape.example.yml) uses reserved placeholder names. Merge only applicable jobs and replace targets privately. Use one fleet per job set.
 2. **Connect the sources below.** Validate the complete configuration with `promtool check config` before the owner reloads it. The example uses five-second scrapes with a three-second timeout. With five-second Grafana refreshes, a new event can take roughly ten seconds to appear. Server percentiles and completion rates need at least two scrapes.
