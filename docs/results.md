@@ -16,7 +16,9 @@ The main comparison uses three arrival seeds per tested rate. **LP + P2C** picks
 
 All three ratios passed the preregistered L1 threshold of 1.10×. The bounds reflect the spacing of tested loads. They are **not confidence intervals**. For example, on 6/3 the next failing rates were 104.74 and 52.37 req/s. The lower bound is 95.22 / 52.37 and the upper bound is 104.74 / 47.61.
 
-On 4/1 and 6/3 the LP results came from the three-seed dynamic-policy runs. The baseline sweeps used the same nodes and plans on different days. Both 10/1 policies ran in the same sweep. On 4/1 the initial single-seed comparison suggested 2×. The three-seed result supersedes it.
+On 4/1 and 6/3 the LP results came from the three-seed dynamic-policy runs. The baseline sweeps used the same nodes and plans on different days. Both 10/1 policies ran in the same sweep.
+
+The [archived class presentation](https://github.com/Ivan711031/HeteroServe/tree/1f19e419e123bfcac3a5c97dad68ab475978cfd4/presentation) used one seed and reported a 2× gain on 4/1 and a tie on 10/1. With three seeds, those gains were **1.50×** and **1.19×**. Only 6/3 sustained **2.00×** the baseline load.
 
 ### What counts as a pass
 
